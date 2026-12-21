@@ -658,36 +658,35 @@ def pcb_placement():
     s = Svg(1560, 760, grid=False, bg="#ffffff")
     s.text(30, 40, "Audio Buddy PCB placement - 65 x 45 mm, scale 10 px = 1 mm", cls="title")
     s.text(30, 62, "Both views seen from the TOP (bottom side shown X-ray, not mirrored). Origin = top-left corner.", cls="note")
-    board_panel(s, 70, 110, TOP, "TOP side (L1) - user interface")
-    board_panel(s, 840, 110, BOT, "BOTTOM side (L4) - electronics")
+    board_panel(s, 70, 110, TOP, "TOP side (F.Cu) - UI parts + GND plane")
+    board_panel(s, 840, 110, BOT, "BOTTOM side (B.Cu) - electronics + all routing")
     note_box(s, 70, 620, 1420, [
         "Red hatched = BT module antenna keep-out x 57-65 mm, y 11-34 mm: no copper on ANY layer and no other parts; only the module's antenna end sits there.",
         "Analog corner (left third, bottom side): WM8960, jack, HP caps, mic. SD, BT module and I2S clock routing stay right of x = 18 mm (crystals excepted).",
         "Crystals Y1/Y2 within 5 mm of U1 pins 12-13 / 8-9. Mounting holes M2 (2.2 mm plated, 4.4 mm pad) to GND. Corner radius 3 mm.",
+        "2-layer board: the TOP copper is one GND plane around the UI pads; route everything on the BOTTOM, use top jumpers (< 10 mm) only where unavoidable.",
     ], title="Placement rules")
     s.save("pcb_top_placement.svg", "Audio Buddy PCB placement")
 
 
 def pcb_stackup():
-    s = Svg(900, 520, grid=False)
-    s.text(30, 40, "4-layer stackup - 1.6 mm FR-4, ENIG", cls="title")
+    s = Svg(900, 560, grid=False)
+    s.text(30, 40, "2-layer stackup - 1.6 mm FR-4, 1 oz, ENIG", cls="title")
     layers = [("Top silkscreen / solder mask", 10, "#2e7d32"),
-              ("L1  F.Cu  signal + UI parts (35 um)", 22, "#c77c02"),
-              ("Prepreg 0.10 mm (er 4.5)", 26, "#e9e2c4"),
-              ("L2  In1.Cu  solid GND plane (17 um)", 22, "#c77c02"),
-              ("Core 1.275 mm", 120, "#e9e2c4"),
-              ("L3  In2.Cu  power: +3V3 / VBAT_SW pours (17 um)", 22, "#c77c02"),
-              ("Prepreg 0.10 mm (er 4.5)", 26, "#e9e2c4"),
-              ("L4  B.Cu  signal + electronics (35 um)", 22, "#c77c02"),
+              ("F.Cu  UI parts + solid GND plane (35 um)", 26, "#c77c02"),
+              ("Core 1.51 mm FR-4 (er 4.5)", 200, "#e9e2c4"),
+              ("B.Cu  electronics + signals + power tracks + GND fill (35 um)", 26, "#c77c02"),
               ("Bottom solder mask / silkscreen", 10, "#2e7d32")]
     y = 80
     for name, h, col in layers:
         s.rect(60, y, 360, h, style=f"fill:{col};stroke:#333;stroke-width:0.8")
         s.text(440, y + h / 2 + 5, name, size=13)
         y += h + 4
-    note_box(s, 60, 400, 780, [
-        "50 ohm microstrip on L1/L4 over L2/L3: about 0.18 mm width (no RF traces needed: the BT module has its PCB antenna).",
-        "Keep L2 unbroken. Do not route signals on L3 under the codec analog area.",
+    note_box(s, 60, 380, 780, [
+        "F.Cu is the ground reference for every bottom-side track: keep it whole. Top jumpers only < 10 mm, never",
+        "under the codec analog corner, the crystals or across the path of an I2S / MCLK track.",
+        "B.Cu: GND fill between tracks, stitched to F.Cu with GND vias every ~5 mm, at every IC GND pin and along the edge.",
+        "No RF traces needed: the BT module has its own PCB antenna. Keep-out on BOTH layers at the antenna.",
         "Via 0.3/0.6 mm. Default track/space 0.2/0.15 mm, Power 0.5 mm, Audio 0.25 mm.",
     ])
     s.save("pcb_stackup.svg", "Audio Buddy PCB stackup")

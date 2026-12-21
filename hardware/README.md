@@ -18,7 +18,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 > 3. route the board and run DRC,
 > 4. review the result.
 >
-> The KiCad project in `kicad/` holds only the board outline, the 4-layer stackup,
+> The KiCad project in `kicad/` holds only the board outline, the 2-layer stackup, the GND pours,
 > the mounting holes, net classes, the antenna keep-out and placement notes, ready
 > for that capture.
 
@@ -35,7 +35,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | `drawings/schematic_power.svg` | Sheet 3: USB-C (charge only), MCP73831 charger, LiPo, power switch, 3.3 V LDO, battery sense. |
 | `drawings/schematic_bt_ui.svg` | Sheet 4: FSC-BT1036C Bluetooth module, microSD, OLED, buttons, encoder, vibration motor, RGB LED. |
 | `drawings/pcb_top_placement.svg` | Board placement at 10 px/mm, both sides, keep-outs, mounting holes. |
-| `drawings/pcb_stackup.svg` | 4-layer stackup. |
+| `drawings/pcb_stackup.svg` | 2-layer stackup and what each layer carries. |
 | `drawings/product_concept.svg` | Product concept sketch, front and side views. |
 | `drawings/enclosure_sketch.svg` | Enclosure with dimensions. |
 | `kicad/AudioBuddy.kicad_pro/.kicad_pcb/.kicad_sch` | KiCad 8 starter project (see status above). |
@@ -77,16 +77,33 @@ different, so decide before layout.
 | Item | Value |
 |---|---|
 | Size | 65 × 45 mm, 3 mm corner radius, 4 × M2 holes 3.5 mm in from each corner |
-| Layers | **4 layers recommended**: L1 signal + UI parts (top), L2 solid GND, L3 power (+3V3 / VBAT pours), L4 signal + electronics (bottom) |
-| Thickness | 1.6 mm, FR-4, 1 oz outer / 0.5 oz inner |
+| Layers | **2 layers**: F.Cu (top) = UI parts + one solid GND plane; B.Cu (bottom) = electronics, all signal and power tracks, GND fill |
+| Thickness | 1.6 mm, FR-4, 1 oz copper both sides |
 | Finish | ENIG (flat pads for the QFN-32 and LQFP100) |
 | Min track/space | 0.15 / 0.15 mm (Default class), see net classes below |
 | Vias | 0.3 mm drill / 0.6 mm pad |
 | Assembly | Both sides: UI parts on top, electronics on bottom |
 
-A 2-layer board is possible but not recommended: the Bluetooth module's RF, I2S clocks and
-the codec's analog ground then share one layer of ground, and you will hear
-Bluetooth TDMA buzz on the headphones.
+### Why 2 layers work here, and the price
+
+The parts already sit on two sides: user-interface parts on top, electronics on
+the bottom. So the bottom copper carries every part and track, and the top
+copper, which has only a few button, encoder and display pads, becomes an
+almost unbroken ground plane. Every bottom track then has a ground right
+above it, as on a 4-layer board, only farther away (1.5 mm instead of 0.1 mm).
+
+What that costs, and how the rules below make up for it:
+
+| Risk on 2 layers | Counter-measure |
+|---|---|
+| Return currents spread out, more noise pickup | Keep the top plane whole (rule 2); short, direct tracks |
+| Bluetooth burst currents buzz in the headphones | The FSC-BT1036C draws only ~6 mA (the ESP32 of v1 drew about 250 mA, which made 4 layers the safer choice then). Still: own 10 µF + 100 nF at pad 33, GND vias at every GND pad, analog corner far away (rule 2, 6) |
+| No power plane | +3V3 as a star from U2 with 0.5 mm tracks; VDDA through FB1 (rule 5) |
+| Harder to route the LQFP100 | Fan out on the bottom; a few short top jumpers allowed (rule 2) |
+| More EMI from I2S clocks | 33 Ω series resistors, short clock tracks with GND fill beside them (rule 3) |
+
+If a prototype shows hum or buzz you cannot fix, the same placement can be
+moved to 4 layers (L2 GND, L3 power) without changing the schematic.
 
 ### Net classes (also in `kicad/AudioBuddy.kicad_pro`)
 
@@ -104,8 +121,14 @@ Bluetooth TDMA buzz on the headphones.
    (check which end carries the antenna in the datasheet's mechanical drawing). Keep-out (no copper on **any** layer, no other parts; only the module's own antenna end) covers x = 57 to 65 mm,
    y = 11 to 34 mm. It is drawn as a rule area in the KiCad file. No ground pour
    under the antenna, and no metal enclosure part within 10 mm of it.
-2. **Ground**: one unbroken GND plane on L2. Do not split it. Keep the codec's
-   analog parts (WM8960 VMID/MICBIAS caps, mic coupling caps, HP output caps,
+2. **Ground**: the top copper (F.Cu) is one GND plane over the whole board
+   (except the antenna keep-out). Do not split it and do not slot it. Route all
+   tracks on the bottom. Where a crossing is unavoidable, use a top jumper
+   shorter than 10 mm, at right angles, never in the analog corner, under the
+   crystals, or across the path of an I2S/MCLK track. Fill the free bottom copper
+   with GND and stitch it to the top plane with vias about every 5 mm, beside
+   every IC GND pin, along the board edge and around the Bluetooth module.
+   Keep the codec's analog parts (WM8960 VMID/MICBIAS caps, mic coupling caps, HP output caps,
    jack) together in the left third of the board. Keep digital return currents
    (SD card, Bluetooth module, I2S clocks) away from that area by placement, not by slots.
 3. **I2S**: keep each bus (BCLK, LRCK, SD, ext_SD, MCLK) under 50 mm, routed
@@ -114,14 +137,14 @@ Bluetooth TDMA buzz on the headphones.
    matching is not needed at these rates (BCLK ≤ 2.8 MHz). MCLK (11.29 MHz) has
    the fastest edges: keep it shortest and away from the mic traces.
 4. **Crystals**: Y1 (8 MHz) and Y2 (32.768 kHz) within 5 mm of the STM32 pins
-   on the same side, guard ring to GND, no signals routed under them on L1/L4.
+   on the same side, guard ring to GND, no other signal routed next to or under them on either layer.
    The LSE is very low drive: keep its traces as short as possible.
 5. **Decoupling**: one 100 nF per VDD pin (6×) plus VBAT, placed at the pin with its
    via to GND right beside it. 4.7 µF bulk near the MCU. VCAP_1 and VCAP_2 each need
    2.2 µF **low-ESR ceramic** (X5R/X7R): the chip will not start without them.
    VDDA/VREF+ get a 1 µF + 10 nF pair behind ferrite FB1.
 6. **Bluetooth module power**: 10 µF (C50) + 100 nF (C51) at the module's VDD pad
-   33; all five GND pads (1, 22, 32, 50, 52) to the L2 plane with their own vias.
+   33; all five GND pads (1, 22, 32, 50, 52) to the top GND plane with their own vias.
    Leave +5V (pad 39), the second UART pads (37, 38) and EXT_ANT (51) open.
    RESET (pad 8) has a 10 k pull-up (R14), so the module also runs while the
    STM32 pin floats.

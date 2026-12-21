@@ -70,7 +70,8 @@ def gen_pcb():
       ' (comment 1 "STARTER: outline, stackup, holes, keep-out, placement guide only")'
       ' (comment 2 "Capture schematic from hardware/netlist.csv, then import netlist and route"))')
     a('  (layers')
-    for ln in ['(0 "F.Cu" signal)', '(1 "In1.Cu" power)', '(2 "In2.Cu" power)', '(31 "B.Cu" signal)',
+    # 2-layer board: F.Cu = UI parts + GND plane (mixed), B.Cu = electronics + signals
+    for ln in ['(0 "F.Cu" mixed)', '(31 "B.Cu" signal)',
                '(32 "B.Adhes" user "B.Adhesive")', '(33 "F.Adhes" user "F.Adhesive")',
                '(34 "B.Paste" user)', '(35 "F.Paste" user)',
                '(36 "B.SilkS" user "B.Silkscreen")', '(37 "F.SilkS" user "F.Silkscreen")',
@@ -88,11 +89,7 @@ def gen_pcb():
     a('      (layer "F.Paste" (type "Top Solder Paste"))')
     a('      (layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))')
     a('      (layer "F.Cu" (type "copper") (thickness 0.035))')
-    a('      (layer "dielectric 1" (type "prepreg") (thickness 0.1) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))')
-    a('      (layer "In1.Cu" (type "copper") (thickness 0.0175))')
-    a('      (layer "dielectric 2" (type "core") (thickness 1.275) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))')
-    a('      (layer "In2.Cu" (type "copper") (thickness 0.0175))')
-    a('      (layer "dielectric 3" (type "prepreg") (thickness 0.1) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))')
+    a('      (layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))')
     a('      (layer "B.Cu" (type "copper") (thickness 0.035))')
     a('      (layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))')
     a('      (layer "B.Paste" (type "Bottom Solder Paste"))')
@@ -147,7 +144,7 @@ def gen_pcb():
 
     # Bluetooth module antenna keep-out rule area (all copper layers)
     x0, y0, x1, y1 = KEEPOUT
-    a('  (zone (net 0) (net_name "") (layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")')
+    a('  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu")')
     a(f'    (uuid {q(uid())})')
     a('    (name "BT_ANTENNA_KEEPOUT")')
     a('    (hatch edge 0.5)')
@@ -157,6 +154,23 @@ def gen_pcb():
     a('    (fill (thermal_gap 0.5) (thermal_bridge_width 0.5))')
     a(f'    (polygon (pts (xy {P(x0, y0)}) (xy {P(x1, y0)}) (xy {P(x1, y1)}) (xy {P(x0, y1)})))')
     a('  )')
+
+    # GND pours. F.Cu: the main ground plane (whole board; UI pads and the few
+    # short jumpers cut small holes in it). B.Cu: ground fill between the parts
+    # and tracks, priority 0 so tracks always win. Both are left unfilled here:
+    # press B in KiCad to fill. The keep-out above removes copper at the antenna.
+    for zname, zlayer in (("GND_TOP_PLANE", "F.Cu"), ("GND_BOTTOM_FILL", "B.Cu")):
+        a(f'  (zone (net 1) (net_name "GND") (layer {q(zlayer)})')
+        a(f'    (uuid {q(uid())})')
+        a(f'    (name {q(zname)})')
+        a('    (hatch edge 0.5)')
+        a('    (priority 0)')
+        a('    (connect_pads (clearance 0.25))')
+        a('    (min_thickness 0.25) (filled_areas_thickness no)')
+        a('    (fill (thermal_gap 0.3) (thermal_bridge_width 0.4) (island_removal_mode 1)'
+          ' (island_area_min 4))')
+        a(f'    (polygon (pts (xy {P(0, 0)}) (xy {P(BW, 0)}) (xy {P(BW, BH)}) (xy {P(0, BH)})))')
+        a('  )')
 
     # Placement guide
     for label, x, y, w, h, layer in ZONES:
@@ -169,7 +183,8 @@ def gen_pcb():
         "AUDIO BUDDY STARTER BOARD - NOT ROUTED, NOT FOR FAB",
         "Dwgs.User = TOP side (UI) placement, Cmts.User = BOTTOM side (electronics) placement",
         "Red rule area = BT module antenna keep-out: no copper on any layer",
-        "Stackup: F.Cu sig / In1 GND / In2 PWR / B.Cu sig, 1.6 mm, ENIG",
+        "2 LAYERS: F.Cu = UI parts + solid GND plane (jumpers < 10 mm only), B.Cu = parts + signals + power",
+        "1.6 mm FR-4, 1 oz both sides, ENIG. Stitch GND vias every 5 mm and around U4 / the board edge",
         "Source of truth: hardware/pinout.csv + hardware/netlist.csv; see hardware/README.md",
     ]
     for i, t in enumerate(notes):

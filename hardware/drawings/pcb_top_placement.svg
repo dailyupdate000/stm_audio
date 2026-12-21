@@ -24,7 +24,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <rect x="0" y="0" width="1560" height="760" fill="#ffffff"/>
 <text x="30.0" y="40.0" class="title">Audio Buddy PCB placement - 65 x 45 mm, scale 10 px = 1 mm</text>
 <text x="30.0" y="62.0" class="note">Both views seen from the TOP (bottom side shown X-ray, not mirrored). Origin = top-left corner.</text>
-<text x="70.0" y="96.0" class="h2">TOP side (L1) - user interface</text>
+<text x="70.0" y="96.0" class="h2">TOP side (F.Cu) - UI parts + GND plane</text>
 <rect x="70.0" y="110.0" width="650.0" height="450.0" rx="30"  style="fill:#2f6f3e;stroke:#0d3317;stroke-width:2"/>
 <rect x="640.0" y="220.0" width="80.0" height="230.0" rx="0"  style="fill:url(#hatch);stroke:#d93025;stroke-width:2;stroke-dasharray:6 4"/>
 <rect x="140.0" y="140.0" width="345.0" height="230.0" rx="2"  style="fill:#d7e3fc;stroke:#111;stroke-width:1.2"/>
@@ -67,7 +67,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="395.0" y="600.0" text-anchor="middle" style="font-size:12px">65.0 mm</text>
 <line class="wire" x1="48.0" y1="110.0" x2="48.0" y2="560.0" marker-end="url(#arr)" marker-start="url(#arr)"/>
 <text x="40.0" y="335.0" text-anchor="middle" style="font-size:12px" transform="rotate(-90 40.0 335.0)">45.0 mm</text>
-<text x="840.0" y="96.0" class="h2">BOTTOM side (L4) - electronics</text>
+<text x="840.0" y="96.0" class="h2">BOTTOM side (B.Cu) - electronics + all routing</text>
 <rect x="840.0" y="110.0" width="650.0" height="450.0" rx="30"  style="fill:#2f6f3e;stroke:#0d3317;stroke-width:2"/>
 <rect x="1410.0" y="220.0" width="80.0" height="230.0" rx="0"  style="fill:url(#hatch);stroke:#d93025;stroke-width:2;stroke-dasharray:6 4"/>
 <rect x="1040.0" y="240.0" width="160.0" height="160.0" rx="2"  style="fill:#d7e3fc;stroke:#111;stroke-width:1.2"/>
@@ -133,9 +133,10 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="1165.0" y="600.0" text-anchor="middle" style="font-size:12px">65.0 mm</text>
 <line class="wire" x1="818.0" y1="110.0" x2="818.0" y2="560.0" marker-end="url(#arr)" marker-start="url(#arr)"/>
 <text x="810.0" y="335.0" text-anchor="middle" style="font-size:12px" transform="rotate(-90 810.0 335.0)">45.0 mm</text>
-<rect x="70.0" y="620.0" width="1420.0" height="88.0" rx="6"  style="fill:#f4f8ff;stroke:#5f6b7a;stroke-width:1"/>
+<rect x="70.0" y="620.0" width="1420.0" height="106.0" rx="6"  style="fill:#f4f8ff;stroke:#5f6b7a;stroke-width:1"/>
 <text x="80.0" y="642.0" class="h2">Placement rules</text>
 <text x="80.0" y="664.0" class="note">Red hatched = BT module antenna keep-out x 57-65 mm, y 11-34 mm: no copper on ANY layer and no other parts; only the module&#x27;s antenna end sits there.</text>
 <text x="80.0" y="682.0" class="note">Analog corner (left third, bottom side): WM8960, jack, HP caps, mic. SD, BT module and I2S clock routing stay right of x = 18 mm (crystals excepted).</text>
 <text x="80.0" y="700.0" class="note">Crystals Y1/Y2 within 5 mm of U1 pins 12-13 / 8-9. Mounting holes M2 (2.2 mm plated, 4.4 mm pad) to GND. Corner radius 3 mm.</text>
+<text x="80.0" y="718.0" class="note">2-layer board: the TOP copper is one GND plane around the UI pads; route everything on the BOTTOM, use top jumpers (&lt; 10 mm) only where unavoidable.</text>
 </svg>
