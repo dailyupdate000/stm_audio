@@ -10,6 +10,7 @@ and the coordinates from `app/ui.c`, so they show the real display.
 | Feature | One-line summary | Main code |
 |---|---|---|
 | [Subtitles](#1-subtitles) | the line being spoken is shown on the display | `audio/subtitle.c` |
+| [Wrong words](#which-word-was-wrong) | the result names the words you said wrong | `audio/subtitle.c` (`sub_words`), `app/practice.c` (`map_words`) |
 | [Gap mode](#2-gap-mode-listen--pause--repeat) | the player pauses after each phrase so you can repeat it | `app/app.c` (`gap_process`) |
 | [A-B and subtitle-line practice](#3-which-phrase-is-practised) | practise exactly the range you chose, or one subtitle line | `app/practice.c` (`practice_start`) |
 | [Melody check](#4-melody-intonation-check) | your pitch curve is compared with the original's | `practice/features.c` (YIN), `practice/intonation.c` |
@@ -53,6 +54,84 @@ Supported formats:
 UTF-8 (with or without BOM) and Latin-1 files both work. The display can only
 show ASCII, so accents are dropped (`é` → `e`) and typographic quotes become
 plain ones. HTML tags such as `<i>` and ASS tags such as `{\an8}` are removed.
+
+### Which word was wrong
+
+![Result screen with the wrong words marked](images/screen_practice_words.svg)
+
+When you practise a subtitle line, the result screen shows **the sentence
+itself** instead of the timeline. Words you said wrong, or left out, are in
+**inverse video**; the words of the error selected with the knob are
+**underlined**. The alert on the phone or watch names them too, for example
+`Score 74 - check: station?, bank.`
+
+How precise this is depends on the subtitle file:
+
+| Subtitle file | Word times | On screen |
+|---|---|---|
+| with **word time tags** (karaoke style) | exact | — |
+| normal lines only | estimated | `est` next to your speed |
+
+Word time tags look like this:
+
+```
+enhanced LRC:  [00:12.00]<00:12.00>Where <00:12.40>is <00:12.55>the <00:12.80>station?
+WebVTT:        00:00:12.000 --> 00:00:14.000
+               Where <00:00:12.400>is <00:00:12.550>the <00:00:12.800>station?
+```
+
+You do not have to type them. Free "forced alignment" tools find the time
+of every word on a PC, and `tools/subtitles/words_to_lrc.py` (standard
+Python, works offline) turns their JSON output into an enhanced LRC file:
+
+```
+whisperx lesson.mp3 --output_format json          # -> lesson.json (segments with words)
+python tools/subtitles/words_to_lrc.py lesson.json lesson.lrc
+```
+
+or, if you already have the exact text, with aeneas (one word per line in
+`lesson.txt`; the script joins the words into lines at `. ! ?`):
+
+```
+python -m aeneas.tools.execute_task lesson.mp3 lesson.txt "task_language=eng|is_text_type=plain|os_task_file_format=json" lesson.json
+python tools/subtitles/words_to_lrc.py lesson.json lesson.lrc
+```
+
+Copy `lesson.lrc` next to `lesson.mp3`. Words the aligner could not time
+(WhisperX skips some numbers and symbols) get no tag; the device estimates
+them. Check the tool's own documentation for its current options.
+
+A line without tags still works: its words are spread over the part of the
+line where the original really speaks, in proportion to their length, with a
+little extra after a comma or full stop. This is usually right to within one
+word; short lines are more exact than long ones. A tag on only some words is
+fine: the words between tags are estimated between them.
+
+Limits:
+
+* only when the practised phrase is **one subtitle line** (a phrase chosen
+  with the line, by NEXT/PREV, or an A-B range that contains exactly one
+  line). Otherwise the timeline is shown as before;
+* it says which **word** sounded different, not which sound inside it (for
+  example "th" said as "s"): the device compares sounds and does no speech
+  recognition;
+* up to 24 words per line are marked separately; the rest of a longer line
+  counts as its last word.
+
+How it works:
+
+1. `compare_run()` finds the wrong parts as times in the original, as before,
+   and also reports where the original's speech starts (`ref_speech_start_ms`).
+2. `sub_words()` reads the line from the file once, removes the tags while
+   noting every `<time>` tag and the word it belongs to, and splits the text
+   into words (tokens with no letter or digit, such as `-`, are skipped).
+3. Words without a tag get estimated start times (weights: letters + 2, +3
+   after `, ; :`, +5 after `. ! ?`); each word ends where the next begins.
+4. `sub_words_in_range()` marks a word when a wrong part covers at least half
+   of it, or 100 ms of it, or when the word contains the middle of the wrong
+   part. A word takes the strongest severity of the parts that mark it.
+5. `draw_result_words()` in `ui.c` draws the line with the same word wrap as
+   the player and keeps the selected error in view (3 lines of 21 characters).
 
 ### How it works
 
@@ -319,6 +398,7 @@ is in [ble_gatt.md](ble_gatt.md#r-result-struct-link_result-158-bytes-device--ph
 | Item | RAM | Where |
 |---|---|---|
 | Pitch byte in the feature frames (600 reference + 850 attempt frames) | 1.4 KB | CCM (`s_ref`, `s_user`) |
+| Words of the practised line + their marks (`s_words`, `s_word_bad`) | 0.4 KB | CCM |
 | Subtitle index + file object + line cache (`sub_t`) | 5.2 KB | SRAM |
 | Review table + file object (`review_t`) | 2.1 KB | CCM |
 | Result packet on the stack while sending | 158 B | stack |
@@ -326,8 +406,8 @@ is in [ble_gatt.md](ble_gatt.md#r-result-struct-link_result-158-bytes-device--ph
 Measured from the object files after these features
 (`tests/target/compile_check.ps1`, firmware 2.0 with the Bluetooth module
 driver; the final Keil link may differ by a few hundred bytes): SRAM
-126 575 of 131 072 bytes (about 4.4 KB free), CCM 38 660 bytes + 24 576 bytes
-of stack of 65 536 (about 2.2 KB free), flash about 182 KB of 1 MB. See [architecture.md](architecture.md#6-memory) for the full
+126 587 of 131 072 bytes (about 4.4 KB free), CCM 39 100 bytes + 24 576 bytes
+of stack of 65 536 (about 1.8 KB free), flash about 191 KB of 1 MB. See [architecture.md](architecture.md#6-memory) for the full
 table and for what to move if you add more.
 
 CPU: YIN works on 400 samples with lags up to 229, about 65 000
@@ -340,7 +420,7 @@ so it only makes the result appear a little later. Subtitle indexing reads
 
 | What | How |
 |---|---|
-| Pitch, intonation, subtitles, review, result layout | `tests\host\build.ps1`: `test_pitch`, `test_intonation`, `test_subtitles`, `test_review`, `test_remote_protocol` (139 checks in the whole suite) |
+| Pitch, intonation, subtitles, review, result layout | `tests\host\build.ps1`: `test_pitch`, `test_intonation`, `test_subtitles`, `test_subtitle_words`, `test_review`, `test_remote_protocol` (179 checks in the whole suite) |
 | Firmware compiles for both boards | `tests\target\compile_check.ps1` and `-Discovery` |
 | Screens | `python tools/docs/gen_pictures.py`, then look at `docs/images/screen_*.svg` |
 | On the device | the checklist in [testing.md](testing.md#3-on-hardware-bring-up-checklist), items 21–26 |

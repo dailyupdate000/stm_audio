@@ -60,6 +60,7 @@ typedef struct cmp_result {
     float    speed_ratio;                   /* user duration / reference duration */
     float    mean_cost;                     /* average distance on speech (0.5 dB units) */
     uint32_t ref_speech_ms, user_speech_ms;
+    uint32_t ref_speech_start_ms;           /* where speech starts in the reference phrase */
     uint8_t  timeline[CMP_TIMELINE_BINS];   /* enum cmp_kind per bin, over the reference */
 
     /* ---- intonation (melody), filled by intonation_analyse() ---- */

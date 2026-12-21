@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File tests\host\build.ps1
 This builds `build\host\unit_tests.exe` and `build\host\abtool.exe` from the
 same sources as the firmware (with `HOST_BUILD` defined, the file layer is
 `tests/host/afile_stdio.c`), then runs the tests. Expected result:
-`139 passed, 0 failed` (v2.0).
+`179 passed, 0 failed` (v2.0).
 
 | Test | What it proves |
 |---|---|

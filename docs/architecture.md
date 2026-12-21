@@ -157,9 +157,9 @@ Measured from the object files with `tests/target/compile_check.ps1` (see
 
 | Region | Used | Main users |
 |---|---|---|
-| Flash | ~182 KiB (186 761 B) | code, minimp3 tables, font |
-| SRAM | 123.6 KiB of 128 (126 575 B; ≈ 4.4 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers) |
-| CCM | 37.8 KiB + 24 KiB stack of 64 (≈ 2.2 KiB free) | practice feature arrays with pitch byte (32 KB), review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, stack |
+| Flash | ~191 KiB (195 113 B) | code, minimp3 tables, font |
+| SRAM | 123.6 KiB of 128 (126 587 B; ≈ 4.4 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers) |
+| CCM | 38.2 KiB + 24 KiB stack of 64 (≈ 1.8 KiB free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, stack |
 
 (Bytes as measured by the compile check on the object files, v2.0. The Keil
 map file (`keil/Listings/<target>/AudioBuddy.map`) is the final word.)

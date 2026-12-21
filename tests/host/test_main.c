@@ -781,6 +781,77 @@ static void test_subtitles(void)
 /* ---- review / spaced repetition (practice/review.c) ---- */
 static review_t g_rv;
 
+/* Words of a subtitle line with times (subtitle.c sub_words*): exact times
+ * from enhanced-LRC / WebVTT word tags, the estimate by word length when
+ * there are none, the LRC offset, and the overlap rule practice uses to mark
+ * the wrong words. */
+static sub_words_t g_words;
+
+static void test_subtitle_words(void)
+{
+    printf("subtitle words\n");
+    sub_words_t *w = &g_words;
+    const char *lrc = "<00:12.00>Where <00:12.40>is <00:12.55>the <00:12.80>station?";
+    uint32_t n = sub_words_parse(lrc, (uint32_t)strlen(lrc), 0, 12000, 13600, w);
+    CHECK(n == 4 && w->n_exact == 4 && !strcmp(w->text, "Where is the station?"), "lrc words %u exact %u '%s'", n, w->n_exact, w->text);
+    CHECK(w->w[0].start_ms == 12000 && w->w[1].start_ms == 12400 && w->w[2].start_ms == 12550 &&
+          w->w[3].start_ms == 12800 && w->w[2].end_ms == 12800 && w->w[3].end_ms == 13600,
+          "lrc times %u %u %u %u end %u", w->w[0].start_ms, w->w[1].start_ms, w->w[2].start_ms, w->w[3].start_ms, w->w[3].end_ms);
+    CHECK(w->w[3].off == 13 && w->w[3].len == 8, "word position %u+%u", w->w[3].off, w->w[3].len);
+
+    /* LRC [offset:+200]: tag times move 200 ms earlier, like the line times */
+    sub_words_parse(lrc, (uint32_t)strlen(lrc), 200, 11800, 13400, w);
+    CHECK(w->w[1].start_ms == 12200, "offset: %u (want 12200)", w->w[1].start_ms);
+
+    /* WebVTT inline tags; the first word has none: it starts at the span */
+    const char *vtt = "Where <00:00:12.400>is <00:00:12.550>the <00:00:12.800>station?";
+    n = sub_words_parse(vtt, (uint32_t)strlen(vtt), 0, 11900, 13600, w);
+    CHECK(n == 4 && w->n_exact == 3 && !w->w[0].exact && w->w[0].start_ms == 11900 && w->w[1].start_ms == 12400,
+          "vtt: %u words, %u exact, first %u", n, w->n_exact, w->w[0].start_ms);
+
+    /* no tags: weights Where 7, is 4, the 5, station? 7+2+5 = 14 (sum 30)
+     * over 1000..2000 ms */
+    const char *plain = "Where is the station?";
+    n = sub_words_parse(plain, (uint32_t)strlen(plain), 0, 1000, 2000, w);
+    CHECK(n == 4 && w->n_exact == 0 && w->w[0].start_ms == 1000 && w->w[1].start_ms == 1233 &&
+          w->w[2].start_ms == 1366 && w->w[3].start_ms == 1533 && w->w[3].end_ms == 2000,
+          "estimate %u %u %u %u end %u", w->w[0].start_ms, w->w[1].start_ms, w->w[2].start_ms, w->w[3].start_ms, w->w[3].end_ms);
+
+    /* dialogue dashes and HTML tags are not words */
+    const char *dash = "- <i>Hi</i> there! -";
+    n = sub_words_parse(dash, (uint32_t)strlen(dash), 0, 0, 1000, w);
+    CHECK(n == 2 && w->w[0].len == 2 && w->w[1].len == 6, "dash line: %u words '%s'", n, w->text);
+
+    /* more than SUB_MAX_WORDS words: the last one takes the rest of the line */
+    char many[200] = "";
+    for (int k = 0; k < 30; k++) strcat(many, "ab ");
+    n = sub_words_parse(many, (uint32_t)strlen(many), 0, 0, 3000, w);
+    CHECK(n == SUB_MAX_WORDS && w->w[SUB_MAX_WORDS - 1].off + w->w[SUB_MAX_WORDS - 1].len == strlen(w->text),
+          "many words: %u, last covers to the end", n);
+
+    /* overlap rule (exact times again: the 12550..12800, station 12800..13600) */
+    sub_words_parse(lrc, (uint32_t)strlen(lrc), 0, 12000, 13600, w);
+    int f, l;
+    CHECK(sub_words_in_range(w, 12580, 12760, &f, &l) == 1 && f == 2 && l == 2, "inside 'the': %d..%d", f, l);
+    CHECK(sub_words_in_range(w, 12900, 13500, &f, &l) == 1 && f == 3 && l == 3, "inside 'station': %d..%d", f, l);
+    CHECK(sub_words_in_range(w, 12380, 12420, &f, &l) >= 1 && f <= 1 && l >= 1, "short segment at a word edge: %d..%d", f, l);
+    CHECK(sub_words_in_range(w, 12000, 13600, &f, &l) == 4 && f == 0 && l == 3, "whole line: %d..%d", f, l);
+    CHECK(sub_words_in_range(w, 14000, 15000, &f, &l) == 0 && f < 0, "after the line: %d", f);
+
+    /* through a real file: enhanced LRC, the line clips the speech span */
+    write_text("words.lrc", "[00:12.00]<00:12.00>Where <00:12.40>is <00:12.55>the <00:12.80>station?\n[00:14.00]Next line\n");
+    CHECK(sub_open(&g_sub, "words.mp3") == 0, "words.lrc not found");
+    while (sub_process(&g_sub)) { }
+    CHECK(sub_words(&g_sub, 12500, 11000, 20000, w) && w->n == 4 && w->n_exact == 4 &&
+          w->cue_start_ms == 12000 && w->cue_end_ms == 14000 && w->w[3].end_ms == 14000,
+          "file words %u exact %u cue %u-%u last end %u", w->n, w->n_exact, w->cue_start_ms, w->cue_end_ms, w->w[3].end_ms);
+    const char *shown = sub_text_at(&g_sub, 12500);
+    CHECK(shown && !strcmp(shown, "Where is the station?"), "tags hidden on screen: '%s'", shown ? shown : "(null)");
+    CHECK(!sub_words(&g_sub, 30000, 0, 0, w), "no line at 30 s");
+    sub_close(&g_sub);
+    remove("words.lrc");
+}
+
 /* Leitner review list: builds a stats.csv with known history and checks the
  * box number and due date of each phrase (box 0 = due today); with 20
  * phrases only REVIEW_MAX are listed, worst score first. */
@@ -885,6 +956,7 @@ int main(void)
     test_pitch();
     test_intonation();
     test_subtitles();
+    test_subtitle_words();
     test_review();
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

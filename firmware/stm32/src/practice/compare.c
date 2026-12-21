@@ -225,6 +225,7 @@ int compare_run(const feat_frame_t *ref, uint32_t nref,
      * inverse, "you 0.71x"). */
     out->speed_ratio = (float)c.m / (float)c.n;
     out->ref_speech_ms = c.n * FEAT_MS_PER_FRAME;
+    out->ref_speech_start_ms = r0 * FEAT_MS_PER_FRAME;      /* lead-in trimmed by the VAD */
     out->user_speech_ms = c.m * FEAT_MS_PER_FRAME;
 
     s_dbg_n = c.n; s_dbg_r0 = r0;

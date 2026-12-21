@@ -392,6 +392,17 @@ SINGLE, DOUBLE, TRIPLE, LONG, REPEAT and LONG_RELEASE.
   are not valid UTF-8 are read as Windows-1252; runs of spaces and line breaks
   become one space.
 
-Tests (`test_subtitles`): time parsing, folding (UTF-8 and Windows-1252), an
-SRT with BOM, CRLF, a two-line cue and an empty cue, and an LRC with several
-time tags per line and an offset.
+* **Words** (`sub_words`, for the practice result): while folding, every tag
+  that is just a time (`<00:12.40>` enhanced LRC, `<00:00:12.400>` WebVTT) is
+  noted with its output position and gives the next word an exact start
+  (minus the LRC offset). Untimed runs share the time between their known
+  neighbours (or the speech span edges) by weight: letters + 2, +3 after
+  `, ; :`, +5 after `. ! ?`. A word ends where the next starts.
+  `sub_words_in_range()` maps a wrong part (a..b) to words: overlap ≥ half
+  the word or ≥ 100 ms, or the word contains the middle of a..b.
+
+Tests (`test_subtitles`, `test_subtitle_words`): time parsing, folding
+(UTF-8 and Windows-1252), an SRT with BOM, CRLF, a two-line cue and an empty
+cue, an LRC with several time tags per line and an offset; word times from
+enhanced-LRC and WebVTT tags, the length-based estimate, the LRC offset,
+dashes and HTML tags, more than 24 words, the overlap rule and a real file.

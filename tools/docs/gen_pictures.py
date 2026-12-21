@@ -266,6 +266,41 @@ def screen_practice_result():
     return o
 
 
+def screen_practice_words():
+    """draw_practice() RESULT state with subtitle words (draw_result_words()):
+    wrong words inverted, the selected error underlined. Same wrapping as ui.c."""
+    o = Oled()
+    o.title("Line 72.4s")
+    o.text(W - o.width("0.85x"), 0, "0.85x")
+    o.text(0, 12, "74", 2)
+    o.text(40, 12, "2 to fix")
+    o.text(40, 21, "you 0.92x")
+    o.text(W - o.width("mel 48"), 12, "mel 48")
+    t = "Where is the station? It's next to the bank."
+    bad, sel = {"station?", "bank."}, "station?"
+    lines, p, cols = [], 0, 21                         # greedy wrap as in ui.c
+    while p < len(t):
+        while p < len(t) and t[p] == " ": p += 1
+        if p >= len(t): break
+        n, last = 0, 0
+        while p + n < len(t) and n < cols:
+            if t[p + n] == " ": last = n
+            n += 1
+        if p + n < len(t) and last: n = last
+        lines.append((p, p + n)); p += n
+    y = 30
+    for li, (a, b) in enumerate(lines[:3]):
+        ly = y + li * 9
+        o.text(0, ly, t[a:b])
+        for m in re.finditer(r"\S+", t[a:b]):
+            x, wd = m.start() * 6, m.group()
+            if wd in bad: o.invert(max(x - 1, 0), ly - 1, len(wd) * 6 + 1, 9)
+            if wd == sel: o.hline(x, ly + 8, len(wd) * 6 - 1)
+    o.text(W - o.width("est"), 21, "est")
+    o.text(0, 57, "REC:hear 2x:mine")
+    return o
+
+
 def screen_melody():
     """draw_melody() in ui.c."""
     o = Oled()
@@ -564,6 +599,7 @@ def main():
         ("screen_gap.svg", screen_gap, "Gap mode: your turn to repeat"),
         ("screen_practice_line.svg", screen_practice_line, "Practice a subtitle line"),
         ("screen_practice_result.svg", screen_practice_result, "Result: words view"),
+        ("screen_practice_words.svg", screen_practice_words, "Result: wrong words (subtitles)"),
         ("screen_melody.svg", screen_melody, "Result: melody view (MENU)"),
         ("screen_review.svg", screen_review, "Review list"),
         ("screen_settings_new.svg", screen_settings, "New settings"),

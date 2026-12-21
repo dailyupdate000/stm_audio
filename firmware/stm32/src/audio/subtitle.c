@@ -251,16 +251,35 @@ static char cp1252_fold(uint8_t c)
     }
 }
 
-uint32_t sub_fold_ascii(const char *in, uint32_t n, char *out, uint32_t cap)
+/* Time tags found while folding: <00:12.40> (enhanced LRC) or
+ * <00:00:12.400> (WebVTT), with the output position of the text after it. */
+typedef struct { uint32_t ms[SUB_MAX_WORDS]; uint8_t pos[SUB_MAX_WORDS]; uint32_t n; } tags_t;
+
+static uint32_t fold_core(const char *in, uint32_t n, char *out, uint32_t cap, tags_t *tg)
 {
-    uint32_t o = 0;
+    uint32_t o = 0, tag_at = 0;
     int tag = 0;                                            /* inside <...> or {...} */
     for (uint32_t i = 0; i < n && o + 1u < cap; ) {
         uint8_t c = (uint8_t)in[i];
         char add = 0;
         uint32_t used = 1;
-        if (tag) { if (c == '>' || c == '}') tag = 0; i++; continue; }
-        if (c == '<' || c == '{') { tag = 1; i++; continue; }   /* <i>, <b>, {\an8}, <00:01.20> */
+        if (tag) {
+            if (c == '>' || c == '}') {
+                tag = 0;
+                /* a whole <...> that is just a time stamp = word time tag;
+                 * the '>' stops sub_parse_time, so it never reads past it */
+                uint32_t ms;
+                const char *e;
+                if (tg && c == '>' && tg->n < SUB_MAX_WORDS && in[tag_at] == '<' &&
+                    sub_parse_time(in + tag_at + 1u, &e, &ms) && e == in + i) {
+                    tg->ms[tg->n] = ms;
+                    tg->pos[tg->n++] = (uint8_t)(o < 255u ? o : 255u);
+                }
+            }
+            i++;
+            continue;
+        }
+        if (c == '<' || c == '{') { tag = 1; tag_at = i; i++; continue; }   /* <i>, <b>, {\an8}, <00:01.20> */
         if (c < 0x80u) {
             add = (c < 0x20u) ? ' ' : (char)c;              /* line breaks become spaces */
         } else if ((c & 0xE0u) == 0xC0u && i + 1u < n && utf8_cont(in[i + 1u])) {   /* 2-byte UTF-8 */
@@ -293,22 +312,21 @@ uint32_t sub_fold_ascii(const char *in, uint32_t n, char *out, uint32_t cap)
     return o;
 }
 
-const char *sub_text_at(sub_t *s, uint32_t ms)
+uint32_t sub_fold_ascii(const char *in, uint32_t n, char *out, uint32_t cap)
 {
-    if (s->fmt == SUB_NONE) return 0;
-    int32_t i = last_at_or_before(s, ms);
-    if (i < 0 || ms >= cue_end(s, (uint32_t)i)) return 0;
-    if (i == s->shown) return s->text;
+    return fold_core(in, n, out, cap, 0);
+}
 
-    /* Read the text at the stored offset. The chunk buffer is free here:
-     * sub_process() always consumes a whole chunk before it returns. */
-    afile_seek(&s->f, cue_off(s, (uint32_t)i));
+/* Raw text of cue i into s->chunk; returns its length. The chunk buffer is
+ * free here: sub_process() always consumes a whole chunk before it returns.
+ * The text ends at a blank line (SRT/VTT, several lines allowed) or at the
+ * end of the line (LRC). */
+static uint32_t read_cue_raw(sub_t *s, uint32_t i)
+{
+    afile_seek(&s->f, cue_off(s, i));
     int32_t got = afile_read(&s->f, s->chunk, SUB_CHUNK);
     afile_seek(&s->f, s->pos);                              /* indexing continues here */
     if (got < 0) got = 0;
-
-    /* The text ends at a blank line (SRT/VTT, several lines allowed) or at
-     * the end of the line (LRC). */
     uint32_t len = 0;
     const char *c = (const char *)s->chunk;
     for (; len < (uint32_t)got; len++) {
@@ -318,7 +336,162 @@ const char *sub_text_at(sub_t *s, uint32_t ms)
         if (k < (uint32_t)got && c[k] == '\r') k++;
         if (k >= (uint32_t)got || c[k] == '\n') break;      /* blank line */
     }
-    sub_fold_ascii(c, len, s->text, sizeof s->text);
+    return len;
+}
+
+const char *sub_text_at(sub_t *s, uint32_t ms)
+{
+    if (s->fmt == SUB_NONE) return 0;
+    int32_t i = last_at_or_before(s, ms);
+    if (i < 0 || ms >= cue_end(s, (uint32_t)i)) return 0;
+    if (i == s->shown) return s->text;
+    uint32_t len = read_cue_raw(s, (uint32_t)i);
+    sub_fold_ascii((const char *)s->chunk, len, s->text, sizeof s->text);
     s->shown = i;
     return s->text;
+}
+
+/* ------------------------------------------------------------ words --
+ * Duration weight of a word for the estimate: its letters and digits, +2
+ * for the short gap to the next word, more after punctuation where
+ * speakers pause. Crude but language-neutral (no dictionary on the chip). */
+static uint32_t word_weight(const char *w, uint32_t len)
+{
+    uint32_t letters = 0;
+    for (uint32_t k = 0; k < len; k++) {
+        char c = w[k];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) letters++;
+    }
+    uint32_t wt = (letters ? letters : 1u) + 2u;
+    char last = w[len - 1u];
+    if (last == ',' || last == ';' || last == ':') wt += 3u;
+    else if (last == '.' || last == '!' || last == '?') wt += 5u;
+    return wt;
+}
+
+static int has_alnum(const char *w, uint32_t len)
+{
+    for (uint32_t k = 0; k < len; k++) {
+        char c = w[k];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return 1;
+    }
+    return 0;
+}
+
+#define T_UNKNOWN 0xFFFFFFFFu
+
+uint32_t sub_words_parse(const char *raw, uint32_t n, int32_t offset_ms,
+                         uint32_t span_start, uint32_t span_end, sub_words_t *out)
+{
+    tags_t tg;
+    tg.n = 0;
+    uint32_t tl = fold_core(raw, n, out->text, sizeof out->text, &tg);
+    out->n = 0;
+    out->n_exact = 0;
+    if (span_end < span_start) span_end = span_start;
+
+    /* 1. split at spaces; tokens without letters or digits ("-", "...")
+     *    are shown but are not words. Past SUB_MAX_WORDS, the last word
+     *    absorbs the rest of the line. */
+    for (uint32_t p = 0; p < tl; ) {
+        while (p < tl && out->text[p] == ' ') p++;
+        uint32_t q = p;
+        while (q < tl && out->text[q] != ' ') q++;
+        if (q > p && has_alnum(out->text + p, q - p)) {
+            if (out->n < SUB_MAX_WORDS) {
+                sub_word_t *w = &out->w[out->n++];
+                w->off = (uint8_t)p;
+                w->len = (uint8_t)(q - p);
+                w->exact = 0;
+                w->pad = 0;
+                w->start_ms = T_UNKNOWN;
+            } else {
+                out->w[SUB_MAX_WORDS - 1u].len = (uint8_t)(q - out->w[SUB_MAX_WORDS - 1u].off);
+            }
+        }
+        p = q;
+    }
+    if (!out->n) return 0;
+
+    /* 2. tag times: a tag belongs to the first word starting at or after it */
+    for (uint32_t t = 0; t < tg.n; t++) {
+        for (uint32_t k = 0; k < out->n; k++) {
+            if (out->w[k].off < tg.pos[t]) continue;
+            if (!out->w[k].exact) {
+                int32_t ms = (int32_t)tg.ms[t] - offset_ms;
+                out->w[k].start_ms = ms > 0 ? (uint32_t)ms : 0u;
+                out->w[k].exact = 1;
+                out->n_exact++;
+            }
+            break;
+        }
+    }
+    /* tags out of order (bad file): keep the times rising */
+    for (uint32_t k = 1; k < out->n; k++)
+        if (out->w[k].exact && out->w[k - 1u].exact && out->w[k].start_ms < out->w[k - 1u].start_ms)
+            out->w[k].start_ms = out->w[k - 1u].start_ms;
+
+    /* 3. estimate the rest: each run of untimed words shares the time from
+     *    the known start before it (or span_start) to the next known start
+     *    (or span_end) with the timed word just before it, by weight. */
+    for (uint32_t k = 0; k < out->n; ) {
+        if (out->w[k].exact) { k++; continue; }
+        uint32_t i = k, j = k;
+        while (j < out->n && !out->w[j].exact) j++;          /* run i .. j-1 */
+        uint32_t first = i ? i - 1u : i;
+        uint32_t L = i ? out->w[i - 1u].start_ms : span_start;
+        uint32_t R = j < out->n ? out->w[j].start_ms : span_end;
+        if (R < L) R = L;
+        uint32_t W = 0, c = 0;
+        for (uint32_t m = first; m < j; m++) W += word_weight(out->text + out->w[m].off, out->w[m].len);
+        for (uint32_t m = first; m < j; m++) {
+            if (m >= i) out->w[m].start_ms = L + (uint32_t)((uint64_t)(R - L) * c / W);
+            c += word_weight(out->text + out->w[m].off, out->w[m].len);
+        }
+        k = j;
+    }
+
+    /* 4. a word ends where the next one starts; the last one at span_end */
+    for (uint32_t k = 0; k < out->n; k++) {
+        uint32_t e = k + 1u < out->n ? out->w[k + 1u].start_ms : span_end;
+        if (e <= out->w[k].start_ms) e = out->w[k].start_ms + (k + 1u < out->n ? 0u : 300u);
+        out->w[k].end_ms = e;
+    }
+    return out->n;
+}
+
+int sub_words(sub_t *s, uint32_t ms, uint32_t span_start, uint32_t span_end, sub_words_t *out)
+{
+    out->n = 0;
+    if (s->fmt == SUB_NONE) return 0;
+    int32_t i = last_at_or_before(s, ms);
+    if (i < 0 || ms >= cue_end(s, (uint32_t)i)) return 0;
+    uint32_t a = cue_start(s, (uint32_t)i), b = cue_end(s, (uint32_t)i);
+    /* the speech span, clipped to the line */
+    if (span_start < a) span_start = a;
+    if (span_end > b || span_end <= span_start) span_end = b;
+    out->cue_start_ms = a;
+    out->cue_end_ms = b;
+    uint32_t len = read_cue_raw(s, (uint32_t)i);
+    return sub_words_parse((const char *)s->chunk, len, s->fmt == SUB_LRC ? s->lrc_offset_ms : 0,
+                           span_start, span_end, out) > 0;
+}
+
+uint32_t sub_words_in_range(const sub_words_t *w, uint32_t a, uint32_t b, int *first, int *last)
+{
+    uint32_t cnt = 0, mid = a + (b - a) / 2u;
+    *first = *last = -1;
+    if (b <= a) return 0;
+    for (uint32_t k = 0; k < w->n; k++) {
+        uint32_t ws = w->w[k].start_ms, we = w->w[k].end_ms;
+        uint32_t lo = ws > a ? ws : a, hi = we < b ? we : b;
+        uint32_t ov = hi > lo ? hi - lo : 0u;
+        /* ov > 0 first: a zero-length word must not match everything */
+        if ((ov && (ov * 2u >= we - ws || ov >= 100u)) || (mid >= ws && mid < we)) {
+            if (*first < 0) *first = (int)k;
+            *last = (int)k;
+            cnt++;
+        }
+    }
+    return cnt;
 }

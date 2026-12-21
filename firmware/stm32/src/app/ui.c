@@ -282,6 +282,58 @@ static void draw_timeline(const cmp_result_t *r, int y)
     }
 }
 
+/* Result sentence (picture: docs/images/screen_practice_words.svg): the
+ * subtitle line word-wrapped like draw_wrapped(), wrong words in inverse
+ * video, the words of the selected error underlined. If the line needs more
+ * than max_lines lines, the window starts at the line holding the selected
+ * error (else the first wrong word). 6 px per character, 9 px per line. */
+static void draw_result_words(const sub_words_t *w, int y, int max_lines)
+{
+    enum { MAXL = 8 };
+    uint8_t ls[MAXL], le[MAXL];                     /* line start / end offsets */
+    int nl = 0;
+    const char *t = w->text;
+    uint32_t len = (uint32_t)strlen(t), p = 0;
+    while (p < len && nl < MAXL) {
+        while (p < len && t[p] == ' ') p++;
+        if (p >= len) break;
+        uint32_t n = 0, last_space = 0;
+        while (p + n < len && n < COLS) { if (t[p + n] == ' ') last_space = n; n++; }
+        if (p + n < len && last_space) n = last_space;
+        ls[nl] = (uint8_t)p;
+        le[nl] = (uint8_t)(p + n);
+        nl++;
+        p += n;
+    }
+    int sf = -1, sl = -1, focus = -1;
+    practice_segment_words(practice_selected(), &sf, &sl);
+    if (sf >= 0) focus = sf;
+    else for (int k = 0; k < (int)w->n; k++) if (practice_word_bad(k)) { focus = k; break; }
+    int top = 0;
+    if (focus >= 0) {
+        for (int l = 0; l < nl; l++) if (w->w[focus].off >= ls[l] && w->w[focus].off < le[l]) { top = l; break; }
+        if (top > nl - max_lines) top = nl - max_lines;
+        if (top < 0) top = 0;
+    }
+    char line[COLS + 1];
+    for (int l = top; l < nl && l < top + max_lines; l++) {
+        uint32_t n = (uint32_t)(le[l] - ls[l]);
+        memcpy(line, t + ls[l], n);
+        line[n] = 0;
+        oled_text(0, y + (l - top) * 9, line, 1);
+    }
+    for (int k = 0; k < (int)w->n; k++) {
+        const sub_word_t *wd = &w->w[k];
+        for (int l = top; l < nl && l < top + max_lines; l++) {
+            if (wd->off < ls[l] || wd->off >= le[l]) continue;
+            int x = (int)(wd->off - ls[l]) * 6, ly = y + (l - top) * 9;
+            int n = (int)(wd->off + wd->len <= le[l] ? wd->len : le[l] - wd->off);
+            if (practice_word_bad(k)) oled_invert_rect(x > 0 ? x - 1 : 0, ly - 1, n * 6 + 1, 9);
+            if (k >= sf && k <= sl && sf >= 0) oled_hline(x, ly + 8, n * 6 - 1, 1);
+        }
+    }
+}
+
 /* Melody view (picture: docs/images/screen_melody.svg)
  *
  *   Melody 82          words 91
@@ -405,9 +457,20 @@ static void draw_practice(void)
         snprintf(b, sizeof b, "mel %u", r->pitch_score);
         oled_text(OLED_W - oled_text_width(b, 1), 12, b, 1);
     }
+    int s = practice_selected();
+    const sub_words_t *words = practice_words();
+    if (words) {
+        /* subtitle line with the wrong words marked instead of the timeline;
+         * "est" = word times estimated (no word time tags in the file) */
+        if (!words->n_exact) oled_text(OLED_W - oled_text_width("est", 1), 21, "est", 1);
+        int replay = st == PR_REPLAY_REF || st == PR_REPLAY_USER;
+        draw_result_words(words, 30, replay ? 2 : 3);       /* lines y 30, 39, 48 */
+        if (replay) oled_text(0, 48, st == PR_REPLAY_REF ? "> original" : "> your voice", 1);
+        oled_text(0, 57, r->n_seg ? "REC:hear 2x:mine" : r->pitch_valid ? "MENU:melody NEXT:go" : "NEXT:go on", 1);
+        return;
+    }
     draw_timeline(r, 31);
 
-    int s = practice_selected();
     if (st == PR_REPLAY_REF)       oled_text(0, 46, "> original", 1);
     else if (st == PR_REPLAY_USER) oled_text(0, 46, "> your voice", 1);
     else if (s >= 0) {

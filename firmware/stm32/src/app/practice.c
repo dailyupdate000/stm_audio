@@ -58,6 +58,10 @@ static char       s_file[128];
 static char       s_attempt[64];
 static AB_CCM feat_frame_t s_ref[FEAT_MAX_REF];
 static AB_CCM feat_frame_t s_user[FEAT_MAX_USER];
+/* words of the subtitle line and which were wrong (map_words()); CCM: the
+ * CPU only reads them, no DMA */
+static AB_CCM sub_words_t s_words;
+static AB_CCM uint8_t     s_word_bad[SUB_MAX_WORDS];
 static feat_stream_t s_ref_fs, s_user_fs;
 static cmp_result_t  s_res;
 static int           s_sel, s_err_cursor;
@@ -76,6 +80,56 @@ pr_state_t  practice_state(void)      { return s_st; }
 const char *practice_state_text(void) { return k_text[s_st]; }
 const cmp_result_t *practice_result(void) { return &s_res; }
 int  practice_selected(void)          { return s_sel; }
+const sub_words_t *practice_words(void) { return s_words.n ? &s_words : 0; }
+uint8_t practice_word_bad(int k) { return k >= 0 && k < (int)s_words.n ? s_word_bad[k] : 0u; }
+
+int practice_segment_words(int seg, int *first, int *last)
+{
+    *first = *last = -1;
+    if (!s_words.n || seg < 0 || seg >= s_res.n_seg) return 0;
+    const cmp_segment_t *g = &s_res.seg[seg];
+    if (g->kind != CMP_MISMATCH && g->kind != CMP_MISSING) return 0;   /* EXTRA: no word */
+    return sub_words_in_range(&s_words, s_start + g->ref_start_ms, s_start + g->ref_end_ms, first, last) > 0;
+}
+
+/*
+ * Mark the words of the subtitle line that the wrong segments cover.
+ * The line must lie inside the phrase (give or take 300 ms), so a phrase
+ * that is only part of a line (A-B) or spans several lines falls back to
+ * the timeline. Words without time tags are spread over the part of the
+ * phrase where the original really speaks (ref_speech_start/ms from the
+ * comparison's VAD), which is tighter than the subtitle times.
+ */
+static void map_words(void)
+{
+    s_words.n = 0;
+    memset(s_word_bad, 0, sizeof s_word_bad);
+    struct sub_s *subs = app_subtitles();
+    if (!subs || !sub_active(subs) || s_res.status != CMP_OK) return;
+    uint32_t sp_a = s_start + s_res.ref_speech_start_ms, sp_b = sp_a + s_res.ref_speech_ms;
+    if (!sub_words(subs, sp_a + (sp_b - sp_a) / 2u, sp_a, sp_b, &s_words)) return;
+    if (s_words.cue_start_ms + 300u < s_start || s_words.cue_end_ms > s_end + 300u) { s_words.n = 0; return; }
+    for (int k = 0; k < s_res.n_seg; k++) {
+        int f, l;
+        if (!practice_segment_words(k, &f, &l)) continue;
+        for (int w = f; w <= l; w++)
+            if (s_word_bad[w] < s_res.seg[k].severity) s_word_bad[w] = s_res.seg[k].severity;
+    }
+}
+
+/* "station, bank" -> buf: the wrong words, for the log and the alert */
+static void bad_words_text(char *buf, uint32_t cap)
+{
+    uint32_t o = 0;
+    buf[0] = 0;
+    for (uint32_t k = 0; k < s_words.n && o + 1u < cap; k++) {
+        if (!s_word_bad[k]) continue;
+        int n = snprintf(buf + o, cap - o, "%s%.*s", o ? ", " : "", (int)s_words.w[k].len, s_words.text + s_words.w[k].off);
+        if (n < 0) break;
+        o += (uint32_t)n;
+        if (o >= cap) { o = cap - 1u; break; }
+    }
+}
 void practice_phrase(uint32_t *a, uint32_t *b) { *a = s_start; *b = s_end; }
 phrase_src_t practice_phrase_source(void) { return s_src; }
 pr_view_t    practice_view(void)          { return s_view; }
@@ -147,6 +201,7 @@ static void go_prepare(void)
     engine_set_ref_tap(0);
     (void)engine_phrase_event(&dummy);                       /* drop stale events */
     memset(&s_res, 0, sizeof s_res);
+    s_words.n = 0;                                          /* no word marks from the last phrase */
     s_sel = -1;
     s_err_cursor = 0;
     s_st = PR_PREPARE;
@@ -327,6 +382,7 @@ static void analyse(void)
     dtw_set_workspace(ws, ws_bytes);
     compare_run(s_ref, s_ref_fs.count, s_user, s_user_fs.count, &cfg, &s_res);
     if (!g_set.pitch_feedback) s_res.pitch_valid = 0;        /* melody check switched off */
+    map_words();                                            /* which words were wrong */
     /* HINT: this log line is the first thing to look at for a bad score:
      * very few ref or user frames point at the tap/recorder (e.g. the
      * engine not at 16 kHz), a long analysis time at the DTW band size. */
@@ -351,7 +407,12 @@ static void analyse(void)
         int pass = s_res.score >= g_set.pass_score && s_res.n_seg == 0;
         /* Message priority: wrong parts, then a wrong sentence ending (only
          * if the melody was measured), then praise. */
-        if (s_res.n_seg) snprintf(msg, sizeof msg, "Score %u - %u part%s to fix", s_res.score, s_res.n_seg, s_res.n_seg > 1 ? "s" : "");
+        char bad[48];
+        bad_words_text(bad, sizeof bad);
+        if (bad[0]) LOGI("practice", "wrong words (%s): %s", s_words.n_exact ? "exact" : "estimated", bad);
+        /* with subtitle words the alert (also sent to the watch) names them */
+        if (s_res.n_seg && bad[0]) snprintf(msg, sizeof msg, "Score %u - check: %s", s_res.score, bad);
+        else if (s_res.n_seg) snprintf(msg, sizeof msg, "Score %u - %u part%s to fix", s_res.score, s_res.n_seg, s_res.n_seg > 1 ? "s" : "");
         else if (s_res.pitch_valid && s_res.end_ref && s_res.end_user != s_res.end_ref)
                          snprintf(msg, sizeof msg, "Score %u - ending should %s", s_res.score, s_res.end_ref > 0 ? "rise" : "fall");
         else             snprintf(msg, sizeof msg, "Score %u - well done!", s_res.score);

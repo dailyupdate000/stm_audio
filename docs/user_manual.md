@@ -96,7 +96,11 @@ goes back. A long MENU press returns to the player.
 3. The result screen shows:
    * a **score** from 0 to 100,
    * **mel NN**: the melody (intonation) score, see 3.1,
-   * a **timeline** of the phrase, with the wrong parts marked,
+   * a **timeline** of the phrase, with the wrong parts marked; or, when
+     you practise a subtitle line, **the sentence with the wrong words in
+     inverse video** (`est` = word positions estimated, because the subtitle
+     file has no word time tags; see
+     [practice_features.md](practice_features.md#which-word-was-wrong)),
    * the list of wrong parts:
      * **wrong**: you said something different, or unclear,
      * **missing**: a part of the original that you left out,

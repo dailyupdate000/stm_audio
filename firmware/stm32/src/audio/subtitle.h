@@ -38,6 +38,18 @@
  *      Latin letters lose their accent (e -> e), typographic quotes/dashes
  *      become plain ones, other scripts show as '?'.
  *
+ *   4. WORDS (practice). sub_words() splits the line into words and gives
+ *      every word a time, so practice can say WHICH word sounded wrong:
+ *        - exact, if the file has word time tags (karaoke style):
+ *            enhanced LRC  [00:12.00]<00:12.00>Where <00:12.40>is <00:12.55>the <00:12.80>station?
+ *            WebVTT        Where <00:00:12.400>is <00:00:12.550>the <00:00:12.800>station?
+ *          (made on a PC from WhisperX / aeneas output with
+ *           tools/subtitles/words_to_lrc.py);
+ *        - estimated otherwise: the words share the spoken part of the line
+ *          in proportion to their length (letters), plus a little extra
+ *          after a comma or full stop. Usually right to about one word.
+ *      Words without a tag between tagged ones are estimated between them.
+ *
  * Hardware-free (uses afile.h): the same code runs in tests/host.
  */
 #ifndef SUBTITLE_H
@@ -92,8 +104,40 @@ int          sub_cue_at(const sub_t *s, uint32_t ms, uint32_t *start, uint32_t *
 int          sub_next_cue(const sub_t *s, uint32_t ms, uint32_t *start, uint32_t *end);
 int          sub_prev_cue(const sub_t *s, uint32_t ms, uint32_t *start, uint32_t *end);
 
+/* ---- words of a line, with times (practice: "which word was wrong") ---- */
+#define SUB_MAX_WORDS    24u             /* more words: the rest share the last */
+
+typedef struct {
+    uint8_t  off, len;                   /* the word in sub_words_t.text         */
+    uint8_t  exact;                      /* 1: time from a tag, 0: estimated     */
+    uint8_t  pad;
+    uint32_t start_ms, end_ms;           /* file time; end = next word's start   */
+} sub_word_t;
+
+typedef struct {
+    char       text[SUB_TEXT_MAX + 1];   /* the line as shown (ASCII, tags removed) */
+    uint8_t    n;                        /* words                                */
+    uint8_t    n_exact;                  /* words with their own time tag        */
+    uint32_t   cue_start_ms, cue_end_ms; /* the subtitle line                    */
+    sub_word_t w[SUB_MAX_WORDS];
+} sub_words_t;
+
+/* Words of the line showing at ms. Words without a time tag are spread over
+ * span_start..span_end (the part where the speaker really talks; pass the
+ * cue times if unknown), clipped to the line. Returns 1 if a line was found
+ * and it has at least one word. Reads the file (one small read). */
+int          sub_words(sub_t *s, uint32_t ms, uint32_t span_start, uint32_t span_end, sub_words_t *out);
+/* Words whose time overlaps a..b (file ms), by the rule used for marking
+ * wrong words: the overlap is at least half the word or 100 ms, or the word
+ * contains the middle of a..b. Returns how many; first and last get their range. */
+uint32_t     sub_words_in_range(const sub_words_t *w, uint32_t a, uint32_t b, int *first, int *last);
+
 /* Helpers, public for the tests. */
 int          sub_parse_time(const char *p, const char **end, uint32_t *ms);
 uint32_t     sub_fold_ascii(const char *in, uint32_t n, char *out, uint32_t cap);
+/* sub_words() without the file: raw = the line as stored in the file (tags
+ * included), offset_ms is subtracted from tag times (LRC [offset:]). */
+uint32_t     sub_words_parse(const char *raw, uint32_t n, int32_t offset_ms,
+                             uint32_t span_start, uint32_t span_end, sub_words_t *out);
 
 #endif

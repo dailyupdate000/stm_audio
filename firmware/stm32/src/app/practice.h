@@ -27,6 +27,7 @@
 
 #include <stdint.h>
 #include "compare.h"
+#include "subtitle.h"
 
 typedef enum {
     PR_IDLE = 0, PR_PREPARE, PR_LISTEN, PR_YOURTURN, PR_RECORD, PR_ANALYZE,
@@ -57,5 +58,15 @@ void                practice_replay_next_error(void);
 void                practice_listen_self(void);   /* own attempt (selected part or all) */
 void                practice_phrase(uint32_t *start_ms, uint32_t *end_ms);
 void                practice_send_last_result(void); /* to the phone app again (it just connected) */
+
+/* Which WORDS were wrong (valid in PR_RESULT). Needs a subtitle line that
+ * covers the phrase: the line's words get times (exact from word time tags,
+ * else estimated, see subtitle.h) and every MISMATCH / MISSING segment marks
+ * the words it overlaps. NULL when the phrase has no subtitle words; the
+ * timeline is shown instead. */
+const sub_words_t  *practice_words(void);
+uint8_t             practice_word_bad(int k);     /* 0 ok, 1..3 severity */
+/* Words covered by segment seg: 1 + first/last index, 0 if none (EXTRA). */
+int                 practice_segment_words(int seg, int *first, int *last);
 
 #endif

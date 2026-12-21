@@ -12,6 +12,8 @@ firmware is one Keil project: the module needs no firmware of its own.
   records you through the headset microphone (Bluetooth or wired), compares
   your attempt with the original, and shows **which parts were wrong**,
   missing or extra. It works even when you speak at a different speed.
+  With subtitles it marks **the wrong words in the sentence** (exact with
+  word-timed subtitles, estimated otherwise).
 * Controls: buttons and a knob, headset buttons (**double click = stop**, as
   on phones), and a **smartwatch or phone** over BLE.
 * **Vibration timer**: interval, countdown, pomodoro and daily alarm. It also
@@ -45,6 +47,7 @@ firmware is one Keil project: the module needs no firmware of its own.
 | `tools/ble_remote/` | Web Bluetooth remote (one HTML file) for phone or PC |
 | `tools/keil/` | generator for the Keil project |
 | `tools/offline/` | downloads everything for offline work into `offline_kit/` |
+| `tools/subtitles/` | `words_to_lrc.py`: word-timed LRC from WhisperX / aeneas output, so practice can name the wrong words |
 
 ## Documentation
 
