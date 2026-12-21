@@ -58,6 +58,8 @@
 static uint16_t s_reg[0x38];            /* shadow of every register we wrote */
 static int      s_hp = 1;               /* 1 = headphones active, 0 = speaker */
 static uint32_t s_vol = 60;             /* volume in %, applied to the active output */
+static uint16_t s_boost;                /* mic boost bits 5:4 for R32/R33, kept across mic
+                                         * switches (the inactive path register is 0) */
 
 /* Write one 9-bit register (7-bit address + 9-bit value packed in 2 bytes). */
 static int wr(uint8_t reg, uint16_t val)
@@ -133,9 +135,9 @@ void wm8960_select_mic(wm_mic_t mic)
      *   00 = left slot <- left ADC,  10 = left slot <- right ADC.
      * (Datasheet "Additional Control (1)"; verify DATSEL on first bring-up:
      *  if the on-board mic is silent, try 0x1C4 / 0x1CC.) */
-    /* NOTE: the boost is always taken from R_LINPATH; while the on-board mic
-     * is active that register is 0, so switching back loses the boost. */
-    uint16_t boost = s_reg[R_LINPATH] & 0x030u;
+    /* The boost comes from s_boost, not from a path register: the inactive
+     * path register is written 0, so reading it back would lose the gain. */
+    uint16_t boost = s_boost;
     if (mic == WM_MIC_HEADSET) {
         /* R32: bit 8 LMN1 = LINPUT1 to PGA "-" input, bit 3 LMIC2B = PGA to boost mixer */
         wr(R_LINPATH, 0x108u | boost);          /* LMN1, LMIC2B */
@@ -157,9 +159,11 @@ void wm8960_select_mic(wm_mic_t mic)
 void wm8960_set_mic_gain(uint32_t db)
 {
     uint16_t b = db >= 29u ? 0x030u : db >= 20u ? 0x020u : db >= 13u ? 0x010u : 0x000u;
+    s_boost = b;                        /* remembered for the next wm8960_select_mic() */
+    /* Update only the active path (non-zero register); before any select_mic
+     * both are 0 and the stored value is applied when a mic is selected. */
     if (s_reg[R_LINPATH]) wr(R_LINPATH, (uint16_t)((s_reg[R_LINPATH] & ~0x030u) | b));
     if (s_reg[R_RINPATH]) wr(R_RINPATH, (uint16_t)((s_reg[R_RINPATH] & ~0x030u) | b));
-    if (!s_reg[R_LINPATH] && !s_reg[R_RINPATH]) s_reg[R_LINPATH] = b;   /* before select_mic */
 }
 
 /* R5 bit 3 DACMU: DAC digital soft mute (the I2S stream keeps running). */

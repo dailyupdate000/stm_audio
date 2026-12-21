@@ -78,7 +78,7 @@ int rtc_init(void)
     RTC->TR = 0;                                        /* 00:00:00 */
     /* DR fields (BCD): YT/YU bits 23:16, WDU bits 15:13 (1 = Monday .. 7 = Sunday),
      * MT/MU bits 12:8, DT/DU bits 5:0. */
-    RTC->DR = (bin2bcd(26) << 16) | (1u << 13) | (bin2bcd(1) << 8) | bin2bcd(1);   /* 2026-01-01, Monday */
+    RTC->DR = (bin2bcd(26) << 16) | (4u << 13) | (bin2bcd(1) << 8) | bin2bcd(1);   /* 2026-01-01, Thursday */
     RTC->CR &= ~RTC_CR_FMT;                             /* 24 h */
     RTC->ISR &= ~RTC_ISR_INIT;                          /* leave init mode: calendar runs */
     lock();

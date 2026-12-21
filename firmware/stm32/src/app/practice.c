@@ -190,10 +190,9 @@ void practice_start(void)
         s_start = a; s_end = b; s_end_known = 1; s_src = PHRASE_AB;
     } else if (subs && sub_cue_at(subs, pos, &a, &b)) {       /* 2. the subtitle line here */
         phrase_from_subtitle(a, b);
-    } else if (subs && sub_prev_cue(subs, pos + 1u, &a, &b) && pos - a < 3000u) {
-        /* NOTE: this measures 3 s from the START (a) of the last line, not
-         * from its end as docs/practice_features.md describes, so a line
-         * longer than 3 s is never chosen once it has ended. */
+    } else if (subs && sub_prev_cue(subs, pos + 1u, &a, &b) && pos >= b && pos - b < 3000u) {
+        /* The last line ended less than 3 s ago (measured from its END b, so
+         * long lines work too; docs/practice_features.md). */
         phrase_from_subtitle(a, b);                          /*    (just after a line ended) */
     } else {                                                 /* 3. detected phrase */
         /* Last phrase start at or before the position; if the detector has

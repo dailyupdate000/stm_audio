@@ -1028,9 +1028,12 @@ void app_loop(void)
          * blue = headset connected */
         led_set(g_app.battery_pct < 10, engine_state() == ENG_PLAYING || rec_active(), g_app.bt_conn >= BT_CONNECTED);
         /* Auto-off: idle (not playing, recording or practising) for
-         * auto_off_min minutes since the last input. */
+         * auto_off_min minutes since the last input. The difference is signed:
+         * `now` was read at the top of this pass and an input handled later in
+         * the same pass sets last_input_ms a little AFTER now. Unsigned, that
+         * would wrap to ~4e9 ms and switch the device off right after a press. */
         if (g_set.auto_off_min && engine_state() != ENG_PLAYING && !rec_active() && practice_state() == PR_IDLE &&
-            now - g_app.last_input_ms > (uint32_t)g_set.auto_off_min * 60000u) {
+            (int32_t)(now - g_app.last_input_ms) > (int32_t)((uint32_t)g_set.auto_off_min * 60000u)) {
             app_toast("Auto power off");
             app_power_off();
         }
