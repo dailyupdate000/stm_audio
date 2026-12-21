@@ -37,6 +37,21 @@ static void unlock(void)
 }
 static void lock(void) { RTC->WPR = 0xFF; }             /* any wrong key re-enables protection */
 
+/* RSF = the shadow registers that TR/DR reads come from have been refreshed
+ * from the calendar. RM0090 (RTC "Reading the calendar"): after a system
+ * reset, after leaving init mode and after waking from STOP, software must
+ * clear RSF and wait for it to be set again before reading TR/DR, or it may
+ * get a stale time. Takes 2 RTCCLK periods (~61 us). The guard is an
+ * iteration count, not millis(), because this also runs in the wake-up ISR
+ * (still on the 16 MHz HSI after STOP). */
+static void wait_sync(void)
+{
+    unlock();
+    RTC->ISR &= ~RTC_ISR_RSF;                           /* rc_w0: needs the unlock */
+    lock();
+    for (uint32_t guard = 0; !(RTC->ISR & RTC_ISR_RSF) && guard < 200000u; guard++) { }
+}
+
 /* Start the RTC if it is not already running. Returns 1 if it uses LSI.
  * Blocking: up to 2 s waiting for the LSE crystal on a cold start. */
 int rtc_init(void)
@@ -47,6 +62,7 @@ int rtc_init(void)
     /* INITS = the calendar has been initialised at least once (year != 0). */
     if ((RCC->BDCR & RCC_BDCR_RTCEN) && (RTC->ISR & RTC_ISR_INITS)) {
         s_lsi = (RCC->BDCR & RCC_BDCR_RTCSEL) == RCC_BDCR_RTCSEL_1;
+        wait_sync();                                    /* after a system reset (RM0090) */
         return s_lsi;                                   /* already running (kept by VBAT) */
     }
 
@@ -82,6 +98,7 @@ int rtc_init(void)
     RTC->CR &= ~RTC_CR_FMT;                             /* 24 h */
     RTC->ISR &= ~RTC_ISR_INIT;                          /* leave init mode: calendar runs */
     lock();
+    wait_sync();                                        /* shadow registers valid again */
     return s_lsi;
 }
 
@@ -115,6 +132,7 @@ void rtc_set(const rtc_time_t *t)
               (bin2bcd(t->month) << 8) | bin2bcd(t->day);
     RTC->ISR &= ~RTC_ISR_INIT;
     lock();
+    wait_sync();                                        /* else rtc_get() may return the old time */
 }
 
 /* Seconds since 2000-01-01 00:00:00 (valid 2000..2099; every 4th year is a
@@ -152,9 +170,12 @@ void rtc_set_wakeup(uint32_t seconds)
 }
 
 /* Both the RTC flag and the EXTI pending bit must be cleared, or the
- * interrupt fires again immediately (and the CPU never sleeps). */
+ * interrupt fires again immediately (and the CPU never sleeps).
+ * This interrupt is what wakes the CPU from STOP, so it also re-syncs the
+ * shadow registers before the app reads the time (vt_update()). */
 void RTC_WKUP_IRQHandler(void)
 {
     RTC->ISR &= ~RTC_ISR_WUTF;
     EXTI->PR = EXTI_PR_PR22;                            /* write 1 to clear */
+    wait_sync();
 }

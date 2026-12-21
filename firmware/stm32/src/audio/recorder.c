@@ -55,10 +55,24 @@ static float         s_blk_acc, s_noise_db = -60.0f;
 static int           s_level_db = -90;
 static char          s_path[96];
 
+/* Finish the WAV (patch the header sizes with what was written so far) and
+ * close it. Used at the normal stop and after a write error, so a failing
+ * card still leaves a valid, shorter file and no open FatFs handle. */
+static void close_file(void)
+{
+    if (!s_has_file) return;
+    wav_write_end(&s_wav);
+    afile_close(&s_file);
+    s_has_file = 0;
+}
+
 /*
  * Start a recording (stopping any running one). path NULL = no file (features
- * only); fs NULL = no features. max_ms 0 = no limit. Always returns 0: a file
- * that cannot be created is logged and the recording continues without it.
+ * only); fs NULL = no features. max_ms 0 = no limit.
+ * Returns 0, or -1 when `path` was given but the WAV file could not be
+ * created (card full, write protected, missing folder). Even then the
+ * recording runs (level meter, auto-stop, features), just without a file, so
+ * practice still works; the caller decides whether to tell the user.
  * Switch the engine rate (voice mode) BEFORE calling: the rate is latched here.
  */
 int rec_start(const char *path, feat_stream_t *fs, uint32_t max_ms, uint32_t silence_ms, int auto_stop)
@@ -74,11 +88,15 @@ int rec_start(const char *path, feat_stream_t *fs, uint32_t max_ms, uint32_t sil
     s_noise_db = -60.0f;
     s_has_file = 0;
     s_path[0] = 0;
+    int rc = 0;
     if (path) {
-        if (afile_open(&s_file, path, AFILE_WRITE) == 0 && wav_write_begin(&s_wav, &s_file, s_rate, 1) == 0) {
+        int opened = afile_open(&s_file, path, AFILE_WRITE) == 0;
+        if (opened && wav_write_begin(&s_wav, &s_file, s_rate, 1) == 0) {
             s_has_file = 1;
             strncpy(s_path, path, sizeof s_path - 1u);
         } else {
+            if (opened) afile_close(&s_file);       /* header write failed: do not leak the handle */
+            rc = -1;
             LOGE("rec", "cannot create %s (card full / write protected?)", path);
         }
     }
@@ -86,7 +104,7 @@ int rec_start(const char *path, feat_stream_t *fs, uint32_t max_ms, uint32_t sil
     engine_mic_enable(1);
     s_state = REC_WAITING;
     LOGI("rec", "start %s @%u Hz", path ? path : "(memory)", s_rate);
-    return 0;
+    return rc;
 }
 
 /*
@@ -139,8 +157,11 @@ void rec_process(void)
                 if (s_buf_n == WR_SAMPLES) {
                     /* the blocking SD write (several ms); the mic FIFO
                      * keeps collecting meanwhile */
-                    if (wav_write(&s_wav, s_buf, s_buf_n)) { LOGE("rec", "SD write failed"); s_has_file = 0; }
+                    /* On failure: keep what was written (header patched by
+                     * close_file), record on without a file. */
+                    int err = wav_write(&s_wav, s_buf, s_buf_n);
                     s_buf_n = 0;
+                    if (err) { LOGE("rec", "SD write failed"); close_file(); break; }
                 }
             }
         }
@@ -161,11 +182,9 @@ void rec_stop(void)
 {
     if (s_state != REC_WAITING && s_state != REC_SPEECH) return;
     engine_mic_enable(0);
-    if (s_has_file) {
-        if (s_buf_n) wav_write(&s_wav, s_buf, s_buf_n);
-        wav_write_end(&s_wav);
-        afile_close(&s_file);
-    }
+    if (s_has_file && s_buf_n) wav_write(&s_wav, s_buf, s_buf_n);
+    s_buf_n = 0;
+    close_file();
     s_state = REC_DONE;
     LOGI("rec", "stop: %u ms, speech %u ms, overruns %u", rec_ms(), s_speech_ms, engine_mic_overruns());
 }

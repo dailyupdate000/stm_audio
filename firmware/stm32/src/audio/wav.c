@@ -73,13 +73,19 @@ int wav_open(wav_reader_t *w, afile_t *f)
             if (!have_fmt) return -6;
             w->data_off = pos + 8u;
             w->data_bytes = len;
-            /* Clamp to the real file size, for files whose header claims more
-             * data than was written. (A header that says 0, as our own
-             * writer leaves it before wav_write_end, is NOT fixed here: such
-             * a file plays as empty.) */
-            if (w->data_off + w->data_bytes > fsize) w->data_bytes = fsize - w->data_off;  /* truncated file */
+            /* "Data runs to the end of the file" when the size is unknown or
+             * wrong: 0 (a recording cut off before wav_write_end patched the
+             * header), 0xFFFFFFFF (streaming writers) or more than the file
+             * holds (truncated copy). Compared against the bytes left, not
+             * as data_off + len, which could wrap around 2^32. */
+            if (len == 0u || len > fsize - w->data_off) w->data_bytes = fsize - w->data_off;
             break;
         }
+        /* A chunk that reaches the end of the file cannot be followed by
+         * "data": stop. This also keeps pos + 8 + len + pad below fsize, so pos
+         * strictly grows and never wraps (a corrupt length cannot make the
+         * walk loop forever). */
+        if (len >= fsize - pos - 8u) break;
         pos += 8u + len + (len & 1u);                                /* chunks are word aligned */
     }
     if (!w->data_off) return -7;

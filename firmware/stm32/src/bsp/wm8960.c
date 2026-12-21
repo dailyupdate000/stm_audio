@@ -95,11 +95,15 @@ int wm8960_init(void)
     /* DAC digital volume: 0xFF = 0 dB (0.5 dB steps down to 0x01 = -127 dB), bit 8 DACVU */
     wr(R_LDAC, 0x1FF);     /* 0 dB, update */
     wr(R_RDAC, 0x1FF);
+    /* R51: DCGAIN (5:3) = ACGAIN (2:0) = 000 = 1.00x (bit 7 reserved, default 1).
+     * Datasheet: peak output = AVDD * (DCGAIN + ACGAIN) / 2 must not exceed
+     * SPKVDD. SPKVDD is the battery rail VBAT_SW (3.3 V at cut-off .. 4.2 V) and
+     * AVDD is 3.3 V, so only 1.0x is clip-free over the whole battery range
+     * (1.52x would need 5.0 V). Written before SPK_OP_EN (R49) turns the
+     * speaker outputs on: the datasheet says not to change the gains while on. */
+    wr(R_CLASSD3, 0x080);  /* speaker boost 1.0x: no clipping on VBAT_SW */
     /* R49: SPK_OP_EN (7:6) = 11, low bits keep their reserved default 11_0111 */
     wr(R_CLASSD1, 0x0F7);  /* both speaker channels on */
-    /* R51: DCGAIN (5:3) = ACGAIN (2:0) = 011 = 1.52x. Datasheet: peak output
-     * = AVDD * (DCGAIN + ACGAIN) / 2 must stay below SPKVDD to avoid clipping. */
-    wr(R_CLASSD3, 0x09B);  /* speaker AC/DC gain for a 3.3 V supply */
     /* ADC digital volume: 0xC3 = 0 dB (0.5 dB steps), bit 8 ADCVU */
     wr(R_LADC, 0x1C3);     /* ADC 0 dB */
     wr(R_RADC, 0x1C3);

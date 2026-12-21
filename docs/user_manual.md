@@ -198,8 +198,13 @@ Set the clock first: Settings → *Clock hour* / *Clock min*.
 * **Bookmarks**: double-click MENU. The list is under menu → Bookmarks; select
   one to jump there. Stored in `/AUDIOBUDDY/bookmarks.csv`.
 * **Voice memo**: long press PRACTICE, or menu → Voice memo. It records to
-  `/RECORD/MMDDhhmm.WAV`. Press PLAY or MENU to stop.
+  `/RECORD/MMDD_hhmmss.WAV`. Press PLAY or MENU to stop.
 * **Resume**: when switched on, playback continues where you stopped (`resume=1`).
+  The position and any changed settings are written to the card about 5 s
+  after playback stops (pause, stop, end of file, unplugging, ...) and when you
+  switch off. Nothing is written while audio plays, so that the card never
+  interrupts the sound: if the battery dies or the device resets during
+  playback, it resumes at the last pause.
 * **Repeat / shuffle**: Settings → Repeat: off, file, folder or shuffle.
 * **Button lock**: long press on the knob, for the pocket.
 * **Auto off**: after `auto_off_min` idle minutes (default 15; 0 = never).
@@ -284,7 +289,7 @@ keys are ignored; values out of range are clamped. Lines starting with `;` or
 | `pass_score` | 0–100 | 80 | score needed to pass |
 | `keep_attempts` | 0/1 | 0 | keep every attempt as a WAV |
 | `mic_source` | 0–2 | 0 | wired mic: 0 auto, 1 headset, 2 on-board |
-| `mic_gain_db` | 0–29 | 20 | mic boost dB (0, 13, 20, 29) |
+| `mic_gain_db` | 0–29 | 20 | mic boost dB: 0, 13, 20 or 29 (other values are rounded down) |
 | `beep` | 0/1 | 1 | beep before recording |
 | `pitch_feedback` | 0/1 | 1 | also judge the melody (intonation) |
 | `gap_mode` | 0/1 | 0 | pause after every phrase so you can repeat it |
@@ -336,7 +341,7 @@ speed <50..200>     speed x100                vol <0..100>  volume
 ab                  A-B repeat                bm            bookmark
 practice            start/stop practice       err           replay next wrong part
 rec                 voice memo start/stop     status        state dump
-timer <mode> <min>  mode: off|interval|countdown|pomodoro|alarm
+timer <mode> <min>  mode: off|interval|countdown|pomodoro; timer alarm [hh:mm]
 vib <0..8>          test a vibration pattern  time [YYYY-MM-DD hh:mm]
 bt pair|last|off|forget|a2dp|hfp              set <key> <value> / config
 bt at <command>     send an AT command to the Bluetooth module (answer in the log)

@@ -46,8 +46,8 @@
  *       counters. Rising underruns while playing = some main-loop step blocks
  *       longer than the output FIFO lasts (OLED, SD, a long compare_run...).
  *       Find it before enlarging OUT_FIFO: RAM is almost full (~4 KB free).
- *       Note a seek also empties the FIFO, so a few underruns per seek are
- *       expected if the ISR runs before the next pump().
+ *       Intentional gaps (refilling after a seek/resume, draining the fade
+ *       at pause, end of file) are not counted, so every count is real.
  */
 #include "audio_engine.h"
 #include "source.h"
@@ -99,6 +99,17 @@ static int16_t           s_sine[256];
 static volatile int      s_x3;
 static up3_t             s_up3;
 static down3_t           s_down3;
+/* Underrun bookkeeping between the main loop and the TX ISR:
+ * s_refilling: the FIFO was emptied on purpose (flush on seek/open/rate
+ *   change) or play just resumed on an empty FIFO. Set by the main loop,
+ *   cleared by the ISR at its first COMPLETE read, i.e. once audio flows
+ *   again; from then on a short read is a real underrun. (Clearing it in
+ *   the ISR rather than in pump() means a pipeline too slow to ever fill the
+ *   FIFO is still counted.)
+ * s_draining: the fade-out at pause / stop-at has been written; the ISR keeps
+ *   playing the FIFO until it is empty, then the main loop sets ENG_PAUSED.
+ *   The FIFO running dry is the expected end, not an underrun. */
+static volatile int      s_refilling, s_draining;
 
 /* ---- main-loop state ---- */
 /* s_src: open file + its decoder (WAV or MP3). s_rs: file rate -> engine rate.
@@ -156,10 +167,11 @@ static int      s_scratch_lent;
  * dst. Must be short (a few us): only copying, the x3 filter and the beep.
  *
  * - Not the active route -> silence.
- * - Not ENG_PLAYING -> silence (the FIFO is left untouched, see the pause
- *   note above pump()).
+ * - Not ENG_PLAYING -> silence (the FIFO is left untouched; it is empty
+ *   anyway after a pause, see the drain note above pump()).
  * - FIFO short -> the rest is zero-filled and counted as an underrun, except
- *   at end of file (s_eof), where running dry is expected.
+ *   where running dry is expected: end of file (s_eof), refilling after a
+ *   flush or resume (s_refilling), draining the pause fade (s_draining).
  */
 void i2s_tx_fill(i2s_port_t port, int16_t *dst, uint32_t frames)
 {
@@ -175,14 +187,16 @@ void i2s_tx_fill(i2s_port_t port, int16_t *dst, uint32_t frames)
             uint32_t m = (frames / 3u) * 2u;
             if (s_state == ENG_PLAYING) {
                 got = rb_read(&s_out, lo, m);
-                if (got < m && !s_eof) s_underruns++;
+                if (got < m && !s_eof && !s_refilling && !s_draining) s_underruns++;
+                if (got == m) s_refilling = 0;              /* audio flows again */
             }
             if (got < m) memset(lo + got, 0, (m - got) * sizeof(int16_t));
             up3_run(&s_up3, lo, frames / 3u, dst);
         } else {
             if (s_state == ENG_PLAYING) {
                 got = rb_read(&s_out, dst, n);
-                if (got < n && !s_eof) s_underruns++;
+                if (got < n && !s_eof && !s_refilling && !s_draining) s_underruns++;
+                if (got == n) s_refilling = 0;              /* audio flows again */
             }
             if (got < n) memset(dst + got, 0, (n - got) * sizeof(int16_t));
         }
@@ -252,10 +266,22 @@ static uint32_t choose_i2s_rate(uint32_t engine_rate)
  */
 static void flush_pipeline(void)
 {
-    /* rb_clear() writes the consumer index, which the ISR normally owns. */
+    /* A pause that was fading or draining completes right here (the faded
+     * audio is being thrown away), so a seek during a pause does not
+     * restart playback. */
+    if ((s_pausing || s_draining) && s_state == ENG_PLAYING) s_state = ENG_PAUSED;
+    s_pausing = 0;
+    s_draining = 0;
+    /* rb_clear() writes the consumer index, which the ISR normally owns.
+     * s_refilling is set in the same IRQ-off window, so the ISR cannot see
+     * the empty FIFO without the flag, nor clear the flag before the clear. */
     __disable_irq();
     rb_clear(&s_out);
+    s_refilling = 1;
     __enable_irq();
+    /* Fade step for the CURRENT rate: 0 -> 1 in 10 ms (s_rate frames per s).
+     * Recomputed here because every rate change goes through this function. */
+    if (s_rate) s_gain_step = 1.0f / (0.010f * (float)s_rate);
     s_in_n = s_in_pos = 0;
     s_stage_n = s_stage_pos = 0;
     if (s_open) rs_init(&s_rs, s_src.fs, s_rate, s_src.ch);
@@ -380,15 +406,23 @@ const char *engine_path(void) { return s_path; }
  * Lend s_ts.buf (TS_BUF_FRAMES * 2 ch * 2 bytes = 16 KB) to the practice
  * comparison as DTW workspace. Playback is paused at once (no fade). The
  * next engine_play() re-seeks, which rebuilds the time-stretch state.
- * HINT: anything that calls flush_pipeline() or reconfigure() (seek, route or
- *       voice-mode change) while the loan is active wipes the borrowed
- *       memory. Keep those out of the window between engine_scratch() and
- *       the end of compare_run().
+ *
+ * Safety of the loan: flush_pipeline() / reconfigure() would overwrite the
+ * borrowed memory (ts_init clears s_ts). That cannot happen today: the only
+ * borrower, analyse() in app/practice.c, calls engine_scratch(),
+ * dtw_set_workspace() and compare_run() back to back. compare_run() blocks
+ * the main loop, so no seek, route or voice-mode change can run, and the
+ * interrupts never call into this pipeline code. The memory is only in use
+ * during that one call.
+ * HINT: a new borrower must keep the same rule: use the memory only
+ *       synchronously, with no engine_* call before it is done, and call
+ *       engine_scratch() again (and dtw_set_workspace()) for every use.
  */
 void *engine_scratch(uint32_t *bytes)
 {
     if (s_state == ENG_PLAYING) s_state = ENG_PAUSED;     /* no fade: caller wants silence anyway */
     s_pausing = 0;
+    s_draining = 0;
     s_scratch_lent = 1;
     *bytes = sizeof s_ts.buf;
     return s_ts.buf;
@@ -400,22 +434,26 @@ void engine_play(void)
     if (!s_open) return;
     if (s_scratch_lent) engine_seek_ms(engine_pos_ms());  /* buffer was borrowed: rebuild */
     if (s_state == ENG_ENDED) engine_seek_ms(0);
-    s_gain = 0.0f;
-    /* gain moves by s_gain_step per output frame: 0 -> 1 in 10 ms at s_rate.
-     * Computed only here, so a later rate change alters the fade length. */
-    s_gain_step = 1.0f / (0.010f * (float)s_rate);
+    s_gain = 0.0f;                                   /* s_gain_step: see flush_pipeline() */
     s_pausing = 0;
+    /* The FIFO is empty after a completed pause (it was drained) or holds
+     * the faded tail if a drain is cut short: either way nothing stale
+     * plays, and the fade-in follows. Flag the refill first, end the drain,
+     * then let the ISR read (volatile stores happen in this order). */
+    s_refilling = 1;
+    s_draining = 0;
     s_state = ENG_PLAYING;
 }
 
 void engine_pause(void)
 {
-    if (s_state == ENG_PLAYING) s_pausing = 1;        /* fades out in engine_process */
+    if (s_state == ENG_PLAYING && !s_draining) s_pausing = 1;   /* fades out in engine_process */
 }
 
 void engine_toggle(void)
 {
-    if (s_state == ENG_PLAYING && !s_pausing) engine_pause(); else engine_play();
+    /* while a pause is fading or draining, a second press resumes */
+    if (s_state == ENG_PLAYING && !s_pausing && !s_draining) engine_pause(); else engine_play();
 }
 
 void engine_stop(void)
@@ -518,8 +556,10 @@ int engine_phrase_start_after(uint32_t ms, uint32_t *start)
     return 0;
 }
 
-/* Pop the most recent live phrase event. Only the LAST event is kept, so a
- * caller that polls rarely can miss a START that was followed by an END. */
+/* Pop the pending live phrase event (one slot). An END is never overwritten
+ * by a later START (see fill_stage), because END is what the callers act on
+ * (gap mode, practice phrase end); starts are kept in s_phr[] anyway. One
+ * call empties the slot, which is how callers drop stale events. */
 phrase_ev_t engine_phrase_event(uint32_t *ms)
 {
     phrase_ev_t e = s_ph_ev;
@@ -586,8 +626,11 @@ static int fill_stage(void)
     for (int i = 0; i < ne; i++) {
         uint32_t ms = (uint32_t)(ev[i].pos * 1000u / s_rate);
         if (ev[i].type == PHRASE_EVT_START) add_phrase(ms);
-        s_ph_ev = ev[i].type == PHRASE_EVT_START ? PH_START : PH_END;
-        s_ph_ev_ms = ms;
+        /* One pump() can run several fill_stage() calls before the app polls,
+         * so END + START may arrive together. Keep an unread END: a START
+         * must not replace it. A newer END does replace an older one. */
+        phrase_ev_t e = ev[i].type == PHRASE_EVT_START ? PH_START : PH_END;
+        if (e == PH_END || s_ph_ev != PH_END) { s_ph_ev = e; s_ph_ev_ms = ms; }
     }
     /* Features are defined at 16 kHz only; at other rates the tap is skipped. */
     if (s_tap && s_rate == FEAT_FS) feat_push(s_tap, s_mono, s_stage_n);
@@ -611,10 +654,17 @@ static int fill_stage(void)
  * Work per call is bounded by the free FIFO space (at most one FIFO's worth
  * of decode + stretch).
  *
- * Note on pause: when the fade-out reaches 0 the state becomes ENG_PAUSED and
- * the ISR stops reading at once. Audio already queued in the FIFO (up to
- * OUT_FIFO frames, ending with the faded part) stays there and plays first
- * on resume.
+ * Pause (and stop-at) in two steps, so the fade-out is actually heard:
+ *   1. pump() ramps the gain to 0 over 10 ms and writes that to the FIFO;
+ *      when the gain reaches 0 it sets s_draining and stops producing.
+ *   2. The state stays ENG_PLAYING, so the ISR keeps playing the FIFO (the
+ *      remaining audio, then the fade). engine_process() sets ENG_PAUSED
+ *      once the FIFO is empty. (Before, ENG_PAUSED was set at step 1, the
+ *      ISR stopped mid-FIFO, the audio was cut without the fade, and the
+ *      stale rest played on resume.)
+ * The pipeline position is right after the fade, so resume continues there
+ * with a fade-in, from an empty FIFO. Takes up to one FIFO (~46 ms) longer
+ * before engine_state() reports ENG_PAUSED.
  */
 static void pump(void)
 {
@@ -647,7 +697,8 @@ static void pump(void)
         /* Never short: the loop condition guaranteed CHUNK frames of space. */
         rb_write(&s_out, s_tmp, n * 2u);
 
-        if (s_pausing && s_gain <= 0.0f) { s_pausing = 0; s_state = ENG_PAUSED; return; }
+        /* fade complete: let the ISR play out the FIFO (step 2 above) */
+        if (s_pausing && s_gain <= 0.0f) { s_pausing = 0; s_draining = 1; return; }
 
         /* Loop and stop-at are checked once per chunk (CHUNK = 256 frames,
          * 5-16 ms depending on the rate), so they fire up to a chunk late. */
@@ -663,5 +714,14 @@ static void pump(void)
  *       steps, as app_loop() does, so the output FIFO never runs dry. */
 void engine_process(void)
 {
-    if (s_open && s_state == ENG_PLAYING) pump();
+    if (s_open && s_state == ENG_PLAYING) {
+        if (s_draining) {
+            /* Pause step 2: wait until the ISR has played the fade. Set the
+             * state before clearing the flag, so the ISR (which reads only
+             * while ENG_PLAYING) never counts this empty FIFO as an underrun. */
+            if (rb_count(&s_out) == 0) { s_state = ENG_PAUSED; s_draining = 0; }
+            return;
+        }
+        pump();
+    }
 }

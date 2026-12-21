@@ -104,7 +104,7 @@ as `mic overruns`.
 ```
 afile -> source_read()          int16 interleaved, file rate, 1-2 ch
       -> resampler              cubic Hermite; 4th-order Butterworth low-pass first when the rate goes down
-      -> timestretch (WSOLA)    speed 0.5..2.0, pitch unchanged, bypass (bit exact) at 1.00
+      -> timestretch (WSOLA)    speed 0.5..2.0, pitch unchanged, bit exact (no delay) at 1.00
       -> gain + fade            volume, 10 ms fades on pause / seek (no clicks)
       -> mix beeps (UI)
       -> output FIFO -> DMA -> I2S2 (codec) or I2S3 (Bluetooth module; x3 to 48 kHz when the engine runs at 16 kHz)

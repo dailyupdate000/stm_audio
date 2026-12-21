@@ -18,10 +18,11 @@
  *       FR_DISK_ERR / FR_NOT_READY point at the card or the SPI driver,
  *       FR_NO_FILE / FR_NO_PATH at the path, FR_DENIED at a full card or
  *       read-only file.
- * HINT: ffconf.h enables FF_USE_FASTSEEK, but fast seek only works after a
- *       cluster link map table is attached to the FIL (fil.cltbl); this
- *       adapter does not do that, so seeks follow the FAT chain. If MP3
- *       seeks in big files on a fragmented card are slow, that is the place.
+ * HINT: seeks follow the FAT cluster chain (FF_USE_FASTSEEK is 0 in ffconf.h).
+ *       If MP3 seeks in big files on a fragmented card are ever too slow,
+ *       enable it there and attach a cluster link map here after f_open
+ *       (set fil.cltbl, then f_lseek(&fil, CREATE_LINKMAP); see the FatFs
+ *       f_lseek documentation in docs/vendor/fatfs).
  */
 #include "afile.h"
 

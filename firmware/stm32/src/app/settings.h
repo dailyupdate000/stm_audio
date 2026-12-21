@@ -67,7 +67,10 @@ void settings_defaults(void);
 int  settings_load(void);           /* 0 ok, file missing -> defaults + save */
 int  settings_save(void);
 void settings_changed(void);        /* schedule an automatic save */
-void settings_autosave(void);       /* call from the main loop */
+void settings_autosave(void);       /* call from the main loop, never while audio plays */
+/* mic_gain_db: round db down to a codec boost step (0/13/20/29), then move
+ * dir steps (dir 0 = just round). */
+uint8_t settings_mic_gain_step(int db, int dir);
 /* Console: "set key value" / "get key" */
 int  settings_set_by_name(const char *key, const char *value);
 int  settings_print(char *out, uint32_t cap);

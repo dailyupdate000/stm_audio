@@ -24,9 +24,10 @@ changeable at any moment.
   measure is normalised cross-correlation on the mono mix, using every k-th
   sample to keep it cheap.
   Periodic sounds (vowels, notes) therefore join in phase.
-* At speed exactly 1.00 the stretcher is bypassed and the output is
-  bit-identical to the input (delayed by one grain), which the PC test
-  checks.
+* At speed exactly 1.00 the search is skipped (each grain continues the
+  previous one exactly), and the output is bit-identical to the input with
+  no delay, except that the first hop (10 ms) is faded in by the window.
+  The PC test (`test_timestretch`) checks this from the second hop on.
 * The speed can change between any two grains (every 10 ms), so the knob
   responds immediately and without clicks.
 
@@ -300,12 +301,18 @@ within 3 %; silence and noise give "unvoiced".
    used.
 3. **Deviation.** `dev = mean |ref_st[i] − user_st[uidx[i]]|` over the pairs.
    At least `INTO_MIN_PAIRS` = 10 pairs (200 ms of voiced speech) are needed.
-   `pitch_score = 100 · (5 − dev) / (5 − 1)`, clamped to 0..100.
-4. **Ending.** Fit a straight line (least squares) to the last 35 % of each
-   speaker's voiced frames. Change over that part = slope × length. More than
-   +1.5 semitones = *rises*, less than −1.5 = *falls*, otherwise *flat*. If
-   the original rises or falls and the user does not do the same, the score
-   loses 25 points.
+   `pitch_score = 100 · (5 − dev) / (5 − 1)`, capped at 100.
+4. **Ending.** The ending is the last 35 % of the *reference* speech region,
+   on the reference time axis. Over it, fit a straight line (least squares)
+   to the reference's voiced frames, and another to the user's pitch at the
+   aligned frames `uidx[i]` (only where both are voiced). Both lines use the
+   same x axis, so the user's ending is measured on the same words as the
+   original's, whatever their speed. Change over that part = slope × length.
+   More than +1.5 semitones = *rises*, less than −1.5 = *falls*, otherwise
+   *flat* (also when fewer than 5 frames are voiced). If the original rises
+   or falls and the user does not do the same, the score loses 25 points.
+   The penalty is applied after the cap at 100, so it always costs the full
+   25 points; the result is then clamped to 0..100.
 5. **Display data.** The contours are averaged into the same 64 bins as the
    timeline, in half-semitones (`melody_ref[]`, `melody_user[]`,
    −128 = unvoiced). The user curve is put on the *reference* time axis via the
@@ -328,8 +335,9 @@ Test (`test_intonation`, synthetic speech with a per-syllable melody):
 
 ![Leitner boxes](images/review_leitner.svg)
 
-Leitner boxes. The box of a phrase = passes in a row (score ≥ `pass_score`),
-capped at 7. Due when `today − last_day ≥ interval(box)`, with
+Leitner boxes. The box of a phrase = passes in a row, capped at 7. A pass is
+score ≥ `pass_score` *and* `wrong_parts` = 0, the same rule `app/practice.c`
+uses for the success vibration and auto-next. Due when `today − last_day ≥ interval(box)`, with
 `interval = 0, 1, 2, 4, 8, 16, 32, 64` days. A fail resets the box to 0. The
 due list is sorted by (box, last score, last day). Days are counted from
 2000-01-01 (`review_day_number()`), so month and leap-year boundaries need no
@@ -338,7 +346,12 @@ special code.
 The history is replayed from `stats.csv` in file order, so the box is always
 recomputed from the facts; nothing else is stored. A CSV line is parsed from
 both ends (date and time at the front, the numeric columns at the back), so
-commas in file names are harmless.
+commas in file names are harmless. Lines are read into a 192-byte buffer;
+longer lines lose their numbers and are skipped. The firmware's own lines
+stay below about 185 characters (paths are limited to 127), so only a
+hand-edited log can hit this. The table holds 32 phrases; when it is full,
+the best-known phrase is dropped, and if it appears again later in the log
+it restarts from box 0 with only the later attempts.
 
 ## 5. Click detection (`app/click.c`)
 

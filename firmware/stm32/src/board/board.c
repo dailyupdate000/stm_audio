@@ -8,7 +8,8 @@
  *   2. systime_init() SysTick 1 ms tick (millis()) + DWT cycle counter
  *                     (delay_us(), and the I2C driver's timeouts use DWT->CYCCNT).
  *   3. NVIC grouping  so the numeric priorities used by the drivers are all
- *                     pre-emption levels (0 = most urgent).
+ *                     pre-emption levels (0 = most urgent); then the SD
+ *                     card-detect pull-up (so sd_present() is valid early).
  *   4. DISC1 only:    silence on-board chips that share our pins.
  *   5. debug_init()   USART1 log output; LOGI/LOGE work only after this.
  *
@@ -30,6 +31,9 @@ void board_init(void)
     clock_init();
     systime_init();
     NVIC_SetPriorityGrouping(3);            /* 4 bits pre-emption, no sub-priority */
+    /* SD card-detect switch (low = card present): pull-up set here, long before
+     * the first sd_present() call, so the pin never reads floating. */
+    gpio_in(PIN_SD_DETECT, GPIO_PULLUP);
 
 #if BOARD_DISCOVERY
     /* STM32F407G-DISC1: keep the on-board DAC (CS43L22) in reset, it shares

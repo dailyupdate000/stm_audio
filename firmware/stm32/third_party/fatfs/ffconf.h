@@ -35,8 +35,11 @@
 /* This option switches f_mkfs(). (0:Disable or 1:Enable) */
 
 
-#define FF_USE_FASTSEEK	1
+#define FF_USE_FASTSEEK	0
 /* This option switches fast seek feature. (0:Disable or 1:Enable) */
+/* Audio Buddy: off. Fast seek only works when the application attaches a
+/  cluster link map (FIL.cltbl), which port/afile_fatfs.c does not do, so
+/  enabling it only cost code size and 4 bytes per FIL. */
 
 
 #define FF_USE_EXPAND	0

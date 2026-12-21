@@ -7,7 +7,8 @@
  * docs/images/review_leitner.svg):
  *
  *   - every phrase has a "box" = how many times in a row it was PASSED
- *     (score >= pass_score). A failed attempt puts it back in box 0.
+ *     (score >= pass_score and no wrong parts, as on the device). A failed
+ *     attempt puts it back in box 0.
  *   - box 0 is due again at once, box 1 after 1 day, box 2 after 2 days,
  *     box 3 after 4 days, box 4 after 8 days... (interval doubles).
  *   - Review lists the due phrases, weakest box first, then lowest score.

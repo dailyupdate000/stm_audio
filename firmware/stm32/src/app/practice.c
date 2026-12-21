@@ -255,7 +255,7 @@ static void save_stats(void)
     f_printf(&f, "%04u-%02u-%02u,%02u:%02u:%02u,%s,%lu,%lu,%u,%u,%u,%u,%u\n",
              t.year, t.month, t.day, t.hour, t.min, t.sec, s_file,
              (unsigned long)s_start, (unsigned long)(s_end - s_start), s_res.score, s_res.n_seg,
-             (unsigned)(s_res.speed_ratio * 100.0f), (unsigned)(engine_speed() * 100.0f + 0.5f),
+             (unsigned)(s_res.speed_ratio * 100.0f + 0.5f), (unsigned)(engine_speed() * 100.0f + 0.5f),
              s_res.pitch_valid ? s_res.pitch_score : 255u);
     f_close(&f);
 }
@@ -346,7 +346,8 @@ static void analyse(void)
         g_app.session_score_sum += s_res.score;
         g_app.practice_ms_today += s_end - s_start;
         /* "Pass" for the vibration and auto-next: score high enough AND no
-         * wrong segment. (review.c's Leitner rule uses the score only.) */
+         * wrong segment. review.c applies the same rule to the logged score
+         * and wrong_parts columns, so keep the two in step. */
         int pass = s_res.score >= g_set.pass_score && s_res.n_seg == 0;
         /* Message priority: wrong parts, then a wrong sentence ending (only
          * if the melody was measured), then praise. */

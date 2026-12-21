@@ -28,7 +28,7 @@ void        vt_stop(void);
 vt_mode_t   vt_mode(void);
 uint32_t    vt_remaining_s(void);   /* until the next event */
 uint32_t    vt_seconds_until_next(void);   /* for the sleep wakeup timer */
-vt_event_t  vt_update(void);        /* call every ~100 ms */
+vt_event_t  vt_update(void);        /* app_loop calls it every 500 ms, and after each RTC wake */
 const char *vt_mode_name(vt_mode_t m);
 void        vt_status(char *buf, uint32_t cap);   /* "Pomodoro work 12:34" */
 

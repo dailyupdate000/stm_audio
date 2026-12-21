@@ -39,7 +39,8 @@ static uint32_t     s_n;                     /* valid entries in s_ent */
 static uint32_t     s_rng = 12345u;          /* shuffle PRNG state */
 
 /* Mount the card (opt = 1: mount now, so a missing card is reported here
- * rather than at the first file access). Called once from app_init().
+ * rather than at the first file access). Called from app_init() and again
+ * by app.c when a card is inserted. Blocking (card init, up to ~1 s).
  * Returns 0 if a FAT volume was found. */
 int files_mount(void)
 {
@@ -48,6 +49,17 @@ int files_mount(void)
     return s_mounted ? 0 : -1;
 }
 int files_mounted(void) { return s_mounted; }
+
+/* Card removed (app.c): unregister the volume and drop the listing, whose
+ * entries belong to the old card. Files must already be closed by the
+ * caller. files_mount() brings it back for the next card. */
+void files_unmount(void)
+{
+    f_unmount("");
+    s_mounted = 0;
+    s_n = 0;
+    s_dir[0] = 0;
+}
 
 /* Case-insensitive strcmp (ASCII only; UTF-8 bytes compare as-is). */
 static int ci_cmp(const char *a, const char *b)

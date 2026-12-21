@@ -48,6 +48,7 @@
 #include "i2c.h"
 #include "i2s_audio.h"
 #include "bt_module.h"
+#include "sdcard.h"
 #include "wm8960.h"
 #include "oled.h"
 #include "vibra.h"
@@ -314,10 +315,9 @@ static void ab_repeat(void)
  * Start or stop a voice memo (mic -> WAV on the SD card).
  * Start: pause playback, switch a Bluetooth headset to HFP (its mic only
  * works in voice mode), set the engine to voice mode (16 kHz), record to
- * AB_REC_DIR/MMDDHHMM.WAV for at most 1 hour, show SCR_RECORD.
+ * AB_REC_DIR/MMDD_HHMMSS.WAV for at most 1 hour, show SCR_RECORD.
  * Stop: only when on SCR_RECORD; restores music mode and the player screen.
  * Not available during practice (the recorder is busy there).
- * Note: memos started in the same minute get the same name (overwrite).
  */
 static void voice_memo_toggle(void)
 {
@@ -333,11 +333,20 @@ static void voice_memo_toggle(void)
     rtc_time_t t;
     rtc_get(&t);
     f_mkdir(AB_REC_DIR);
-    snprintf(path, sizeof path, AB_REC_DIR "/%02u%02u%02u%02u.WAV", t.month, t.day, t.hour, t.min);
+    /* MMDD_HHMMSS.WAV: seconds included, so two memos started in the same
+     * minute no longer overwrite each other (long names are enabled in FatFs) */
+    snprintf(path, sizeof path, AB_REC_DIR "/%02u%02u_%02u%02u%02u.WAV", t.month, t.day, t.hour, t.min, t.sec);
     engine_pause();
     if (engine_route() == ROUTE_BT) app_bt_set_mode(LINK_MODE_HFP);
     engine_set_voice_mode(1);
-    rec_start(path, 0, 60u * 60u * 1000u, 0, 0);
+    if (rec_start(path, 0, 60u * 60u * 1000u, 0, 0) != 0) {
+        /* file could not be created (card full, write-protected, removed):
+         * a memo without a file is useless, so undo and tell the user */
+        rec_stop();
+        engine_set_voice_mode(0);
+        app_toast("Cannot create file");
+        return;
+    }
     g_app.screen = SCR_RECORD;
 }
 
@@ -611,6 +620,22 @@ static void poll_headset_button(uint32_t now)
     on_button(IN_HEADSET, click_update(&s_click[IN_HEADSET], s_hs_pressed, now));
 }
 
+/* Copy the user's double-click and long-press times into every click
+ * detector. Bluetooth headset keys reach us as state changes reported by the
+ * module (docs/bt_module.md section 6), with up to ~0.2 s of radio delay that
+ * differs from press to press: their double click gets 250 ms more. */
+static uint16_t s_click_dbl_ms, s_click_long_ms;    /* values last applied */
+static void apply_click_timing(void)
+{
+    for (int i = 0; i < IN_COUNT; i++) {
+        s_click[i].double_ms = g_set.double_click_ms;
+        s_click[i].long_ms = g_set.long_press_ms;
+    }
+    s_click[IN_BTKEY].double_ms = (uint16_t)(g_set.double_click_ms + 250u);
+    s_click_dbl_ms = g_set.double_click_ms;
+    s_click_long_ms = g_set.long_press_ms;
+}
+
 /* Called every 2 ms from app_loop(). Buttons are active low (pull-up, the
  * button connects to GND), hence the '!'. The Bluetooth key has no reliable
  * release event, so it is released automatically 150 ms after the last
@@ -618,6 +643,9 @@ static void poll_headset_button(uint32_t now)
 static void poll_inputs(void)
 {
     uint32_t now = millis();
+    /* The timings can change at any time (Settings screen, console "set",
+     * config edits): apply them here, so every path takes effect at once. */
+    if (g_set.double_click_ms != s_click_dbl_ms || g_set.long_press_ms != s_click_long_ms) apply_click_timing();
     for (int i = 0; i <= IN_ENC; i++)
         on_button(i, click_update(&s_click[i], !gpio_read(k_btn_pins[i].port, k_btn_pins[i].pin), now));
     if (s_btkey_down && now - s_btkey_t > 150u) s_btkey_down = 0;    /* headset sent no release */
@@ -784,10 +812,10 @@ static void poll_battery(void)
  *   EXTI->IMR             : unmask the interrupt line
  *   NVIC                  : enable the EXTI IRQ that serves this line
  * WFI only wakes on an enabled interrupt, hence the NVIC enable.
- * HINT: only EXTI0/EXTI1 handlers exist below (PLAY is pin 1 on the
- *       Discovery, pin 0 on the PCB). If PLAY moves to another pin, add the
- *       matching EXTIx_IRQHandler that clears EXTI->PR, or the default
- *       handler of the startup file will hang the core on wake-up.
+ * Only EXTI0/EXTI1 handlers exist below (PLAY is pin 1 on the Discovery,
+ * pin 0 on the PCB); the #error under this function stops the build if PLAY
+ * moves to another pin, because the startup file's default handler would
+ * hang the core on wake-up. Add the matching EXTIx_IRQHandler then.
  */
 static void setup_wake_button(void)
 {
@@ -803,6 +831,15 @@ static void setup_wake_button(void)
     NVIC_EnableIRQ(pin == 0u ? EXTI0_IRQn : pin == 1u ? EXTI1_IRQn : pin == 2u ? EXTI2_IRQn :
                    pin == 3u ? EXTI3_IRQn : pin == 4u ? EXTI4_IRQn : pin < 10u ? EXTI9_5_IRQn : EXTI15_10_IRQn);
 }
+/* Compile-time check of the PLAY pin number. PIN_BTN_PLAY expands to
+ * "GPIOx, n"; AB_PIN_NUMBER((PIN_BTN_PLAY)) expands the macro first, then
+ * keeps the second argument n. */
+#define AB_PIN_NUMBER_(port, pin) pin
+#define AB_PIN_NUMBER(args)       AB_PIN_NUMBER_ args
+#if AB_PIN_NUMBER((PIN_BTN_PLAY)) > 1
+#error "PLAY button is not on pin 0 or 1: add an EXTIx_IRQHandler for its EXTI line in app.c"
+#endif
+
 /* Wake-up only: clear the pending bit so the IRQ does not re-enter forever.
  * The actual work continues in app_power_off() after enter_stop() returns. */
 void EXTI0_IRQHandler(void) { EXTI->PR = 1u << 0; }
@@ -873,6 +910,51 @@ void app_power_off(void)
     }
 }
 
+/* ------------------------------------------------------------ SD card swap */
+/*
+ * Called every 1 s. files.c mounts the card once; this keeps that state in
+ * step with the card-detect switch (sd_present(), drv/sdcard.c).
+ *   removed : stop practice / recording / playback (their files are gone),
+ *             close subtitles, unmount, sd_ok = 0. Nothing is written.
+ *   inserted: mount again, up to 3 tries one second apart (the contacts
+ *             settle while the card slides in). Only on insertion, so an
+ *             unreadable card is not re-initialised every second.
+ * A read error with the card still present is left to FatFs, which
+ * re-initialises the card on its next access.
+ */
+static void poll_sd_card(void)
+{
+    static int s_was_present = -1, s_mount_tries;
+    int present = sd_present();
+    if (s_was_present < 0) s_was_present = present;     /* first call: boot state */
+    if (present && !s_was_present) s_mount_tries = 3;   /* insertion edge */
+    s_was_present = present;
+
+    if (!present && g_app.sd_ok) {
+        LOGI("app", "SD card removed");
+        if (practice_state() != PR_IDLE) practice_stop();
+        if (rec_active()) { if (g_app.screen == SCR_RECORD) voice_memo_toggle(); else rec_stop(); }
+        s_gap = 0;
+        sub_close(&s_sub);
+        engine_close();                                 /* playback reads from the card */
+        g_app.ab_stage = 0;
+        files_unmount();
+        g_app.sd_ok = 0;
+        if (g_app.screen == SCR_FILES) g_app.screen = SCR_PLAYER;
+        app_toast("Card removed");
+    } else if (present && !g_app.sd_ok && s_mount_tries) {
+        s_mount_tries--;
+        if (files_mount() == 0) {
+            g_app.sd_ok = 1;
+            s_mount_tries = 0;
+            files_open_dir("/");
+            app_toast("Card inserted");
+        } else if (!s_mount_tries) {
+            app_toast("Card not readable");
+        }
+    }
+}
+
 /* ------------------------------------------------------------- init/loop */
 /*
  * One-time start-up, called from main() after board_init(). Order matters:
@@ -919,14 +1001,9 @@ void app_init(void)
      * then fires without waiting), 3 for PLAY, PRACTICE and the headsets */
     for (int i = 0; i < IN_COUNT; i++) {
         click_init(&s_click[i], i == IN_PREV || i == IN_NEXT || i == IN_MENU || i == IN_BT || i == IN_ENC ? 2 : 3);
-        s_click[i].double_ms = g_set.double_click_ms;
-        s_click[i].long_ms = g_set.long_press_ms;
     }
+    apply_click_timing();                       /* double-click / long-press times from g_set */
     s_click[IN_BTKEY].debounce_ms = 0;          /* events are already clean, no bounce */
-    /* Bluetooth headset keys reach us as state changes reported by the module
-     * (docs/bt_module.md section 6), with up to ~0.2 s of radio delay that
-     * differs from press to press: give the double click more time. */
-    s_click[IN_BTKEY].double_ms = (uint16_t)(g_set.double_click_ms + 250u);
     s_click[IN_HEADSET].debounce_ms = 40;       /* polled every 10 ms; the ADC level is noisier */
 
     engine_init();
@@ -994,6 +1071,10 @@ void app_loop(void)
     static eng_state_t s_prev_state;
     eng_state_t es = engine_state();
     if (es == ENG_PLAYING && s_prev_state != ENG_PLAYING && engine_route() == ROUTE_BT) bt_resume_stream();
+    /* Playback just stopped for ANY reason (button, headset, unplug, gap
+     * pause, end of file, ...): store the position now. settings_autosave()
+     * below then writes config.ini ~5 s later, while nothing plays. */
+    if (es != ENG_PLAYING && s_prev_state == ENG_PLAYING) save_position();
     s_prev_state = es;
 
     /* playlist: what to do at the end of a file */
@@ -1018,9 +1099,16 @@ void app_loop(void)
             if (!jack && engine_route() == ROUTE_WIRED && engine_state() == ENG_PLAYING) engine_pause();   /* unplugged */
             app_toast(jack ? "Headphones" : "Speaker");
         }
-        settings_autosave();                                /* writes config.ini if dirty long enough */
+        /* Never write config.ini while audio plays or the recorder writes:
+         * the SD write blocks the loop long enough to risk an underrun.
+         * Pending changes are written ~5 s after playback stops (see
+         * settings.c) and always at power-off. Without a card there is
+         * nothing to write to (and each try would re-init the SD driver). */
+        if (engine_state() != ENG_PLAYING && !rec_active() && g_app.sd_ok)
+            settings_autosave();                            /* writes config.ini if dirty long enough */
     }
     if (every_ms(&t_status, 1000)) {
+        poll_sd_card();
         poll_battery();
         push_watch_status();
         if (engine_state() == ENG_PLAYING) save_position();

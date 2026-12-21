@@ -238,7 +238,7 @@ DISC1                   FSC-BT1036C (pad numbers)
 DISC1                   microSD breakout        DISC1        SSD1306 module
   PA5 -- SCK            PA6 -- MISO             PB8 -- SCL   PB9 -- SDA
   PA7 -- MOSI           PE7 -- CS               3V3 -- VCC   GND -- GND
-  PC4 -- CD (if present) 3V3 -- VCC  GND -- GND
+  PC4 -- CD (if present: then set SD_HAS_DETECT 1 in board.h)  3V3 -- VCC  GND -- GND
 
 Vibration module : PB1 -- IN, 5V -- VCC, GND -- GND
 Buttons (to GND) : PD1 PLAY, PD2 PREV, PD3 NEXT, PD6 PRACTICE, PD7 MENU, PE8 BT

@@ -99,9 +99,12 @@ static void dma_setup(DMA_Stream_TypeDef *s, uint32_t ch, volatile void *periph,
     s->FCR  = 0;                                      /* direct mode */
     /* CHSEL = request channel, PL = 10 (high priority), MSIZE = PSIZE = 01 (half-word),
      * MINC, CIRC (wraps forever), HTIE + TCIE, DIR = 01 mem->periph or 00 periph->mem.
-     * TEIE/DMEIE are not enabled: errors are only noticed when HT/TC fires. */
+     * TEIE: a transfer error disables the stream (audio stops for good), so it is
+     * reported at once; it can fire only once per start. DMEIE stays off: a
+     * direct-mode error does not stop the stream and could repeat at the sample
+     * rate; DMEIF is still counted whenever HT/TC fires. */
     s->CR   = (ch << DMA_SxCR_CHSEL_Pos) | DMA_SxCR_PL_1 | DMA_SxCR_MSIZE_0 | DMA_SxCR_PSIZE_0 |
-              DMA_SxCR_MINC | DMA_SxCR_CIRC | DMA_SxCR_HTIE | DMA_SxCR_TCIE |
+              DMA_SxCR_MINC | DMA_SxCR_CIRC | DMA_SxCR_HTIE | DMA_SxCR_TCIE | DMA_SxCR_TEIE |
               (to_periph ? DMA_SxCR_DIR_0 : 0u);
 }
 
@@ -181,7 +184,9 @@ void i2s_audio_stop(void)
 
 uint32_t i2s_audio_rate(void) { return s_rate; }
 
-/* Despite the name this counts DMA error flags (TEIF/DMEIF), not I2S UDR/OVR. */
+/* DMA error counter (TEIF/DMEIF events). The name is historical: this is NOT
+ * an audio underrun count -- FIFO underruns are engine_underruns() in
+ * audio/audio_engine.c, which is what the `status` command prints. */
 static uint32_t s_underruns;
 uint32_t i2s_audio_underruns(void) { return s_underruns; }
 

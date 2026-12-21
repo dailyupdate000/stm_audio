@@ -179,6 +179,66 @@ static void test_wav_roundtrip(void)
     remove("test_tmp.wav");
 }
 
+/* Writes test_bad.wav by hand: [optional junk chunk with length junk_len]
+ * "fmt " (PCM, mono, 16 bit, 8 kHz), "data" with the size field data_len,
+ * then `frames` real samples (value i). Returns wav_open's result. */
+static int wav_open_crafted(int junk, uint32_t junk_len, uint32_t data_len, uint32_t frames,
+                            wav_reader_t *r, afile_t *f)
+{
+    static const uint8_t fmt[24] = { 'f','m','t',' ', 16,0,0,0, 1,0, 1,0, 0x40,0x1F,0,0,
+                                     0x80,0x3E,0,0, 2,0, 16,0 };
+    uint8_t le[4];
+    FILE *fp = fopen("test_bad.wav", "wb");
+    if (!fp) return 99;
+    fwrite("RIFF\0\0\0\0WAVE", 1, 12, fp);
+    if (junk) {
+        fwrite("junk", 1, 4, fp);
+        for (int i = 0; i < 4; i++) le[i] = (uint8_t)(junk_len >> (8 * i));
+        fwrite(le, 1, 4, fp);
+    }
+    fwrite(fmt, 1, sizeof fmt, fp);
+    fwrite("data", 1, 4, fp);
+    for (int i = 0; i < 4; i++) le[i] = (uint8_t)(data_len >> (8 * i));
+    fwrite(le, 1, 4, fp);
+    for (uint32_t i = 0; i < frames; i++) { int16_t s = (int16_t)i; fwrite(&s, 2, 1, fp); }
+    fclose(fp);
+    if (afile_open(f, "test_bad.wav", AFILE_READ) != 0) return 98;
+    return wav_open(r, f);
+}
+
+/* wav_open on broken headers: a data size of 0 or 0xFFFFFFFF, or one larger
+ * than the file, means "to the end of the file"; a chunk length that would
+ * wrap the 32-bit offset must end the walk (this used to loop forever). */
+static void test_wav_malformed(void)
+{
+    printf("wav malformed\n");
+    static const uint32_t sizes[] = { 0u, 0xFFFFFFFFu, 1000000u, 0xFFFFFFF0u };
+    afile_t f = { 0 };
+    wav_reader_t r;
+    int16_t back[100];
+    for (unsigned k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
+        int rc = wav_open_crafted(0, 0, sizes[k], 100, &r, &f);
+        CHECK(rc == 0 && r.total_frames == 100, "data size 0x%08X: rc %d, %u frames (want 100)",
+              (unsigned)sizes[k], rc, (unsigned)r.total_frames);
+        uint32_t got = rc == 0 ? wav_read(&r, back, 100) : 0;
+        CHECK(got == 100 && back[0] == 0 && back[99] == 99, "data size 0x%08X: read %u frames",
+              (unsigned)sizes[k], (unsigned)got);
+        afile_close(&f);
+    }
+    /* 12 + 8 + 0xFFFFFFF8 wraps to 12: the old walk went back to the start */
+    int rc = wav_open_crafted(1, 0xFFFFFFF8u, 200, 100, &r, &f);
+    CHECK(rc == -7, "junk chunk with wrapping length: rc %d (want -7, no hang)", rc);
+    afile_close(&f);
+    rc = wav_open_crafted(1, 0xFFFFFFFFu, 200, 100, &r, &f);
+    CHECK(rc == -7, "junk chunk with length 0xFFFFFFFF: rc %d (want -7)", rc);
+    afile_close(&f);
+    /* a normal junk chunk before fmt is still skipped */
+    rc = wav_open_crafted(1, 0, 200, 100, &r, &f);
+    CHECK(rc == 0 && r.total_frames == 100, "empty junk chunk: rc %d, %u frames", rc, (unsigned)r.total_frames);
+    afile_close(&f);
+    remove("test_bad.wav");
+}
+
 /* Button gesture detector (click.c): feeds 1 ms samples of a pressed/released
  * key and counts the single, double and long-press events it reports, and
  * checks that contact bounce is not mistaken for a double click.
@@ -496,7 +556,8 @@ static void run_case(const char *name, const syl_t *user_syl, float f0_user, flo
     int st = compare_run(g_fref, fa, g_fuser, fb, &cmp_default_config, &r);
     printf("  %-34s score %3u  speed %.2f  cost %.1f  segs %u", name, r.score, r.speed_ratio, r.mean_cost, r.n_seg);
     for (int k = 0; k < r.n_seg; k++)
-        printf("  [%s %u-%u ms]", cmp_kind_name(r.seg[k].kind), r.seg[k].ref_start_ms, r.seg[k].ref_end_ms);
+        printf("  [%s %u-%u ms, user %u-%u]", cmp_kind_name(r.seg[k].kind), r.seg[k].ref_start_ms, r.seg[k].ref_end_ms,
+               r.seg[k].user_start_ms, r.seg[k].user_end_ms);
     printf("\n");
     CHECK(st == CMP_OK, "%s: status %d", name, st);
     if (expect_good) {
@@ -510,6 +571,17 @@ static void run_case(const char *name, const syl_t *user_syl, float f0_user, flo
         for (int k = 0; k < r.n_seg; k++)
             if ((float)r.seg[k].ref_end_ms > t0 - 60 && (float)r.seg[k].ref_start_ms < t1 + 60) hit = 1;
         CHECK(hit, "%s: wrong syllable at %.0f-%.0f ms not found", name, t0, t1);
+        /* The same error in the USER's recording (lead-in 0.6 s, stretched):
+         * some segment's user range must reach the end of the user's wrong
+         * syllable, so "listen to yourself" plays all of it. This catches a
+         * user end taken from the smallest user frame of the last row. */
+        float u0 = synth_syl_start(user_syl, expect_bad_syl, stretch, 0.04f, 0.6f) * 1000.0f;
+        float u1 = u0 + user_syl[expect_bad_syl].dur_s * stretch * 1000.0f;
+        int uhit = 0;
+        for (int k = 0; k < r.n_seg; k++)
+            if ((float)r.seg[k].user_start_ms < u1 && (float)r.seg[k].user_end_ms + 80.0f >= u1 &&
+                r.seg[k].user_end_ms > r.seg[k].user_start_ms) uhit = 1;
+        CHECK(uhit, "%s: user range does not cover the wrong syllable (%.0f-%.0f ms)", name, u0, u1);
     }
 }
 
@@ -536,6 +608,10 @@ static void test_compare(void)
     run_case("wrong vowel in syllable 5", wrong, 210.0f, 1.0f, 4, 0);
     run_case("wrong vowel, 1.3x slower", wrong, 200.0f, 1.3f, 4, 0);
     run_case("syllable 3 changed, 0.8x", missing, 160.0f, 0.8f, 2, 0);
+    syl_t held[NSYL];                                  /* wrong vowel, and held 2.5x as long */
+    memcpy(held, wrong, sizeof held);
+    held[4].dur_s *= 2.5f;
+    run_case("wrong vowel held long", held, 200.0f, 1.0f, 4, 0);
 
     /* silence from the user must be reported, not scored */
     memset(g_b, 0, sizeof(int16_t) * 16000 * 3);
@@ -618,6 +694,27 @@ static void test_intonation(void)
     int ok_bins = 0;
     for (unsigned b = 0; b < CMP_TIMELINE_BINS; b++) ok_bins += same.melody_ref[b] != CMP_PITCH_NONE && same.melody_user[b] != CMP_PITCH_NONE;
     CHECK(ok_bins >= 20, "melody contour has only %d bins", ok_bins);
+
+    /* Ending penalty is applied AFTER the cap at 100: hand-made contours with a
+     * tiny mean deviation (0.7 st, raw score 107.5) but a falling ending where
+     * the original rises must score exactly 100 - 25 = 75, not 83. */
+    static uint16_t uidx[100];
+    memset(g_fref, 0, sizeof(feat_frame_t) * 100);
+    memset(g_fuser, 0, sizeof(feat_frame_t) * 100);
+    for (int i = 0; i < 100; i++) {
+        int k = i < 65 ? 0 : (i - 65) * 8 / 34;               /* 0..8 quarter-st = 0..2 st */
+        g_fref[i].pitch = (uint8_t)(97 + k);                  /* rises at the end */
+        g_fuser[i].pitch = (uint8_t)(97 - k);                 /* falls at the end */
+        uidx[i] = (uint16_t)i;
+    }
+    cmp_result_t pr;
+    memset(&pr, 0, sizeof pr);
+    intonation_analyse(g_fref, 100, 0, 100, g_fuser, 0, 100, uidx, &pr);
+    printf("  hand-made: dev %.2f st, ending %s / %s, melody %u\n", pr.pitch_dev_st,
+           intonation_dir_name(pr.end_ref), intonation_dir_name(pr.end_user), pr.pitch_score);
+    CHECK(pr.pitch_valid && pr.pitch_dev_st < 1.0f && pr.end_ref == 1 && pr.end_user == -1,
+          "hand-made contours: valid %u dev %.2f ending %d/%d", pr.pitch_valid, pr.pitch_dev_st, pr.end_ref, pr.end_user);
+    CHECK(pr.pitch_score == 75, "wrong ending must cost the full 25 points: score %u (want 75)", pr.pitch_score);
 }
 
 /* ---- subtitles (audio/subtitle.c) ---- */
@@ -730,6 +827,22 @@ static void test_review(void)
           g_rv.item[g_rv.due[2]].last_score == 50, "most urgent first: %u %u %u", g_rv.item[g_rv.due[0]].last_score,
           g_rv.item[g_rv.due[1]].last_score, g_rv.item[g_rv.due[2]].last_score);
     remove("stats.csv");
+
+    /* Pass rule = the device's: score >= pass_score AND wrong_parts == 0. A
+     * high score with a wrong part is a fail (box 0, due today); a clean pass
+     * today goes to box 1 (due tomorrow). */
+    write_text("stats.csv",
+        "2026-12-21,08:00:00,/EN/u2.mp3,1000,2000,95,1,100,100,80\n"   /* D: 95 but 1 wrong part */
+        "2026-12-21,08:05:00,/EN/u2.mp3,4000,2000,95,0,100,100,80\n"); /* E: clean pass today */
+    CHECK(review_begin(&g_rv, "stats.csv", review_day_number(2026, 12, 21), 80) == 0, "open log 3");
+    while (review_step(&g_rv)) { }
+    CHECK(g_rv.n == 2 && g_rv.n_due == 1, "pass rule: %u phrases, %u due (want 2/1)", g_rv.n, g_rv.n_due);
+    if (g_rv.n == 2 && g_rv.n_due == 1) {
+        const review_item_t *d = &g_rv.item[g_rv.due[0]];
+        CHECK(d->start_ms == 1000 && d->box == 0, "score 95 with a wrong part must fail: %u box %u", d->start_ms, d->box);
+        CHECK(g_rv.item[1].box == 1, "clean pass: box %u (want 1)", g_rv.item[1].box);
+    }
+    remove("stats.csv");
 }
 
 /* Phrase tracker: three synthetic sentences separated by 0.6 s silences must
@@ -764,6 +877,7 @@ int main(void)
     test_rate3();
     test_click();
     test_wav_roundtrip();
+    test_wav_malformed();
     test_resampler();
     test_timestretch();
     test_phrase_tracker();

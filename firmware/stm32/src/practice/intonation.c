@@ -149,14 +149,15 @@ void intonation_analyse(const feat_frame_t *ref, uint32_t nref, uint32_t r0, uin
 
     /* Step 5: score and sentence ending. */
     /* score = 100 * (5 - dev) / (5 - 1): dev 1 st -> 100, 3 st -> 50,
-     * 5 st -> 0. It is clamped only at the end, so a deviation below 1 st
-     * gives s > 100 and part of the ending penalty is absorbed by that
-     * headroom (e.g. dev 0.5 st, wrong ending: 112.5 - 25 = 87.5 -> 88). */
+     * 5 st -> 0. A deviation below 1 st gives s > 100; it is capped at 100
+     * BEFORE the ending penalty, so a wrong ending always costs the full 25
+     * points (otherwise dev 0.5 st + wrong ending would give 88, not 75). */
     out->pitch_valid = 1;
     out->pitch_dev_st = dev_sum / (float)pairs;
     float s = 100.0f * (INTO_BAD_DEV_ST - out->pitch_dev_st) / (INTO_BAD_DEV_ST - INTO_GOOD_DEV_ST);
     out->end_ref = fit_direction(&fr);
     out->end_user = fit_direction(&fu);
+    if (s > 100.0f) s = 100.0f;                                 /* cap first: see above */
     /* The sentence ending carries the most meaning (question or statement),
      * but it is short, so it hardly moves the average deviation. A wrong
      * ending direction therefore costs a fixed penalty on top. */

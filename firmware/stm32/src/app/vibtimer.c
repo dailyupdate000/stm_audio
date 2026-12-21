@@ -33,12 +33,15 @@ static vt_mode_t s_mode;
 static uint16_t  s_minutes;         /* interval / countdown / pomodoro work length */
 static uint32_t  s_next;            /* rtc_seconds() of the next event */
 static uint8_t   s_pomo_round, s_pomo_break;   /* rounds finished, 1 = in a break */
+static uint8_t   s_alarm_h, s_alarm_m;          /* alarm time s_next was computed for */
 
 /* Next occurrence of the daily alarm time (g_set.alarm_hour:alarm_min)
  * strictly after 'now'. 86400 = seconds per day; 'day' = today's 00:00.
  * Works because the RTC epoch (2000-01-01 00:00) is itself at midnight. */
 static uint32_t next_alarm(uint32_t now)
 {
+    s_alarm_h = g_set.alarm_hour;
+    s_alarm_m = g_set.alarm_min;
     uint32_t day = now - now % 86400u;
     uint32_t t = day + (uint32_t)g_set.alarm_hour * 3600u + (uint32_t)g_set.alarm_min * 60u;
     return t > now ? t : t + 86400u;
@@ -50,6 +53,15 @@ static uint32_t next_alarm(uint32_t now)
  * Unknown modes switch the timer off. Persists the mode (and minutes,
  * except for the alarm, whose time lives in alarm_hour/alarm_min).
  */
+/* The alarm time can change while the daily alarm runs (Timer screen,
+ * console "set", ...). Recompute the next alarm when it did, so the new
+ * time applies at once instead of after the old one has fired. */
+static void alarm_sync(uint32_t now)
+{
+    if (s_mode == VT_ALARM && (g_set.alarm_hour != s_alarm_h || g_set.alarm_min != s_alarm_m))
+        s_next = next_alarm(now);
+}
+
 void vt_start(vt_mode_t mode, uint16_t minutes)
 {
     uint32_t now = rtc_seconds();
@@ -77,6 +89,7 @@ uint32_t vt_remaining_s(void)
 {
     if (s_mode == VT_OFF) return 0;
     uint32_t now = rtc_seconds();
+    alarm_sync(now);
     return s_next > now ? s_next - now : 0u;
 }
 
@@ -99,6 +112,7 @@ vt_event_t vt_update(void)
     memset(&e, 0, sizeof e);
     if (s_mode == VT_OFF) return e;
     uint32_t now = rtc_seconds();
+    alarm_sync(now);
     if (now < s_next) return e;
 
     e.fired = 1;

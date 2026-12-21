@@ -18,10 +18,12 @@
  *   meant for the main loop. debug_assert_fail() can run anywhere, including
  *   fault handlers, because it disables IRQs and polls the UART directly.
  *
- * HINT: debug_write() is not reentrant (head is read-modified-written
- *       without locking). Logging from an ISR that can preempt a main-loop
- *       log may garble or lose bytes. Prefer setting a flag in the ISR and
- *       logging from the main loop.
+ * debug_write() and everything built on it (LOGx, debug_printf, printf)
+ * are MAIN LOOP ONLY: head is read-modified-written without locking, so a
+ * log from an ISR that preempts a main-loop log could garble the ring. No
+ * interrupt handler logs today (checked: SysTick, USART1/2, DMA1 streams,
+ * RTC wake-up, EXTI0/1). Keep it that way: set a flag in the ISR and log
+ * from the main loop.
  * HINT: at 115200 baud the UART sends ~11.5 bytes/ms, so the 2 KB ring holds
  *       ~180 ms of text. Bursts of logs larger than that are truncated; raise
  *       TX_SIZE (keep it a power of two) if you need long dumps.
@@ -141,6 +143,9 @@ void debug_log(char level, const char *tag, const char *fmt, ...)
     uint32_t t = millis();
     int n = snprintf(buf, sizeof buf, "[%5lu.%03lu] %c %s: ",
                      (unsigned long)(t / 1000u), (unsigned long)(t % 1000u), level, tag);
+    /* a very long tag: keep room for the message size below to stay > 0 */
+    if (n < 0) n = 0;
+    if (n > (int)sizeof buf - 3) n = (int)sizeof buf - 3;
     va_list ap;
     va_start(ap, fmt);
     /* leave 2 bytes free for the CR LF added below */
@@ -179,6 +184,10 @@ void debug_assert_fail(const char *file, int line, const char *expr)
     /* write synchronously: the IRQ-driven path is off now */
     char buf[160];
     int n = snprintf(buf, sizeof buf, "\r\nASSERT %s:%d: %s\r\n", file, line, expr);
+    /* snprintf returns the length it WANTED: clamp it, or a long path +
+     * message (the fault handlers' text) would send bytes past buf */
+    if (n < 0) n = 0;
+    if (n > (int)sizeof buf - 1) n = (int)sizeof buf - 1;
     for (int i = 0; i < n; i++) {
         while (!(USART1->SR & USART_SR_TXE)) { }
         USART1->DR = (uint8_t)buf[i];

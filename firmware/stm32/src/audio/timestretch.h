@@ -14,7 +14,8 @@
  *         n = ts_push(&ts, pcm, frames);        // returns frames accepted
  *         m = ts_pull(&ts, out, out_cap);       // returns frames produced
  *     }
- * At speed 1.00 the output equals the input exactly (delayed by one grain).
+ * At speed 1.00 the output equals the input exactly and is not delayed; only
+ * the first hop (10 ms) after ts_init/ts_reset is faded in by the window.
  * CPU: about 6 MIPS at 44.1 kHz stereo on Cortex-M4F. RAM: sizeof(ts_t) ~ 26 KB.
  * (The CPU figure is an estimate from the operation count, not yet measured
  * on hardware.)

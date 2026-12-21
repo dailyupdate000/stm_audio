@@ -137,13 +137,31 @@ static int tx_block(const uint8_t *buf, uint8_t token)
     return (xfer(0xFF) & 0x1Fu) == 0x05u;      /* data accepted */
 }
 
-int sd_present(void) { return !gpio_read(PIN_SD_DETECT); }   /* pin set up by sd_init() */
-int sd_is_ready(void) { return s_ready; }
+/* PC4 pull-up is configured in board_init(), so this is valid before sd_init(). */
+/* SD_HAS_DETECT 0 (board.h): no card-detect switch wired, so the card is
+ * assumed present; removal is then noticed only through failed accesses. */
+int sd_present(void)
+{
+#if SD_HAS_DETECT
+    return !gpio_read(PIN_SD_DETECT);
+#else
+    return 1;
+#endif
+}
+
+/* A removed card is never "ready": the next disk_status() then reports
+ * STA_NOINIT and FatFs re-initialises a newly inserted card on its own. */
+int sd_is_ready(void)
+{
+    if (!sd_present()) s_ready = 0;
+    return s_ready;
+}
 uint32_t sd_sector_count(void) { return s_sectors; }
 
 /* Full card initialisation. Blocking, up to ~1 s (ACMD41 loop) plus a few ms.
  * Returns 0 ok, -1 no card, -2 no answer to CMD0, -3 voltage check failed,
- * -4/-6 ACMD41 timeout (v2/v1), -5 CMD58 failed, -7 CMD16 failed.
+ * -4/-6 ACMD41 timeout (v2/v1), -5 CMD58 failed, -7 CMD16 failed,
+ * -8 CSD (CMD9) could not be read.
  * Sequence: 80 clocks with CS high -> CMD0 (enter SPI mode, idle) ->
  * CMD8 (v2 cards echo 0x1AA) -> ACMD41 until not idle -> CMD58 (read CCS:
  * block or byte addressing) -> CMD9 (CSD -> card size) -> switch to fast clock. */
@@ -187,11 +205,12 @@ int sd_init(void)
         if (send_cmd(CMD16, 512)) { deselect(); return -7; }
     }
 
-    /* Card size from the 16-byte CSD register. If CMD9 fails the card is still
-     * usable but sd_sector_count() returns 0. */
+    /* Card size from the 16-byte CSD register. A card that cannot answer CMD9
+     * is not trusted: init fails (-8) rather than reporting a 0-sector card. */
     uint8_t csd[16];
     s_sectors = 0;
-    if (send_cmd(CMD9, 0) == 0 && rx_block(csd, 16)) {
+    if (send_cmd(CMD9, 0) != 0 || !rx_block(csd, 16)) { deselect(); return -8; }
+    {
         if ((csd[0] >> 6) == 1u) {                              /* CSD v2 */
             /* C_SIZE = bits 69:48; capacity = (C_SIZE + 1) * 512 KiB = * 1024 sectors */
             uint32_t c_size = ((uint32_t)(csd[7] & 0x3Fu) << 16) | ((uint32_t)csd[8] << 8) | csd[9];
@@ -226,6 +245,7 @@ int sd_read(uint8_t *buf, uint32_t sector, uint32_t count)
         send_cmd(CMD12, 0);
     }
     deselect();
+    if (!ok) s_ready = 0;                      /* force a re-init on the next FatFs access */
     return ok ? 0 : -2;
 }
 
@@ -245,6 +265,7 @@ int sd_write(const uint8_t *buf, uint32_t sector, uint32_t count)
         if (!tx_block(0, 0xFD)) ok = 0;
     }
     deselect();
+    if (!ok) s_ready = 0;                      /* force a re-init on the next FatFs access */
     return ok ? 0 : -2;
 }
 

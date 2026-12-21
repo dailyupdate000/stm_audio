@@ -246,17 +246,14 @@ int compare_run(const feat_frame_t *ref, uint32_t nref,
     if (total < 0.0f) { out->status = CMP_ERROR; return out->status; }
 
     /* 5. per-frame cost, smoothed over 5 frames */
-    /* (5 = 2 * smooth_radius + 1.) The first loop's s_c[] values are only
-     * provisional: the second loop recomputes each frame's mean from
-     * s_csum/s_cnt and overwrites s_c[] with the smoothed value. Every row i
-     * has at least one path cell (the path is monotonic and visits every
-     * row), so s_cnt[i] >= 1 in practice. */
+    /* (5 = 2 * smooth_radius + 1.) Each frame's mean cost is s_csum / s_cnt;
+     * the smoothing loop averages those means over +-smooth_radius frames
+     * straight into s_c[]. Every row i has at least one path cell (the path
+     * is monotonic and visits every row), so s_cnt[i] >= 1 in practice. */
     uint32_t n = c.n, nspeech = 0;
     float cost_on_speech = 0.0f;
-    for (uint32_t i = 0; i < n; i++) {
-        s_c[i] = s_cnt[i] ? s_csum[i] / (float)s_cnt[i] : 0.0f;
+    for (uint32_t i = 0; i < n; i++)
         speech[i] = ref[r0 + i].energy >= c.thr_r;
-    }
     for (uint32_t i = 0; i < n; i++) {
         float acc = 0.0f; uint32_t k = 0;
         for (int d = -(int)cfg->smooth_radius; d <= (int)cfg->smooth_radius; d++) {
@@ -358,16 +355,19 @@ int compare_run(const feat_frame_t *ref, uint32_t nref,
     /* Segment times. Reference: frame index * 20 ms from the phrase start
      * (r0 adds back the trimmed lead-in). User: the path's user frame at the
      * segment's first and last reference frame. s_jof holds the SMALLEST
-     * user column of each row, so the user end can be early when the path
-     * runs sideways (user lingered) on the last row. Severity 1..3 from the
-     * weight (< 0.3 light, < 0.8 medium, else strong). */
+     * user column of each row; within one row the path only moves sideways
+     * (LEFT steps), so its cells are the contiguous columns
+     * s_jof[i] .. s_jof[i] + s_cnt[i] - 1. The user end uses the LARGEST
+     * column of the last row, so a user who lingered there (said the wrong
+     * sound longer) gets all of it in "listen to yourself", at no extra RAM.
+     * Severity 1..3 from the weight (< 0.3 light, < 0.8 medium, else strong). */
     uint32_t bad_frames = 0;
     for (uint32_t k = 0; k < ncand; k++) {
         cmp_segment_t *sg = &out->seg[k];
         sg->ref_start_ms  = (r0 + cand[k].s) * FEAT_MS_PER_FRAME;
         sg->ref_end_ms    = (r0 + cand[k].e) * FEAT_MS_PER_FRAME;
         sg->user_start_ms = umap(&c, s_jof[cand[k].s]) * FEAT_MS_PER_FRAME;
-        sg->user_end_ms   = (umap(&c, s_jof[cand[k].e - 1u]) + 1u) * FEAT_MS_PER_FRAME;
+        sg->user_end_ms   = (umap(&c, s_jof[cand[k].e - 1u] + AB_MAX(s_cnt[cand[k].e - 1u], 1u) - 1u) + 1u) * FEAT_MS_PER_FRAME;
         sg->kind          = cand[k].kind;
         sg->severity      = (uint8_t)(cand[k].weight < 0.3f ? 1 : cand[k].weight < 0.8f ? 2 : 3);
         for (uint32_t j = cand[k].s; j < cand[k].e; j++) bad_frames += speech[j];

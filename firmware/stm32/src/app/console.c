@@ -54,7 +54,7 @@ static const char k_help[] =
     "  ab                  A-B repeat                bm            bookmark\r\n"
     "  practice            start/stop practice       err           replay next wrong part\r\n"
     "  rec                 voice memo start/stop     status        state dump\r\n"
-    "  timer <mode> <min>  mode: off|interval|countdown|pomodoro|alarm\r\n"
+    "  timer <mode> <min>  mode: off|interval|countdown|pomodoro; timer alarm [hh:mm]\r\n"
     "  vib <0..8>          test a vibration pattern  time [YYYY-MM-DD hh:mm]\r\n"
     "  bt pair|last|off|forget|a2dp|hfp              set <key> <value> / config\r\n"
     "  bt at <command>     send an AT command to the Bluetooth module (answer in the log)\r\n"
@@ -166,19 +166,36 @@ static void cmd_sub(void)
 }
 
 /* "timer <mode> [min]": the index in names[] is the vt_mode_t value, so the
- * order must match vibtimer.h. Minutes default to 25 (a pomodoro). For
- * "alarm" the minutes are ignored: the alarm time comes from the settings
- * alarm_hour / alarm_min (set with "set"). */
+ * order must match vibtimer.h. Minutes default to 25 (a pomodoro) and are
+ * limited to 1..600 like on the Timer screen. "timer alarm hh:mm" sets the
+ * alarm time (alarm_hour / alarm_min) and starts the daily alarm; without
+ * hh:mm the stored time is used. */
 static void cmd_timer(const char *mode, const char *min)
 {
     static const char *const names[] = { "off", "interval", "countdown", "pomodoro", "alarm" };
     for (int i = 0; i < 5; i++)
         if (mode && !strcmp(mode, names[i])) {
-            if (i == 0) vt_stop(); else vt_start((vt_mode_t)i, (uint16_t)(min ? atoi(min) : 25));
+            if (i == VT_ALARM) {
+                /* "timer alarm hh:mm": the alarm has a time, not minutes */
+                unsigned h = 0, m = 0;
+                if (min && (sscanf(min, "%u:%u", &h, &m) != 2 || h > 23u || m > 59u)) {
+                    debug_printf("timer alarm [hh:mm]\r\n");
+                    return;
+                }
+                if (min) { g_set.alarm_hour = (uint8_t)h; g_set.alarm_min = (uint8_t)m; settings_changed(); }
+                vt_start(VT_ALARM, 0);
+            } else if (i == 0) {
+                vt_stop();
+            } else {
+                /* same range as the Timer screen; also stops "-5" from
+                 * wrapping to 65531 minutes in the uint16_t cast */
+                int n = min ? atoi(min) : 25;
+                vt_start((vt_mode_t)i, (uint16_t)(n < 1 ? 1 : n > 600 ? 600 : n));
+            }
             char b[32]; vt_status(b, sizeof b); debug_printf("%s\r\n", b);
             return;
         }
-    debug_printf("timer off|interval|countdown|pomodoro|alarm <minutes>\r\n");
+    debug_printf("timer off | interval|countdown|pomodoro <minutes> | alarm [hh:mm]\r\n");
 }
 
 /*
@@ -204,10 +221,9 @@ void console_exec(char *line)
     else if (!strcmp(cmd, "stop"))     app_remote(RC_STOP, 0);
     else if (!strcmp(cmd, "next"))     app_remote(RC_NEXT, 0);
     else if (!strcmp(cmd, "prev"))     app_remote(RC_PREV, 0);
-    /* seconds may have decimals ("seek 12.5"). A negative value is undefined
-     * in the double -> uint32_t cast; in practice it becomes a big number
-     * that engine_seek_ms() clamps to the end of the file. */
-    else if (!strcmp(cmd, "seek") && a1) engine_seek_ms((uint32_t)(atof(a1) * 1000.0));
+    /* seconds may have decimals ("seek 12.5"). Negative values go to 0:
+     * casting a negative double to uint32_t is undefined behaviour. */
+    else if (!strcmp(cmd, "seek") && a1) { double s = atof(a1); engine_seek_ms(s > 0.0 ? (uint32_t)(s * 1000.0) : 0u); }
     else if (!strcmp(cmd, "speed") && a1) app_remote(RC_SPEED_SET, (int16_t)atoi(a1));
     else if (!strcmp(cmd, "vol") && a1)   app_remote(RC_VOLUME_SET, (int16_t)atoi(a1));
     else if (!strcmp(cmd, "ab"))       app_remote(RC_AB_REPEAT, 0);
@@ -224,7 +240,11 @@ void console_exec(char *line)
     /* range a b: practise seconds a..b as if it were an A-B selection;
      * note a2 is the rest of the line, atof stops at the first non-number */
     else if (!strcmp(cmd, "range") && a1 && a2)
-        practice_start_range((uint32_t)(atof(a1) * 1000.0), (uint32_t)(atof(a2) * 1000.0), PHRASE_AB);
+    {   /* negative seconds clamp to 0 (a negative double -> uint32_t cast is undefined) */
+        double sa = atof(a1), sb = atof(a2);
+        practice_start_range(sa > 0.0 ? (uint32_t)(sa * 1000.0) : 0u,
+                             sb > 0.0 ? (uint32_t)(sb * 1000.0) : 0u, PHRASE_AB);
+    }
     else if (!strcmp(cmd, "vib") && a1) { vibra_play((vib_pattern_t)atoi(a1)); debug_printf("%s\r\n", vibra_name((vib_pattern_t)atoi(a1))); }
     /* time: date (a1) and clock (a2) are re-joined for cmd_time's sscanf */
     else if (!strcmp(cmd, "time"))     { if (a1 && a2) { char b[40]; snprintf(b, sizeof b, "%s %s", a1, a2); cmd_time(b); } else cmd_time(0); }

@@ -67,10 +67,11 @@ void encoder_init(void)
     ENC_TIM->CR1 = 0;
     ENC_TIM->SMCR = 3u << TIM_SMCR_SMS_Pos;              /* encoder mode 3: count both edges of both inputs */
     /* CC1S = CC2S = 01: IC1 <- TI1, IC2 <- TI2 (inputs). ICxF = 1111: fDTS/32, N = 8.
-     * That is only a few microseconds of filtering (fDTS = timer clock), enough
-     * against glitches; contact bounce is absorbed by the 4-counts-per-detent math. */
+     * That is only ~3 us (TIM4, 84 MHz) or ~1.5 us (TIM1, 168 MHz): it removes
+     * glitches, not contact bounce. Bounce cancels out in the signed count (+1/-1)
+     * and the 4-counts-per-detent division in encoder_delta(). */
     ENC_TIM->CCMR1 = (1u << TIM_CCMR1_CC1S_Pos) | (1u << TIM_CCMR1_CC2S_Pos) |
-                     (0xFu << TIM_CCMR1_IC1F_Pos) | (0xFu << TIM_CCMR1_IC2F_Pos);   /* max filter: debounce */
+                     (0xFu << TIM_CCMR1_IC1F_Pos) | (0xFu << TIM_CCMR1_IC2F_Pos);   /* max filter */
     ENC_TIM->CCER = 0;                                   /* swap A/B to reverse direction */
     ENC_TIM->ARR = 0xFFFF;                               /* full 16-bit range, wraps */
     ENC_TIM->CNT = 0;

@@ -95,7 +95,8 @@ static uint8_t db_to_q(float db)
  *  5. Unvoiced (s, t, breath, silence): no dip below the threshold, or the
  *     frame is too quiet -> FEAT_PITCH_NONE.
  *
- * Cost: ~62 k multiply-adds per frame, ~3 M/s at 50 frames/s: well within
+ * Cost: sum over tau = 1..229 of (400 - tau) = ~65 k multiply-adds per
+ * frame, ~3.3 M/s at 50 frames/s: well within
  * the Cortex-M4F budget while practising (the player runs at 16 kHz mono then).
  */
 /* HINT: YIN_THRESHOLD trades voiced coverage against octave errors. Raise it

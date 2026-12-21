@@ -202,10 +202,14 @@ a very short phrase), a toast says so and the view does not change.
    distance in semitones is taken. The mean distance gives the melody score:
    ≤ 1 semitone = 100, ≥ 5 semitones = 0, linear in between. At least 10
    voiced pairs are needed; otherwise the melody is "not measured".
-5. **Ending.** A straight line is fitted (least squares) to the last 35 % of
-   each melody. A change of more than 1.5 semitones over that part counts as
-   *rises* or *falls*; less is *flat*. If the original rises or falls and
-   yours does something else, the melody score loses 25 points.
+5. **Ending.** The ending is the last 35 % of the original's speech. A
+   straight line is fitted (least squares) to the original's melody there,
+   and another to yours at the same moments of the aligned path (where both
+   voices are voiced), so both endings cover the same words. A change of
+   more than 1.5 semitones over that part counts as *rises* or *falls*; less
+   is *flat*. If the original rises or falls and yours does something else,
+   the melody score loses 25 points (always the full 25: the penalty comes
+   after the score is capped at 100).
 
 The numbers are constants in `practice/intonation.h`. Their
 reasons are written next to them. The host test `test_intonation` checks that
@@ -248,7 +252,10 @@ console) for "due today" to mean today.
 This is the **Leitner system** used by flash-card apps.
 
 * Each phrase (same file and same start time) has a **box**: the number
-  of attempts in a row with a score ≥ **Pass score** (`pass_score`, default 80).
+  of passed attempts in a row. An attempt passes when its score is ≥ **Pass
+  score** (`pass_score`, default 80) *and* no wrong part was found, the same
+  rule the device uses for its success vibration (the log's `score` and
+  `wrong_parts` columns).
 * A phrase in box *b* is due again after 0, 1, 2, 4, 8, 16, 32, 64 days
   (box 0 = today). A failed attempt puts it back in box 0.
 * Order of the due list: lowest box first, then lowest last score, then the
@@ -323,8 +330,8 @@ driver; the final Keil link may differ by a few hundred bytes): SRAM
 of stack of 65 536 (about 2.2 KB free), flash about 182 KB of 1 MB. See [architecture.md](architecture.md#6-memory) for the full
 table and for what to move if you add more.
 
-CPU: YIN works on 400 samples with lags up to 229, about 90 000
-multiply-adds per frame. At 168 MHz with the FPU that should be well under
+CPU: YIN works on 400 samples with lags up to 229, about 65 000
+multiply-adds per frame (the sum of 400 − τ for τ = 1…229). At 168 MHz with the FPU that should be well under
 1 ms per 25 ms frame; this is an estimate, not yet measured on hardware. Analysis happens after you stop speaking,
 so it only makes the result appear a little later. Subtitle indexing reads
 256 bytes per loop pass; the review scan reads 512 bytes per pass.

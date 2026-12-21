@@ -113,7 +113,8 @@ static inline uint32_t bp_get(uint32_t cell) { return (s_bp[cell >> 2] >> ((cell
  *   path:   optional callback; receives the optimal path from (n-1,m-1) BACK
  *           to (0,0), i.e. in reverse time order.
  * Returns total cost / (n + m) (mean cost per step, in the units of dist),
- * or a negative error: -1 empty input, -2 band does not fit the workspace,
+ * or a negative error: -1 empty input, -2 band does not fit the workspace
+ * (or, for n == 1, does not reach column m-1),
  * -3 end cell unreachable (band too narrow), -4 no workspace set.
  */
 float dtw_align(uint32_t n, uint32_t m, uint32_t radius, float pen,
@@ -136,6 +137,10 @@ float dtw_align(uint32_t n, uint32_t m, uint32_t radius, float pen,
     while (b.R > 1u && (n * (2u * b.R + 1u) > s_bp_cells || 2u * b.R + 1u > DTW_MAX_W)) b.R--;
     b.W = 2u * b.R + 1u;
     if (n * b.W > s_bp_cells) return -2.0f;
+    /* The end cell (n-1, m-1) must lie inside the last row's band. For n > 1
+     * it always does (jc = m-1 there); for n == 1 the band is centred on
+     * column 0, and reading prev[m-1] below would overrun the row buffer. */
+    if (band_hi(&b, n - 1u) != m - 1u) return -2.0f;
 
     float *prev = s_row_a, *cur = s_row_b;
     uint32_t prev_lo = 0, prev_hi = 0;      /* band limits of row i-1 */

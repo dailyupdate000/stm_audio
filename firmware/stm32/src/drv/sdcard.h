@@ -9,11 +9,11 @@
 #include <stdint.h>
 
 int      sd_init(void);                      /* 0 ok, <0 error code (see sdcard.c) */
-int      sd_present(void);                   /* card-detect switch */
+int      sd_present(void);                   /* card-detect switch (pin set up in board_init) */
 int      sd_read(uint8_t *buf, uint32_t sector, uint32_t count);
 int      sd_write(const uint8_t *buf, uint32_t sector, uint32_t count);
 int      sd_sync(void);
-uint32_t sd_sector_count(void);              /* from CSD, 0 if unknown */
-int      sd_is_ready(void);
+uint32_t sd_sector_count(void);              /* from CSD (valid after sd_init() == 0) */
+int      sd_is_ready(void);                  /* 0 after removal or a failed read/write */
 
 #endif

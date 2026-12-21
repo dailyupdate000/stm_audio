@@ -33,7 +33,7 @@ typedef enum { I2S_PORT_CODEC = 0, I2S_PORT_BT = 1, I2S_PORT_COUNT } i2s_port_t;
 int      i2s_audio_start(uint32_t sample_rate);  /* (re)starts both ports, 0 ok */
 void     i2s_audio_stop(void);
 uint32_t i2s_audio_rate(void);
-uint32_t i2s_audio_underruns(void);
+uint32_t i2s_audio_underruns(void);  /* DMA error count (TEIF/DMEIF), not underruns */
 
 void i2s_tx_fill(i2s_port_t port, int16_t *dst, uint32_t frames);
 void i2s_rx_data(i2s_port_t port, const int16_t *src, uint32_t frames);

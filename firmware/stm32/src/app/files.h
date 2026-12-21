@@ -19,6 +19,7 @@ typedef struct {
 
 int                 files_mount(void);                 /* 0 ok */
 int                 files_mounted(void);
+void                files_unmount(void);               /* card removed: forget volume + listing */
 int                 files_open_dir(const char *path);  /* "" or "/" = root */
 const char         *files_dir(void);
 uint32_t            files_count(void);

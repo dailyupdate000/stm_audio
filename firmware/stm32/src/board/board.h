@@ -74,6 +74,8 @@
 #define ADC_CH_HS_BTN       8u
 #define PIN_BT_RESET        GPIOD, 8    /* -> module RESET (pin 8), low = reset */
 #define BT_FLOW_CONTROL     0           /* PA0 is the blue user button on DISC1: no RTS/CTS */
+#define SD_HAS_DETECT       0           /* many microSD breakouts have no CD pin: card is assumed
+                                         * present. Set 1 if CD is wired to PC4 (low = card in). */
 #define PIN_DBG_TX          GPIOB, 6    /* USART1 AF7 (PA9 = USB VBUS on DISC1) */
 #define PIN_DBG_RX          GPIOB, 7
 #define PIN_BTN_PLAY        GPIOD, 1
@@ -101,6 +103,7 @@
 #define ADC_CH_HS_BTN       13u
 #define PIN_BT_RESET        GPIOC, 0    /* -> module RESET (pin 8), low = reset */
 #define BT_FLOW_CONTROL     1           /* RTS/CTS wired (datasheet: recommended) */
+#define SD_HAS_DETECT       1           /* microSD socket card-detect switch on PC4 */
 #define PIN_DBG_TX          GPIOA, 9    /* USART1 AF7 */
 #define PIN_DBG_RX          GPIOA, 10
 #define PIN_BTN_PLAY        GPIOE, 0

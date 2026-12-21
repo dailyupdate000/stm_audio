@@ -11,7 +11,13 @@
  * Saving is lazy: code that changes g_set calls settings_changed(), and
  * settings_autosave() (app_loop, every 500 ms) writes the file once nothing
  * has changed for 5 s. This avoids SD writes for every knob click.
- * app_power_off() calls settings_save() directly.
+ * app_loop() does NOT call settings_autosave() while audio plays or a memo
+ * is recorded: a config.ini write blocks the loop long enough to risk an
+ * audio underrun. When playback stops (for any reason) app_loop() stores
+ * the position, and the file is written ~5 s later. app_power_off() calls
+ * settings_save() directly. So a reset or a dead battery DURING playback
+ * loses changes made since playback started (resume falls back to the
+ * position saved at the last pause).
  *
  * Context: main loop only. settings_save()/settings_load() do blocking SD I/O.
  *
@@ -104,6 +110,23 @@ void settings_defaults(void)
     g_set.auto_off_min = 15;  g_set.contrast = 0x8F;
 }
 
+/* WM8960 mic boost steps (LMICBOOST/RMICBOOST): 0, +13, +20, +29 dB. */
+static const uint8_t k_mic_gain_steps[] = { 0u, 13u, 20u, 29u };
+
+/* Round db down to a boost step (as wm8960_set_mic_gain() does), then move
+ * 'dir' steps (-1, 0, +1, ...), clamped. Used for config.ini / console and
+ * by the Settings knob, which otherwise could pick 14..19 dB that the codec
+ * silently treats as 13 dB. */
+uint8_t settings_mic_gain_step(int db, int dir)
+{
+    int i = (int)(sizeof k_mic_gain_steps / sizeof k_mic_gain_steps[0]) - 1;
+    while (i > 0 && db < (int)k_mic_gain_steps[i]) i--;
+    i += dir;
+    if (i < 0) i = 0;
+    if (i > 3) i = 3;
+    return k_mic_gain_steps[i];
+}
+
 /*
  * Parse text v into the field described by k. Numbers are decimal and
  * clamped to [min, max] (garbage parses as 0, then clamped). Strings are
@@ -121,6 +144,8 @@ static void put_value(const cfg_key_t *k, const char *v)
     long x = strtol(v, 0, 10);
     if (x < k->min) x = k->min;
     if (x > k->max) x = k->max;
+    /* the codec has only 4 mic boost steps: store the one actually used */
+    if (k->off == offsetof(settings_t, mic_gain_db)) x = settings_mic_gain_step((int)x, 0);
     if (k->type == T_U8)       *p = (uint8_t)x;
     else if (k->type == T_U16) { uint16_t y = (uint16_t)x; memcpy(p, &y, 2); }
     else                       { uint32_t y = (uint32_t)x; memcpy(p, &y, 4); }
@@ -146,8 +171,10 @@ static char *trim(char *s)
 }
 
 /* Console "set key value". Returns 0 ok, -1 unknown key. The value is
- * stored in g_set and saved later, but modules that copied it at init
- * (e.g. the click timings, the Bluetooth name) only see it after a reboot. */
+ * stored in g_set and saved later. Most values are read where they are
+ * used; the click timings are picked up by app.c within 2 ms, the alarm
+ * time by vt_update(); a few copied at init (e.g. the Bluetooth name) only
+ * take effect after a reboot. */
 int settings_set_by_name(const char *key, const char *value)
 {
     for (unsigned i = 0; i < sizeof k_keys / sizeof k_keys[0]; i++)
@@ -216,10 +243,8 @@ int settings_save(void)
 /* Mark g_set as modified; restarts the 5 s quiet timer on every call. */
 void settings_changed(void) { s_dirty = 1; s_dirty_at = millis(); }
 
-/* Save once the settings have been quiet for 5 s. Note: app_loop() calls
- * save_position() -> settings_changed() every second while playing, so the
- * timer keeps restarting and nothing is written during playback; the save
- * happens ~5 s after pause/stop or at power-off. */
+/* Save once the settings have been quiet for 5 s. The caller (app_loop)
+ * decides WHEN saving is allowed: never while audio plays (see the top). */
 void settings_autosave(void)
 {
     if (s_dirty && (uint32_t)(millis() - s_dirty_at) > 5000u) settings_save();

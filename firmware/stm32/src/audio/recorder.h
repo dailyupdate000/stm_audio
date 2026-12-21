@@ -13,6 +13,8 @@
 
 typedef enum { REC_IDLE = 0, REC_WAITING, REC_SPEECH, REC_DONE } rec_state_t;
 
+/* 0 ok; -1 = the WAV file could not be created (the recording still runs,
+ * without a file: level, auto-stop and features keep working). */
 int         rec_start(const char *wav_path_or_null, feat_stream_t *fs,
                       uint32_t max_ms, uint32_t silence_ms, int auto_stop);
 void        rec_process(void);

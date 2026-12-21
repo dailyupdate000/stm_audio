@@ -11,7 +11,8 @@
  * HINT: "no FAT card" in the log with a card inserted -> first check that
  * disk_status() sees the card (PC4 SD_DETECT must read low), then log
  * the sd_init() return code: -2 = no answer to CMD0 (wiring/CS),
- * -4/-6 = card never left idle (power), -3 = card rejected the 3.3 V check.
+ * -4/-6 = card never left idle (power), -3 = card rejected the 3.3 V check,
+ * -8 = card size (CSD) unreadable.
  */
 #include "ff.h"
 #include "diskio.h"

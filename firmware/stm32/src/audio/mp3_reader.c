@@ -175,8 +175,13 @@ static int decode_next(mp3_reader_t *m)
         if (m->in_len == m->in_pos) { m->eof = 1; return 0; }
         int samples = mp3dec_decode_frame(&m->dec, m->in + m->in_pos, (int)(m->in_len - m->in_pos), m->pcm, &info);
         if (info.frame_bytes == 0) {                       /* no frame in the buffer */
+            /* A FULL buffer without a complete frame cannot be fixed by
+             * reading more (refill() has no room and would return 0, which
+             * used to end the track): it is garbage or a bogus frame
+             * header, so drop it and resync on the next 4 KB. Only a
+             * not-yet-full buffer is worth topping up. */
+            if (m->in_len - m->in_pos >= MP3_IN_BUF) { m->in_pos = m->in_len; continue; }   /* garbage: drop */
             if (!refill(m)) { m->eof = 1; return 0; }
-            if (m->in_len - m->in_pos >= MP3_IN_BUF) m->in_pos = m->in_len;   /* garbage: drop */
             continue;
         }
         m->in_pos += (uint32_t)info.frame_bytes;

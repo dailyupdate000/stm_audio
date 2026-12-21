@@ -444,8 +444,9 @@ static uint8_t s_clk_h, s_clk_m;                /* clock rows: RTC copy taken wh
  *       field; item_set() then clamps it and calls settings_changed().
  *       If the new setting must take effect at once, apply it in
  *       item_set() like vibration and contrast.
- * Note: "2x click ms" only changes g_set; the click detectors copy it in
- *       app_init(), so it takes effect after the next power-on. */
+ * "2x click ms" takes effect at once: app.c re-applies the click timings
+ * whenever g_set changes. "Mic gain dB" moves through the codec's 4 boost
+ * steps (0/13/20/29 dB), see ui_list_encoder(). */
 static const set_item_t k_set[] = {
     { "Repeat",        &g_set.repeat_mode, 0, 0, 3, 1, k_repeat },
     { "Resume",        &g_set.resume, 0, 0, 1, 1, k_onoff },
@@ -852,13 +853,20 @@ static void bt_ok(void)
  *        PREV = UP, PRACTICE = ALT; ALT is not used by any list yet)
  *   e  : click event. Long-press BACK jumps straight to the player.
  *        LONG and REPEAT are accepted so holding UP/DOWN scrolls.
- *        Double/triple clicks are ignored here, so two quick presses of
- *        NEXT/PREV (detected as one DOUBLE) move the selection by zero rows.
+ *        Two quick presses of NEXT/PREV arrive as one CLICK_DOUBLE (their
+ *        detectors wait for doubles), so UP/DOWN move by the press count;
+ *        other keys ignore double/triple clicks.
  * After any key the selection is re-clamped to the list length.
  */
 void ui_list_button(int key, click_event_t e)
 {
     if (e == CLICK_LONG && key == UI_KEY_BACK) { go(SCR_PLAYER); return; }
+    if ((key == UI_KEY_UP || key == UI_KEY_DOWN) && (e == CLICK_DOUBLE || e == CLICK_TRIPLE)) {
+        int n = e == CLICK_DOUBLE ? 2 : 3;
+        g_app.sel += key == UI_KEY_UP ? -n : n;
+        list_scroll(list_count());
+        return;
+    }
     if (e != CLICK_SINGLE && e != CLICK_REPEAT && e != CLICK_LONG) return;
     switch (key) {
     case UI_KEY_UP:   g_app.sel--; break;
@@ -892,7 +900,9 @@ void ui_list_encoder(int32_t d)
 {
     if (g_app.screen == SCR_SETTINGS) {
         const set_item_t *it = &k_set[g_app.sel];
-        item_set(it, item_value(it) + (int)d * it->step);
+        /* mic boost has 4 uneven steps: one detent = one step */
+        if (it->u8 == &g_set.mic_gain_db) item_set(it, settings_mic_gain_step(item_value(it), d > 0 ? 1 : -1));
+        else item_set(it, item_value(it) + (int)d * it->step);
         return;
     }
     if (g_app.screen == SCR_TIMER && g_app.sel <= 2) {
@@ -904,8 +914,8 @@ void ui_list_encoder(int32_t d)
         else {
             /* alarm time in 5 min steps as minutes of the day, wrapping
              * around midnight (the double % handles negative values).
-             * Note: a running daily alarm keeps its already computed next
-             * time until it fires or the timer is restarted. */
+             * A running daily alarm picks up the new time by itself
+             * (alarm_sync() in vibtimer.c). */
             int m = g_set.alarm_hour * 60 + g_set.alarm_min + (int)d * 5;
             m = (m % 1440 + 1440) % 1440;
             g_set.alarm_hour = (uint8_t)(m / 60); g_set.alarm_min = (uint8_t)(m % 60);

@@ -19,8 +19,10 @@
  * out of step with the facts. Memory: one review_t (~2.1 KB, CCM), which
  * includes the file object, a 128-byte read chunk and a 192-byte line buffer.
  *
- * PITFALL: lines longer than 191 characters are cut and then fail to parse
- * (their trailing numbers are lost), so very long paths are silently skipped.
+ * Limit: lines longer than 191 characters are cut and then fail to parse
+ * (their trailing numbers are lost), so they are skipped. practice.c keeps
+ * the path in a 128-byte buffer, so its lines stay below ~185 characters;
+ * only a hand-edited log can hit this.
  */
 #include "review.h"
 #include <string.h>
@@ -72,8 +74,9 @@ static int all_digits(const char *s, const char *e)
 /* Split one log line. Returns 1 and the fields if it is a data line. */
 /* The fields we need: path (points INTO the line buffer; 0-terminated where
  * the first numeric field begins), day number, phrase start and length in
- * ms, and the word score. Valid only while that buffer is unchanged. */
-typedef struct { const char *path; uint32_t path_len; uint16_t day; uint32_t start, len, score; } rec_t;
+ * ms, the word score and the number of wrong parts. Valid only while that
+ * buffer is unchanged. */
+typedef struct { const char *path; uint32_t path_len; uint16_t day; uint32_t start, len, score, wrong; } rec_t;
 
 /* Modifies l in place (commas become '\0' while splitting). */
 static int parse_line(char *l, rec_t *r)
@@ -104,6 +107,7 @@ static int parse_line(char *l, rec_t *r)
     r->start = (uint32_t)strtoul(f[first_num], 0, 10);
     r->len = (uint32_t)strtoul(f[first_num + 1u], 0, 10);
     r->score = (uint32_t)strtoul(f[first_num + 2u], 0, 10);
+    r->wrong = (uint32_t)strtoul(f[first_num + 3u], 0, 10);   /* wrong_parts (n_seg) */
     return 1;
 }
 
@@ -139,12 +143,12 @@ static void add_record(review_t *rv, const rec_t *r, uint32_t line_off)
         strncpy(it->name, base, sizeof it->name - 1u);
     }
     /* the Leitner rule */
-    /* Pass (score >= pass_score): one box up, at most REVIEW_MAX_BOX (7,
-     * a 64-day interval). Fail: back to box 0, due again today.
-     * NOTE: only the score counts here; practice.c's own "pass" vibration
-     * also requires zero wrong segments. */
+    /* Pass = score >= pass_score AND no wrong parts: the same rule as
+     * app/practice.c (success vibration, auto-next), so an attempt the device
+     * called a fail never moves a phrase up a box. Pass: one box up, at most
+     * REVIEW_MAX_BOX (7, a 64-day interval). Fail: back to box 0, due today. */
     uint8_t score = (uint8_t)(r->score > 100u ? 100u : r->score);
-    if (score >= rv->pass_score) { if (it->box < REVIEW_MAX_BOX) it->box++; }
+    if (score >= rv->pass_score && r->wrong == 0u) { if (it->box < REVIEW_MAX_BOX) it->box++; }
     else it->box = 0;
     it->last_score = score;
     if (score > it->best_score) it->best_score = score;
