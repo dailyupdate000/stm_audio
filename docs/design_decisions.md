@@ -127,3 +127,38 @@ A coin ERM motor on the board, driven by a MOSFET with PWM: strength and
 patterns are set in software. Timers run from the RTC (LSE crystal), so they
 stay accurate in STOP mode. Every alert is also sent to the smartwatch over
 BLE, so a watch app can vibrate on the wrist.
+
+## D9. A 2-layer PCB
+
+*Decision:* 2 copper layers (was 4). Top copper = user-interface parts + one
+unbroken GND plane; bottom copper = all electronics, all signal and power
+tracks, GND fill stitched to the top plane.
+
+*Why:* the parts were already split by side (UI on top, electronics below),
+so the top copper is almost free to be a ground plane, which is what the
+4-layer board mainly bought. The FSC-BT1036C draws about 6 mA instead of the
+ESP32's 250 mA, so radio bursts disturb the audio much less than in v1.
+2-layer boards are cheaper and every maker builds them.
+
+*Price:* the ground is 1.5 mm away instead of 0.1 mm, there is no power
+plane, and the LQFP100 is harder to route. The counter-measures are in
+`hardware/README.md` ("Why 2 layers work here, and the price"). If a
+prototype hums, the same placement goes to 4 layers without schematic changes.
+
+## D10. Naming the wrong words from the subtitles, not by speech recognition
+
+*Decision:* the comparison stays sound-to-sound (D5). To name words, the
+wrong time ranges are mapped onto the words of the subtitle line: exact when
+the file has word time tags, estimated by word length otherwise.
+
+*Why:* speech recognition needs a model of tens to hundreds of MB and a
+language choice; the STM32F407 has 192 KB of RAM. Subtitles already carry
+the text, forced-alignment tools on a PC give exact word times for free, and
+the mapping costs 0.4 KB of RAM and no measurable CPU. It also keeps the
+device language-neutral.
+
+*Price:* words are named only for phrases that are one subtitle line, and
+the device says which word sounded different, not which sound in it. A phone
+app could add recognition later; the result message already carries the
+segment times it would need.
+

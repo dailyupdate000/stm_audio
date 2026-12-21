@@ -2,8 +2,12 @@
 
 Everything in this repository builds and tests with no internet connection
 once the tools are installed. Source code, libraries (FatFs, minimp3, CMSIS
-headers), the FatFs manual and all design notes are already in the repository.
-Only the tools themselves have to be downloaded once.
+headers), the FatFs manual, all design notes and all generators are already in
+the repository. Two things have to be downloaded once, while online: the
+**tools** and the **vendor datasheets** (the PDFs are not in the public
+repository, because they belong to their manufacturers). The offline kit
+below fetches both. This procedure was last checked on 2026-12-21, see
+[section 7](#7-verified).
 
 ## 1. What is already in the repository
 
@@ -13,7 +17,8 @@ Only the tools themselves have to be downloaded once.
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
 | CMSIS-Core + STM32F4 device headers (only for the compile check; Keil uses its packs) | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
 | Phone / watch message protocol | `shared/remote_protocol.h` | project |
-| Datasheets of every part (Bluetooth module, MCU, codec, ...) | `docs/datasheets/` (see its README) | manufacturers' |
+| List of the datasheets, with download links and SHA-256 checksums (the PDFs themselves come with the offline kit) | `docs/datasheets/README.md`, `docs/datasheets/SHA256SUMS` | project |
+| Converter for word-timed subtitles | `tools/subtitles/words_to_lrc.py` (standard Python) | project |
 | Pin map, BOM, netlist, drawings, KiCad files | `hardware/` | project |
 | BLE GATT description, design decisions, algorithms | `docs/` | project |
 | Web Bluetooth remote (one HTML file, no CDN) | `tools/ble_remote/index.html` | project |
@@ -31,12 +36,17 @@ network share:
 |---|---|---|
 | `packs\` | `ARM.CMSIS.5.9.0.pack`, `Keil.STM32F4xx_DFP.2.17.1.pack` | 34 MB + 290 MB |
 | `python\` | `ziglang` and `numpy` wheels for your Python version | ~60 MB |
-| `datasheets\` | RM0090 reference manual, STM32F407 datasheet, Discovery manual UM1472, FSC-BT1036 datasheet + AT command set, WM8960, SSD1306, MCP73831, AP7361C, TPD4E05U06, AO3400A (also in `docs/datasheets/`) | ~35 MB |
+| `datasheets\` | RM0090 reference manual, STM32F407 datasheet, Discovery manual UM1472, FSC-BT1036 datasheet + AT command set, WM8960, SSD1306, MCP73831, AP7361C, TPD4E05U06, AO3400A: 11 of the 12 files listed in `docs/datasheets/README.md`, byte-identical to the ones the design used | ~35 MB |
 | `SHA256SUMS.txt` | checksums of all of the above | |
 
 Options: `-SkipPacks` (Keil already has the packs), `-SkipDocs`, `-Out <folder>`.
 
 Download these by hand, because they cannot be scripted:
+
+* **FSC-BT1036 application guide** (Chinese, the 12th datasheet): it is a web
+  page, https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html.
+  Save it as PDF (browser → Print → Save as PDF). The parts this project uses
+  are summarised in English in [bt_module.md](bt_module.md), so it is optional.
 
 * **Keil MDK installer** (`MDK5xx.exe`): keil.arm.com, login needed.
 * Optional: the **official WM8960 datasheet** from https://www.cirrus.com/products/wm8960/
@@ -96,6 +106,38 @@ No output means every file is intact.
 | Pin alternate functions | STM32F407 datasheet, table "Alternate function mapping"; our choice is in `hardware/pinout.csv` |
 | FatFs API | `docs/vendor/fatfs/00index_e.html` |
 | Codec registers | WM8960 datasheet; the register use is commented in `firmware/stm32/src/bsp/wm8960.c` |
-| Bluetooth module commands and events | `docs/datasheets/FSC-BT1036_AT_command_set_r6.2.pdf`; English summary of what we use in [bt_module.md](bt_module.md) |
+| Bluetooth module commands and events | `offline_kit\datasheets\FSC-BT1036_AT_command_set_r6.2.pdf`; English summary of what we use in [bt_module.md](bt_module.md) |
+| Word-timed subtitles | [practice_features.md](practice_features.md#which-word-was-wrong) |
 | How the firmware fits together | [architecture.md](architecture.md) |
 | Time-stretch and comparison maths | [algorithms.md](algorithms.md) |
+
+## 6. Word-timed subtitles without internet
+
+`tools/subtitles/words_to_lrc.py` needs nothing but Python. The aligners
+that produce the word times are different:
+
+* **WhisperX** downloads its speech models on first use (several hundred MB
+  to a few GB). To use it offline, install it and run it **once on any file
+  while online**, so the models are cached; then it runs offline on that PC.
+* **aeneas** needs Python, `espeak` and `ffmpeg` installed, but no models and
+  no internet once installed.
+
+Neither tool is needed on the device or for building the firmware. You can
+also make the `.lrc` files on an online PC and copy them to the SD card.
+
+## 7. Verified
+
+On 2026-12-21 (Windows 11, Python 3.13), on a clean setup:
+
+| Step | Result |
+|---|---|
+| `fetch_offline_kit.ps1 -SkipPacks` | 11 datasheets + `ziglang 0.17.1` and `numpy 2.5.5` wheels; all 11 datasheets byte-identical to `docs/datasheets/SHA256SUMS` |
+| New venv, `pip install --no-index --find-links offline_kit\python ziglang numpy` | installed from the kit only (`--no-index` never uses the network) |
+| `tests\host\build.ps1` with that venv, an empty zig cache, no other compiler on PATH, HTTP(S) proxy pointed at a dead port | 179 passed, 0 failed |
+| `tests\target\compile_check.ps1` and `-Discovery` | 43 files, 0 failed, 0 warnings |
+| `gen_drawings.py`, `gen_kicad.py --force`, `gen_pictures.py`, `gen_keil_project.py`, `words_to_lrc.py` | ran; regenerated files identical to the repository |
+| Web remote `tools/ble_remote/index.html` | loads nothing from the internet (no CDN) |
+
+Not verified here: the Keil packs (not downloaded in this check, 324 MB) and
+the Keil build itself (Keil is not installed on the checking PC); see
+[keil_setup.md](keil_setup.md).

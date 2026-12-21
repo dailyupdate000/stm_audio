@@ -202,7 +202,8 @@ Set the clock first: Settings → *Clock hour* / *Clock min*.
 * **Bookmarks**: double-click MENU. The list is under menu → Bookmarks; select
   one to jump there. Stored in `/AUDIOBUDDY/bookmarks.csv`.
 * **Voice memo**: long press PRACTICE, or menu → Voice memo. It records to
-  `/RECORD/MMDD_hhmmss.WAV`. Press PLAY or MENU to stop.
+  `/RECORD/MMDD_hhmmss.WAV`. Press PLAY or MENU to stop. "Cannot create
+  file" means the card is full, write-protected or missing.
 * **Resume**: when switched on, playback continues where you stopped (`resume=1`).
   The position and any changed settings are written to the card about 5 s
   after playback stops (pause, stop, end of file, unplugging, ...) and when you
@@ -265,6 +266,16 @@ or stereo) and **WAV** (PCM 8/16/24/32-bit or float, any channel count, of
 which the first two are used). File names may be long and in UTF-8 (FAT
 LFN). The display font is ASCII only, so other letters show as `?`. At most 64 entries are listed per
 folder (sorted A–Z), so use sub-folders for large collections.
+
+**Changing the card while switched on** is allowed. On removal the device
+stops playback, practice or recording, shows *Card removed* and leaves the
+Files screen; a recording is closed with what was written so far. When a
+card is inserted it is mounted (*Card inserted*, the list shows its root);
+*Card not readable* means it is not FAT32/FAT16 or has a bad contact. The
+last file is not reopened by itself: pick it in Files. This needs the card
+socket's card-detect switch; on the Discovery prototype with a breakout
+without one (the default `SD_HAS_DETECT 0` in `board/board.h`) swap the card
+only while switched off.
 
 ## 10. config.ini
 

@@ -1,0 +1,87 @@
+# Changelog
+
+What changed, newest first. Details are in the linked docs; the commit
+messages list every file.
+
+## Unreleased (after 2.0)
+
+Firmware version is still `2.0` (`FW_VERSION` in `board/board.h`). Nothing
+below has run on hardware yet; all of it passes the PC tests (179) and the
+compile check for both boards.
+
+### New
+
+* **Practice names the wrong words.** When the practised phrase is one
+  subtitle line, the result screen shows the sentence with the wrong words
+  in inverse video and the selected error underlined, and the alert on the
+  phone/watch names them. Word times are exact with word-timed subtitles
+  (enhanced LRC `<mm:ss.xx>`, WebVTT `<hh:mm:ss.mmm>`), estimated otherwise
+  (`est` on screen). → [practice_features.md](docs/practice_features.md#which-word-was-wrong)
+* **`tools/subtitles/words_to_lrc.py`**: WhisperX or aeneas output →
+  word-timed LRC.
+* **SD card swap while switched on** (needs the socket's card-detect switch).
+  → [user_manual.md](docs/user_manual.md#9-sd-card-layout)
+* **`SD_HAS_DETECT`** board option: the Discovery prototype now works with
+  microSD breakouts that have no card-detect pin (default there).
+* Console: `timer alarm hh:mm`.
+
+### Changed
+
+* **PCB: 2 layers instead of 4** (same outline and placement). Top copper =
+  UI parts + GND plane, bottom = parts and all tracks.
+  → [hardware/README.md](hardware/README.md), [design_decisions.md D9](docs/design_decisions.md)
+* One pass rule everywhere: score ≥ pass score **and** no wrong parts. The
+  review list (Leitner boxes) now agrees with the practice screen.
+* Settings are written to the card only when audio is not playing; the
+  position is saved whenever playback stops. A reset during playback
+  resumes at the last pause. → [user_manual.md](docs/user_manual.md)
+* Double-click and long-press times apply at once (no restart).
+* Menus: a double press of UP/DOWN moves 2 rows, a triple press 3.
+* Voice memos are named `MMDD_hhmmss.WAV` (seconds added).
+* `mic_gain_db` snaps to the codec's steps 0 / 13 / 20 / 29 dB.
+* Speaker amplifier gain 1.0× (was 1.52×, which clipped on a 3.3–4.2 V battery).
+* `FF_USE_FASTSEEK` off (it was on but never used).
+* Code: rich comments and `HINT:` notes in every firmware source file.
+* Datasheet PDFs are no longer in the public repository; the offline kit
+  downloads them. → [offline_setup.md](docs/offline_setup.md)
+
+### Fixed
+
+* Pause and stop-at now fade out audibly (the fade was cut off), and resume
+  starts without stale audio.
+* Underrun counter no longer counts the refill after a seek.
+* Mic boost was lost when switching between headset and on-board mic.
+* Auto power-off could trigger right after a button press.
+* "Practise the last subtitle line" measured 3 s from the line's start, not its end.
+* Alarm time changes were ignored while the daily alarm was running.
+* Malformed WAV files: no endless loop on a corrupt chunk size; size 0 /
+  0xFFFFFFFF / too large means "to the end of the file".
+* MP3: a block of junk no longer ends the track.
+* Recorder: file closed and header written after an SD write error;
+  voice memo reports "Cannot create file".
+* SD: re-initialised after a card swap or a failed access; a card whose size
+  cannot be read is rejected; card-detect pull-up set before first use.
+* RTC: waits for the calendar registers to sync after reset, init and wake-up;
+  default date 2026-01-01 is a Thursday.
+* Melody score: the wrong-ending penalty was partly lost above 100.
+* "Listen to yourself" could cut off the end of a wrong part.
+* Console: negative `seek` / `range` values, `timer` minutes range.
+* Debug: assert and log messages can no longer read past their buffer.
+
+## 2.0
+
+Bluetooth-only design: the ESP32 (Wi-Fi + Bluetooth) was replaced by the
+Feasycom FSC-BT1036C (Bluetooth 5.2, no Wi-Fi), driven over UART with AT
+commands; phone/watch remote protocol v3 over BLE.
+→ [bt_module.md](docs/bt_module.md), [design_decisions.md D1–D3](docs/design_decisions.md)
+
+## 1.1
+
+Subtitles, gap mode, A-B and subtitle-line practice, melody (intonation)
+check, review list, detailed results on the phone.
+→ [practice_features.md](docs/practice_features.md)
+
+## 1.0
+
+Player (MP3/WAV, speed without pitch change), shadowing practice with
+comparison, buttons and headset keys, vibration timer, Keil project, PC tests.

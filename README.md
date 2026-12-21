@@ -53,9 +53,10 @@ firmware is one Keil project: the module needs no firmware of its own.
 
 | Read this | When you want to |
 |---|---|
+| [CHANGELOG.md](CHANGELOG.md) | what changed in each version, and since the last one |
 | [docs/user_manual.md](docs/user_manual.md) | use the device: buttons, practice, settings, `config.ini` |
 | [docs/keil_setup.md](docs/keil_setup.md) | build and flash with Keil (**includes one required step: the stack size**) |
-| [docs/offline_setup.md](docs/offline_setup.md) | prepare a PC with no internet |
+| [docs/offline_setup.md](docs/offline_setup.md) | prepare a PC with no internet (checked on a clean setup, see its section 7) |
 | [docs/architecture.md](docs/architecture.md) | understand the firmware structure, timing and memory |
 | [docs/practice_features.md](docs/practice_features.md) | the learning features (subtitles, gap mode, melody, review, phone results), with pictures |
 | [docs/algorithms.md](docs/algorithms.md) | understand time-stretching, the comparison, pitch, intonation, subtitles and review scheduling |

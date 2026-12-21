@@ -1,7 +1,11 @@
 # Datasheets
 
-The manufacturer documents this design was made from, kept here so the project
-can be worked on **offline**. Section numbers quoted in code comments and docs
+The manufacturer documents this design was made from. The PDFs are kept in
+this folder on the development PC but are **not in the public GitHub
+repository** (they belong to their manufacturers; `.gitignore` excludes
+them). Get them with `tools/offline/fetch_offline_kit.ps1`, which downloads 11
+of the 12 into `offline_kit\datasheets\` (see
+[offline_setup.md](../offline_setup.md)), or from the links below. Section numbers quoted in code comments and docs
 refer to these exact revisions. `SHA256SUMS` lets you check that a file is
 the one that was used (`sha256sum -c SHA256SUMS`, or `Get-FileHash` on
 Windows).

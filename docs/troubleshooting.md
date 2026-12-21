@@ -26,6 +26,9 @@ Keil defines (0 off, 1 errors, 2 info = default, 3 verbose).
 | Files missing from the list | more than 64 entries in the folder; not .mp3/.wav | Use sub-folders. |
 | Playback stutters only on some cards | slow card (random reads) | `status` → `underruns` grows. Use a class 10 / A1 card. |
 | Practice recording has gaps (`mic overruns` > 0) | slow SD writes | A1/A2 card; `keep_attempts=0` |
+| *Card not readable* after inserting a card | exFAT/NTFS, or a bad contact | Format FAT32; reinsert. The device tries 3 times, then waits for the next insertion. |
+| Discovery prototype: SD never found, or "Card removed" right after start | `SD_HAS_DETECT 1` but the breakout has no card-detect pin (PC4 floats high = "no card") | Set `SD_HAS_DETECT 0` in `board/board.h` (the DISC1 default), or wire CD to PC4. |
+| Voice memo: *Cannot create file* | card full, write-protected, or removed | Free some space; check the lock switch on SD adapters. |
 
 ## Audio
 
@@ -67,6 +70,8 @@ and events are explained in [bt_module.md](bt_module.md).
 | Errors never marked | Strictness too low | Settings → Strictness 120–150. |
 | Phrase cut in the middle | the speaker paused inside the sentence | Press NEXT/PREV in practice to move phrase by phrase, or increase `min_pause` in `phrase_init` (`practice/vad.c`, 15 blocks = 300 ms). |
 | "Analyzing" takes > 1 s | very long phrase (> 10 s) | Phrases are capped at 12 s. Use shorter ones. |
+| Result shows the timeline, not the sentence with wrong words | the phrase is not exactly one subtitle line (A-B over several lines, no subtitles, line longer than 12 s) | Practise by subtitle line (NEXT/PREV); see [practice_features.md](practice_features.md#which-word-was-wrong). |
+| `est` on the result, or the marked word is the neighbour of the wrong one | the subtitle file has no word times, so they are estimated | Make a word-timed LRC with `tools/subtitles/words_to_lrc.py` (WhisperX / aeneas). |
 | No **mel** score / "Melody: too little voice" | whispered, very short, or very noisy attempt; fewer than 200 ms of voiced speech on either side | Speak with voice; practise a longer phrase. Settings → Melody check must be *on*. |
 | Melody score low although it sounded right | pitch tracker octave errors on a creaky or very low voice | Speak a little higher; the check ignores jumps > 9 semitones but a creaky voice can still confuse it. Tuning: `practice/intonation.h`. |
 | Review list empty or too short | no practice yet, or the clock is not set: then every phrase looks as if practised today, and only failed ones are due | Practise a few phrases; set the clock (Settings → Clock hour / Clock min, or `time YYYY-MM-DD hh:mm` on the console). |
