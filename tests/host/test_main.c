@@ -1,0 +1,777 @@
+/*
+ * test_main.c -- unit tests for the portable firmware modules, run on a PC.
+ * Build + run:  powershell -File tests/host/build.ps1   (see tests/README.md)
+ *
+ * How it works
+ *   The same .c files that run on the STM32 are compiled for the PC with
+ *   HOST_BUILD defined (no registers, no DMA; files go through afile_stdio.c).
+ *   Each test_xxx() feeds a known input -- usually a synthetic signal from
+ *   synth.c -- and CHECK()s a property of the output. main() runs them all and
+ *   the exit code is the number of failures, so a script or CI can gate on it.
+ *
+ * HINT: adding a test
+ *   1. write  static void test_mything(void) { printf("mything\n"); CHECK(...); }
+ *   2. call it from main();  3. add any new .c file to build.ps1.
+ *   CHECK(cond, fmt, ...) counts a pass or prints "FAIL file:line: <msg>";
+ *   put the measured value in the message so a failure explains itself.
+ * HINT: test properties (frequency kept, score falls, duration ratio), not
+ *   exact sample values -- the DSP may be tuned later and should not break
+ *   tests that still describe correct behaviour.
+ */
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+#include "timestretch.h"
+#include "resampler.h"
+#include "wav.h"
+#include "features.h"
+#include "vad.h"
+#include "compare.h"
+#include "intonation.h"
+#include "subtitle.h"
+#include "review.h"
+#include "click.h"
+#include "remote_protocol.h"
+#include "bt_module.h"
+#include "rate3.h"
+#include "synth.h"
+
+/* pass/fail counters, printed by main() */
+static int g_fail, g_pass;
+#define CHECK(cond, ...) do { if (cond) g_pass++; else { g_fail++; printf("  FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+/* big buffers are static: 2 x 30 s at 16 kHz would overflow a default stack */
+static ts_t g_ts;
+static int16_t g_a[16000 * 30], g_b[16000 * 30];
+
+/* zero-crossing based frequency estimate of a mono signal */
+static float est_freq(const int16_t *x, uint32_t n, uint32_t step, float fs)
+{
+    uint32_t zc = 0, first = 0, last = 0;
+    for (uint32_t i = 1; i < n; i++) {
+        if (x[(i - 1) * step] < 0 && x[i * step] >= 0) {
+            if (!zc) first = i;
+            last = i;
+            zc++;
+        }
+    }
+    return zc > 1 ? (float)(zc - 1) * fs / (float)(last - first) : 0.0f;
+}
+
+/* WSOLA time-stretch: a 440 Hz (+1234 Hz) stereo tone is played at several
+ * speeds. Checks: output length scales as 1/speed, speed 1.0 is bit-exact,
+ * the frequency (= pitch) stays 440 Hz, and changing speed while running works.
+ * HINT: if this fails after tuning TS_* constants, look at the printed
+ * measured frequency first -- a pitch error means overlap-add phase errors. */
+static void test_timestretch(void)
+{
+    printf("timestretch\n");
+    const uint32_t fs = 44100, n = fs * 3;
+    int16_t *in = malloc(n * 2 * sizeof(int16_t)), *out = malloc(n * 5 * sizeof(int16_t));
+    for (uint32_t i = 0; i < n; i++) {
+        float t = (float)i / fs;
+        in[2 * i]     = (int16_t)(8000 * sinf(2 * 3.14159265f * 440.0f * t) + 3000 * sinf(2 * 3.14159265f * 1234.0f * t));
+        in[2 * i + 1] = (int16_t)(8000 * sinf(2 * 3.14159265f * 440.0f * t));
+    }
+    float speeds[] = { 1.0f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f };
+    for (unsigned s = 0; s < sizeof speeds / sizeof speeds[0]; s++) {
+        ts_init(&g_ts, fs, 2);
+        ts_set_speed(&g_ts, speeds[s]);
+        uint32_t ip = 0, op = 0;
+        while (op < n * 2) {
+            ip += ts_push(&g_ts, in + 2 * ip, AB_MIN(n - ip, 512u));
+            if (ip >= n) ts_flush(&g_ts);
+            uint32_t got = ts_pull(&g_ts, out + 2 * op, AB_MIN(1024u, n * 2 - op));
+            op += got;
+            if (!got && ip >= n) break;
+        }
+        float expect = (float)n / speeds[s];
+        float ratio = (float)op / expect;
+        CHECK(fabsf(ratio - 1.0f) < 0.02f, "speed %.2f: output %u frames, expected %.0f", speeds[s], op, expect);
+
+        if (speeds[s] == 1.0f) {
+            uint32_t hop = g_ts.hop, mism = 0;
+            for (uint32_t i = hop; i < n - 2 * g_ts.N; i++)
+                if (abs(out[2 * i] - in[2 * i]) > 1 || abs(out[2 * i + 1] - in[2 * i + 1]) > 1) mism++;
+            CHECK(mism == 0, "speed 1.0 must be transparent, %u samples differ", mism);
+        }
+        /* pitch must not change: right channel is a pure 440 Hz tone */
+        float f = est_freq(out + 2 * 2000 + 1, op - 4000, 2, (float)fs);
+        CHECK(fabsf(f - 440.0f) < 6.0f, "speed %.2f: pitch %.1f Hz (want 440)", speeds[s], f);
+        printf("  speed %.2f -> %u frames (ratio %.4f), pitch %.1f Hz\n", speeds[s], op, ratio, f);
+    }
+
+    /* speed change while running must not glitch the length accounting */
+    ts_init(&g_ts, fs, 2);
+    uint32_t ip = 0, op = 0, steps = 0;
+    while (ip < n) {
+        ts_set_speed(&g_ts, (steps++ / 20) % 2 ? 1.5f : 0.8f);
+        ip += ts_push(&g_ts, in + 2 * ip, AB_MIN(n - ip, 441u));
+        op += ts_pull(&g_ts, out + 2 * op, 4096);
+    }
+    CHECK(op > n / 2 && op < n * 2, "dynamic speed: %u frames", op);
+    free(in); free(out);
+}
+
+/* Sample-rate converter 44.1 kHz -> 16 kHz: a 1 kHz sine must come out with
+ * the right number of samples and still measure 1 kHz, and a 12 kHz tone
+ * (above the new 8 kHz Nyquist) must be suppressed by at least 20 dB. */
+static void test_resampler(void)
+{
+    printf("resampler\n");
+    static resampler_t rs;
+    const uint32_t fin = 44100, fout = 16000, n = fin * 2;
+    int16_t *in = malloc(n * sizeof(int16_t)), *out = malloc(n * sizeof(int16_t));
+    for (uint32_t i = 0; i < n; i++) in[i] = (int16_t)(10000 * sinf(2 * 3.14159265f * 1000.0f * i / fin));
+    rs_init(&rs, fin, fout, 1);
+    uint32_t used_total = 0, produced = 0;
+    while (used_total < n) {
+        uint32_t used;
+        produced += rs_process(&rs, in + used_total, AB_MIN(1000u, n - used_total), out + produced, n - produced, &used);
+        used_total += used;
+    }
+    float expect = (float)n * fout / fin;
+    CHECK(fabsf(produced - expect) < 4.0f, "produced %u, expected %.1f", produced, expect);
+    float f = est_freq(out + 100, produced - 200, 1, (float)fout);
+    CHECK(fabsf(f - 1000.0f) < 5.0f, "freq after resampling %.1f", f);
+    /* alias test: 12 kHz tone must be strongly attenuated at 16 kHz output */
+    for (uint32_t i = 0; i < n; i++) in[i] = (int16_t)(10000 * sinf(2 * 3.14159265f * 12000.0f * i / fin));
+    rs_init(&rs, fin, fout, 1);
+    uint32_t used;
+    produced = rs_process(&rs, in, n, out, n, &used);
+    double e = 0;
+    for (uint32_t i = 1000; i < produced; i++) e += (double)out[i] * out[i];
+    float rms = (float)sqrt(e / (produced - 1000));
+    CHECK(rms < 10000 * 0.707f * 0.1f, "12 kHz alias rms %.1f should be < -20 dB", rms);
+    printf("  1 kHz ok, 12 kHz alias rms %.1f (input 7071)\n", rms);
+    free(in); free(out);
+}
+
+/* Writes a WAV with wav_write_*, reads it back with the player's parser, and
+ * compares header fields, every sample, and seeking. test_tmp.wav is removed. */
+static void test_wav_roundtrip(void)
+{
+    printf("wav\n");
+    afile_t f;
+    wav_writer_t w;
+    int16_t pcm[2000];
+    for (int i = 0; i < 2000; i++) pcm[i] = (int16_t)(i * 13 - 9000);
+    CHECK(afile_open(&f, "test_tmp.wav", AFILE_WRITE) == 0, "open for write");
+    wav_write_begin(&w, &f, 22050, 2);
+    wav_write(&w, pcm, 1000);
+    wav_write_end(&w);
+    afile_close(&f);
+
+    wav_reader_t r;
+    int16_t back[2000];
+    CHECK(afile_open(&f, "test_tmp.wav", AFILE_READ) == 0, "open for read");
+    CHECK(wav_open(&r, &f) == 0, "parse header");
+    CHECK(r.fs == 22050 && r.ch_out == 2 && r.total_frames == 1000, "format %u Hz %u ch %u frames", r.fs, r.ch_out, r.total_frames);
+    uint32_t got = wav_read(&r, back, 1000);
+    CHECK(got == 1000 && !memcmp(back, pcm, sizeof pcm), "data roundtrip (%u frames)", got);
+    wav_seek(&r, 500);
+    wav_read(&r, back, 10);
+    CHECK(back[0] == pcm[1000], "seek");
+    afile_close(&f);
+    remove("test_tmp.wav");
+}
+
+/* Button gesture detector (click.c): feeds 1 ms samples of a pressed/released
+ * key and counts the single, double and long-press events it reports, and
+ * checks that contact bounce is not mistaken for a double click.
+ * Time is simulated, so the test is exact and runs instantly. */
+static void test_click(void)
+{
+    printf("click detector\n");
+    click_t c;
+    click_init(&c, 2);
+    uint32_t t = 0;
+    int singles = 0, doubles = 0, longs = 0;
+    /* single click: press 80 ms */
+    for (; t < 80; t++)   { click_event_t e = click_update(&c, 1, t); (void)e; }
+    for (; t < 1000; t++) { click_event_t e = click_update(&c, 0, t); singles += e == CLICK_SINGLE; doubles += e == CLICK_DOUBLE; }
+    CHECK(singles == 1 && doubles == 0, "single: %d singles %d doubles", singles, doubles);
+    /* double click */
+    singles = doubles = 0;
+    uint32_t t0 = t;
+    for (; t < t0 + 1500; t++) {
+        uint32_t r = t - t0;
+        int p = (r < 80) || (r >= 200 && r < 280);
+        click_event_t e = click_update(&c, p, t);
+        singles += e == CLICK_SINGLE; doubles += e == CLICK_DOUBLE;
+    }
+    CHECK(singles == 0 && doubles == 1, "double: %d singles %d doubles", singles, doubles);
+    /* long press */
+    t0 = t; singles = 0;
+    int rel = 0, reps = 0;
+    for (; t < t0 + 2000; t++) {
+        click_event_t e = click_update(&c, t - t0 < 1200, t);
+        longs += e == CLICK_LONG; rel += e == CLICK_LONG_RELEASE; reps += e == CLICK_REPEAT; singles += e == CLICK_SINGLE;
+    }
+    CHECK(longs == 1 && rel == 1 && singles == 0 && reps >= 2, "long: %d long %d release %d repeat %d single", longs, rel, reps, singles);
+    /* bouncing contact must still be one click */
+    t0 = t; singles = doubles = 0;
+    for (; t < t0 + 1000; t++) {
+        uint32_t r = t - t0;
+        int p = (r < 5) ? (r & 1) : (r < 90);
+        click_event_t e = click_update(&c, p, t);
+        singles += e == CLICK_SINGLE; doubles += e == CLICK_DOUBLE;
+    }
+    CHECK(singles == 1 && doubles == 0, "bounce: %d singles %d doubles", singles, doubles);
+}
+
+/* ---------- phone/watch remote protocol v3 (shared/remote_protocol.h) ---- */
+static void test_remote_protocol(void)
+{
+    printf("remote protocol\n");
+    char line[REMOTE_MAX_LINE];
+    struct link_remote_cmd cmd = { RC_SPEED_SET, 125 };
+    size_t n = remote_encode(MSG_COMMAND, &cmd, sizeof cmd, line, sizeof line);
+    CHECK(n == 1u + 2u * sizeof cmd + 2u + 1u && line[0] == 'C' && line[n - 1u] == ';', "encode '%.*s'", (int)n, line);
+    struct remote_decoder d;
+    remote_decoder_init(&d);
+    int ok = 0;
+    for (const char *g = "xyz\n"; *g; g++) ok |= remote_decoder_feed(&d, *g);   /* garbage line */
+    CHECK(!ok && d.errors == 1, "garbage rejected (errors %u)", (unsigned)d.errors);
+    for (size_t i = 0; i < n; i++) ok |= remote_decoder_feed(&d, line[i]);
+    struct link_remote_cmd back;
+    memcpy(&back, d.payload, sizeof back);
+    CHECK(ok && d.type == MSG_COMMAND && d.len == sizeof cmd && back.cmd == RC_SPEED_SET && back.arg == 125, "decode");
+    line[3] = line[3] == '0' ? '1' : '0';                          /* corrupt one digit */
+    ok = 0;
+    for (size_t i = 0; i < n; i++) ok |= remote_decoder_feed(&d, line[i]);
+    CHECK(!ok && d.errors == 2, "checksum error detected");
+    /* typed by hand in a BLE test app: lower case, '\n' instead of ';' */
+    char hand[16];
+    size_t m = remote_encode(MSG_HELLO, 0, 0, hand, sizeof hand);
+    hand[m - 1u] = '\n';
+    ok = 0;
+    for (size_t i = 0; i < m; i++) ok |= remote_decoder_feed(&d, (char)(hand[i] >= 'A' && hand[i] <= 'F' ? hand[i] + 32 : hand[i]));
+    CHECK(ok && d.type == MSG_HELLO && d.len == 0, "hello by hand '%.*s'", (int)m - 1, hand);
+    /* the result is the longest message: must fit */
+    struct link_result r;
+    memset(&r, 0xA5, sizeof r);
+    CHECK(remote_encode(MSG_RESULT, &r, sizeof r, line, sizeof line) == 1u + 2u * sizeof r + 3u, "result fits");
+    CHECK(sizeof(struct link_status) == 48 && sizeof(struct link_alert) == 36, "packed sizes %zu %zu",
+          sizeof(struct link_status), sizeof(struct link_alert));
+    /* the result byte offsets are written into docs/ble_gatt.md and
+     * tools/ble_remote/index.html, so they must never move silently */
+    CHECK(sizeof(struct link_result) == 158 && offsetof(struct link_result, user_speed_x100) == 6 &&
+          offsetof(struct link_result, phrase_start_ms) == 8 && offsetof(struct link_result, timeline) == 14 &&
+          offsetof(struct link_result, seg) == 46 && offsetof(struct link_result, melody_ref) == 94 &&
+          offsetof(struct link_result, melody_user) == 126 && sizeof(struct link_result) <= REMOTE_MAX_PAYLOAD,
+          "link_result layout (size %zu)", sizeof(struct link_result));
+}
+
+/* ---------- Bluetooth module driver: AT dialogue without hardware -------- */
+static struct { int n[16]; uint8_t last[16][64]; uint8_t len[16]; } g_ev;
+
+static void on_ev(uint8_t type, const uint8_t *p, uint8_t len)
+{
+    if (type >= 16) return;
+    g_ev.n[type]++;
+    g_ev.len[type] = len;
+    memcpy(g_ev.last[type], p, len > 64 ? 64 : len);
+}
+
+static int tx_is(const char *want) { return !strcmp(bt_test_last_tx(), want); }
+
+/* FSC-BT1036C driver without hardware: bt_test_feed() plays the module's
+ * side of the AT dialogue, bt_test_last_tx() shows what the driver sent, and
+ * bt_test_advance() moves the fake clock. Covers configuration, the
+ * set-and-reboot path, BLE remote data, connect, headset keys, an unexpected
+ * module restart, scan-and-pair, and ERR counting.
+ * HINT: when you add a command to cfg_rest in bt_module.c, add its expected
+ * line here in the same order, or the dialogue will stall at that step. */
+static void test_bt_module(void)
+{
+    printf("bt module (AT dialogue)\n");
+    memset(&g_ev, 0, sizeof g_ev);
+    bt_init("Buddy");
+    bt_test_advance(1300);                                         /* boot wait after the reset pulse */
+    bt_test_feed("", on_ev);
+    CHECK(tx_is("AT+VER"), "first command '%s'", bt_test_last_tx());
+    bt_test_feed("\r\n+VER=BT1036,V2.1.4,20240719\r\n\r\nOK\r\n", on_ev);
+    CHECK(tx_is("AT+PROFILE") && !strcmp(bt_version(), "BT1036,V2.1.4,20240719"), "version '%s'", bt_version());
+    bt_test_feed("\r\n+PROFILE=339\r\n\r\nOK\r\n", on_ev);         /* already right */
+    CHECK(tx_is("AT+I2SCFG"), "after profile: '%s'", bt_test_last_tx());
+    bt_test_feed("\r\n+I2SCFG=0\r\n\r\nOK\r\n", on_ev);            /* wrong: must be set + reboot */
+    CHECK(tx_is("AT+I2SCFG=3"), "set i2s: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n", on_ev);
+    CHECK(tx_is("AT+REBOOT"), "reboot: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n", on_ev);
+    bt_test_advance(2600);
+    bt_test_feed("+PWRSTAT=1\r\n", on_ev);                         /* module up again: config restarts */
+    CHECK(tx_is("AT+VER"), "config again: '%s'", bt_test_last_tx());
+    const char *answers[] = { "+VER=BT1036,V2.1.4,20240719\r\nOK\r\n", "+PROFILE=339\r\nOK\r\n", "+I2SCFG=3\r\nOK\r\n" };
+    for (int i = 0; i < 3; i++) bt_test_feed(answers[i], on_ev);
+    int seen_name = 0, seen_sr = 0;
+    for (int i = 0; i < 20 && !g_ev.n[BT_EVT_READY]; i++) {
+        seen_name |= tx_is("AT+NAME=Buddy,0");
+        seen_sr |= tx_is("AT+HFPSR=48000");
+        bt_test_feed("OK\r\n", on_ev);
+    }
+    CHECK(g_ev.n[BT_EVT_READY] == 1 && bt_ready() && seen_name && seen_sr && bt_errors() == 0,
+          "ready %d name %d sr %d errors %u", g_ev.n[BT_EVT_READY], seen_name, seen_sr, (unsigned)bt_errors());
+
+    /* phone app connects and sends a command, split over two notifications */
+    bt_test_feed("\r\n+GATTSTAT=3\r\n", on_ev);
+    CHECK(g_ev.n[BT_EVT_BLE_STATE] == 1 && g_ev.last[BT_EVT_BLE_STATE][0] == 1 && bt_ble_connected(), "ble up");
+    char msg[REMOTE_MAX_LINE], in[300];
+    struct link_remote_cmd cmd = { RC_VOLUME_SET, -7 };
+    size_t n = remote_encode(MSG_COMMAND, &cmd, sizeof cmd, msg, sizeof msg);
+    snprintf(in, sizeof in, "\r\n+GATTDATA=4,%.4s\r\n\r\n+GATTDATA=%u,%s\r\n", msg, (unsigned)(n - 4u), msg + 4);
+    bt_test_feed(in, on_ev);
+    struct link_remote_cmd got;
+    memcpy(&got, g_ev.last[BT_EVT_REMOTE_CMD], sizeof got);
+    CHECK(g_ev.n[BT_EVT_REMOTE_CMD] == 1 && got.cmd == RC_VOLUME_SET && got.arg == -7, "remote command (%d)", g_ev.n[BT_EVT_REMOTE_CMD]);
+    bt_test_feed("+GATTDATA=3,H00\r\n+GATTDATA=1,;\r\n", on_ev);   /* wrong checksum */
+    CHECK(bt_remote_errors() == 1 && g_ev.n[BT_EVT_HELLO] == 0, "bad message dropped");
+    n = remote_encode(MSG_HELLO, 0, 0, msg, sizeof msg);
+    snprintf(in, sizeof in, "+GATTDATA=%u,%s\r\n", (unsigned)n, msg);
+    bt_test_feed(in, on_ev);
+    CHECK(g_ev.n[BT_EVT_HELLO] == 1, "hello");
+
+    /* device -> phone: AT+GATTSEND=<len>,<message> */
+    struct link_alert al;
+    memset(&al, 0, sizeof al);
+    al.kind = 2;
+    strcpy(al.text, "Break, 25 min");
+    CHECK(bt_remote_send(MSG_ALERT, &al, sizeof al) == 0, "queued");
+    bt_test_feed("", on_ev);
+    const char *tx = bt_test_last_tx();
+    unsigned len = 0;
+    int ok = sscanf(tx, "AT+GATTSEND=%u,", &len) == 1;
+    const char *body = strchr(tx, ',');
+    struct remote_decoder d;
+    remote_decoder_init(&d);
+    int dec = 0;
+    for (const char *c = body ? body + 1 : ""; *c; c++) dec |= remote_decoder_feed(&d, *c);
+    CHECK(ok && body && len == strlen(body + 1) && dec && d.type == MSG_ALERT && d.len == sizeof al &&
+          !strcmp(((struct link_alert *)d.payload)->text, "Break, 25 min"), "gattsend '%.40s...'", tx);
+    bt_test_feed("OK\r\n", on_ev);
+
+    /* headset connects: music route opens; our own route changes are not keys */
+    bt_test_feed("+A2DPDEV=AABBCCDDEEFF,My Headset\r\n+A2DPSTAT=3\r\n", on_ev);
+    struct link_bt_state st;
+    memcpy(&st, g_ev.last[BT_EVT_STATE], sizeof st);
+    CHECK(st.conn == BT_CONNECTED && !strcmp(st.name, "My Headset") && st.bda[0] == 0xAA && st.bda[5] == 0xFF,
+          "connected state (conn %u name '%s')", st.conn, st.name);
+    CHECK(tx_is("AT+AUDROUTE=1"), "music route: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n+PLAYSTAT=1\r\n+A2DPSTAT=5\r\n+AUDMODE=1\r\n", on_ev);
+    memcpy(&st, g_ev.last[BT_EVT_STATE], sizeof st);
+    CHECK(st.conn == BT_STREAMING && st.mode == LINK_MODE_A2DP && g_ev.n[BT_EVT_AVRC_KEY] == 0, "streaming, no key");
+    bt_test_advance(1600);                                         /* past the 1.5 s "our own change" window */
+    bt_test_feed("+PLAYSTAT=2\r\n+A2DPSTAT=4\r\n", on_ev);          /* headset key: pause */
+    CHECK(g_ev.n[BT_EVT_AVRC_KEY] == 1 && g_ev.last[BT_EVT_AVRC_KEY][0] == AVRC_KEY_PAUSE, "pause key x%d", g_ev.n[BT_EVT_AVRC_KEY]);
+    bt_test_advance(300);
+    bt_test_feed("+PLAYSTAT=1\r\n+A2DPSTAT=5\r\n", on_ev);          /* second press: play */
+    CHECK(g_ev.n[BT_EVT_AVRC_KEY] == 2 && g_ev.last[BT_EVT_AVRC_KEY][0] == AVRC_KEY_PLAY, "play key x%d", g_ev.n[BT_EVT_AVRC_KEY]);
+    /* HFP was not connected 2.5 s after A2DP: the driver connects it */
+    bt_test_advance(700);
+    bt_test_feed("", on_ev);
+    CHECK(tx_is("AT+HFPCONN=AABBCCDDEEFF"), "hfp connect: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n+HFPSTAT=3\r\n", on_ev);
+
+    /* voice mode for practice; the headset button closes the voice link */
+    bt_set_mode(LINK_MODE_HFP);
+    bt_test_feed("", on_ev);
+    CHECK(tx_is("AT+AUDROUTE=0"), "route 0 first: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n", on_ev);                                  /* (no +AUDMODE: not in AT manual 6.2) */
+    CHECK(tx_is("AT+AUDROUTE=2"), "voice route: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n+HFPAUDIO=1\r\n", on_ev);
+    memcpy(&st, g_ev.last[BT_EVT_STATE], sizeof st);
+    CHECK(st.conn == BT_SCO_OPEN && st.mode == LINK_MODE_HFP && g_ev.n[BT_EVT_HFP_KEY] == 0, "voice open");
+    bt_test_advance(1600);
+    bt_test_feed("+HFPAUDIO=0\r\n", on_ev);
+    CHECK(g_ev.n[BT_EVT_HFP_KEY] == 1 && g_ev.last[BT_EVT_HFP_KEY][0] == HFP_KEY_HANGUP, "hang-up key");
+    bt_test_advance(700);
+    bt_test_feed("", on_ev);
+    CHECK(tx_is("AT+AUDROUTE=2"), "voice reopened: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n+HFPAUDIO=1\r\n", on_ev);
+
+    /* the module restarts on its own: wait, then configure again */
+    bt_test_feed("+PWRSTAT=1\r\n", on_ev);
+    CHECK(!bt_ready(), "not ready while booting");
+    bt_test_advance(1300);
+    bt_test_feed("", on_ev);
+    CHECK(tx_is("AT+VER"), "re-configure after restart: '%s'", bt_test_last_tx());
+    const char *again[] = { "+VER=BT1036,V2.1.4,20240719\r\nOK\r\n", "+PROFILE=339\r\nOK\r\n", "+I2SCFG=3\r\nOK\r\n" };
+    for (int i = 0; i < 3; i++) bt_test_feed(again[i], on_ev);
+    for (int i = 0; i < 20 && !bt_ready(); i++) bt_test_feed("OK\r\n", on_ev);
+    CHECK(bt_ready() && g_ev.n[BT_EVT_READY] == 2, "ready again");
+
+    /* pairing: the best audio device (class of device major 4) wins */
+    bt_pair();
+    bt_test_feed("", on_ev);
+    CHECK(tx_is("AT+SCAN=1"), "scan: '%s'", bt_test_last_tx());
+    bt_test_feed("OK\r\n+SCAN=0,-40,0,112233445566,Phone,5A020C\r\n+SCAN=1,-75,0,A1B2C3D4E5F6,Far Buds,240404\r\n"
+                 "+SCAN=2,-58,0,0A0B0C0D0E0F,Near Buds,240418\r\n+SCAN=E\r\n", on_ev);
+    CHECK(g_ev.n[BT_EVT_SCAN_DONE] == 1 && g_ev.last[BT_EVT_SCAN_DONE][0] == 1 && tx_is("AT+A2DPCONN=0A0B0C0D0E0F"),
+          "pair picks the nearest headset: '%s'", bt_test_last_tx());
+    bt_test_feed("ERR005\r\n", on_ev);
+    CHECK(bt_errors() == 1, "ERR counted (%u)", (unsigned)bt_errors());
+}
+
+/* ---------- 16 <-> 48 kHz conversion for the Bluetooth module ----------- */
+static double rms(const int16_t *x, uint32_t n, uint32_t step)
+{
+    double s = 0;
+    for (uint32_t i = 0; i < n; i++) s += (double)x[i * step] * x[i * step];
+    return sqrt(s / n);
+}
+
+/* 16 <-> 48 kHz x3 converter used for Bluetooth practice mode: every filter
+ * phase must sum to 1.0 (32768 in Q15) so DC gain is exact; a tone must pass
+ * up (images below -50 dB) and back down with unity gain; a 20 kHz tone must
+ * be attenuated by more than 70 dB when going down to 16 kHz. */
+static void test_rate3(void)
+{
+    printf("rate3 (16 <-> 48 kHz)\n");
+    for (int p = 0; p < 3; p++) {
+        int s = 0;
+        for (unsigned k = 0; k < RATE3_PHASE; k++) s += rate3_coef[3 * k + p];
+        CHECK(s == 32768, "phase %d sums to %d", p, s);
+    }
+    static int16_t lo[1600 * 2], hi[4800 * 2], back[1700];
+    for (int i = 0; i < 1600; i++) lo[2 * i] = lo[2 * i + 1] = (int16_t)(10000.0 * sin(6.283185307 * 1000.0 * i / 16000.0));
+    up3_t u;
+    up3_init(&u);
+    for (int b = 0; b < 1600; b += 80) up3_run(&u, lo + 2 * b, 80, hi + 6 * b);   /* in interrupt-sized pieces */
+    float f = est_freq(hi + 2 * 480, 4320, 2, 48000.0f);
+    double r = rms(hi + 2 * 480, 4320, 2) / rms(lo + 2 * 160, 1440, 2);
+    CHECK(fabsf(f - 1000.0f) < 5.0f && fabs(r - 1.0) < 0.01, "up: %.1f Hz, gain %.4f", f, r);
+    /* image check: 16 kHz-rate content repeated would show up at 15 and 17 kHz.
+     * Remove the 1 kHz tone with the ideal signal and look at what is left. */
+    double err = 0, sig = 0;
+    for (int i = 480; i < 4800; i++) {
+        double ideal = 10000.0 * sin(6.283185307 * 1000.0 * (i - 23.5) / 48000.0);
+        err += (hi[2 * i] - ideal) * (hi[2 * i] - ideal);
+        sig += ideal * ideal;
+    }
+    CHECK(10.0 * log10(err / sig) < -50.0, "up: images + error %.1f dB", 10.0 * log10(err / sig));
+    down3_t d;
+    down3_init(&d);
+    uint32_t n = 0;
+    for (int b = 0; b < 4800; b += 240) n += down3_run(&d, hi + 2 * b, 240, back + n);
+    f = est_freq(back + 160, n - 160, 1, 16000.0f);
+    r = rms(back + 160, n - 160, 1) / rms(lo + 2 * 160, 1440, 2);
+    CHECK(n == 1600 && fabsf(f - 1000.0f) < 5.0f && fabs(r - 1.0) < 0.01, "down: %u samples, %.1f Hz, gain %.4f", (unsigned)n, f, r);
+    /* aliasing: a 20 kHz tone at 48 kHz must not come through to 16 kHz */
+    for (int i = 0; i < 4800; i++) hi[2 * i] = (int16_t)(10000.0 * sin(6.283185307 * 20000.0 * i / 48000.0));
+    down3_init(&d);
+    n = down3_run(&d, hi, 4800, back);
+    double att = 20.0 * log10(rms(back + 100, n - 100, 1) / 7071.0 + 1e-9);
+    CHECK(att < -70.0, "20 kHz alias %.1f dB", att);
+}
+
+/* ---------- speech comparison on synthetic speech ------------------------ */
+static feat_frame_t g_fref[FEAT_MAX_REF], g_fuser[FEAT_MAX_USER];
+
+static uint32_t extract(const int16_t *x, uint32_t n, feat_frame_t *f, uint32_t cap)
+{
+    feat_stream_t fs;
+    feat_init(&fs, f, cap);
+    feat_push(&fs, x, n);
+    return fs.count;
+}
+
+static const syl_t k_sentence[] = {
+    { 'a', 't', 0.22f }, { 'i', 0, 0.18f }, { 'u', 's', 0.25f }, { 'e', 'k', 0.20f },
+    { 'o', 0, 0.24f },   { 'a', 's', 0.20f }, { 'i', 't', 0.22f }, { 'o', 'k', 0.26f },
+};
+#define NSYL ((int)(sizeof k_sentence / sizeof k_sentence[0]))
+
+static void run_case(const char *name, const syl_t *user_syl, float f0_user, float stretch,
+                     int expect_bad_syl, int expect_good)
+{
+    uint32_t na = synth_render(k_sentence, NSYL, 120.0f, 1.0f, 0.04f, 0.3f, -70.0f, g_a, 16000 * 30, 1);
+    uint32_t nb = synth_render(user_syl, NSYL, f0_user, stretch, 0.04f, 0.6f, -60.0f, g_b, 16000 * 30, 2);
+    uint32_t fa = extract(g_a, na, g_fref, FEAT_MAX_REF);
+    uint32_t fb = extract(g_b, nb, g_fuser, FEAT_MAX_USER);
+    cmp_result_t r;
+    int st = compare_run(g_fref, fa, g_fuser, fb, &cmp_default_config, &r);
+    printf("  %-34s score %3u  speed %.2f  cost %.1f  segs %u", name, r.score, r.speed_ratio, r.mean_cost, r.n_seg);
+    for (int k = 0; k < r.n_seg; k++)
+        printf("  [%s %u-%u ms]", cmp_kind_name(r.seg[k].kind), r.seg[k].ref_start_ms, r.seg[k].ref_end_ms);
+    printf("\n");
+    CHECK(st == CMP_OK, "%s: status %d", name, st);
+    if (expect_good) {
+        CHECK(r.score >= 75, "%s: score %u should be high", name, r.score);
+        CHECK(r.n_seg <= 1, "%s: %u segments flagged on a correct attempt", name, r.n_seg);
+    }
+    if (expect_bad_syl >= 0) {
+        float t0 = synth_syl_start(k_sentence, expect_bad_syl, 1.0f, 0.04f, 0.3f) * 1000.0f;
+        float t1 = t0 + k_sentence[expect_bad_syl].dur_s * 1000.0f;
+        int hit = 0;
+        for (int k = 0; k < r.n_seg; k++)
+            if ((float)r.seg[k].ref_end_ms > t0 - 60 && (float)r.seg[k].ref_start_ms < t1 + 60) hit = 1;
+        CHECK(hit, "%s: wrong syllable at %.0f-%.0f ms not found", name, t0, t1);
+    }
+}
+
+/* Speech comparison end to end: the same synthetic sentence said by another
+ * "voice" (different f0) and at another speed must score high; the version
+ * with a wrong vowel or a missing syllable must score lower and the wrong
+ * part must be reported at the right syllable. A silent attempt must give
+ * CMP_NO_SPEECH_USER.
+ * HINT: if scores drift after changing features.c or compare.c, print the
+ * per-syllable costs -- they show which stage changed. */
+static void test_compare(void)
+{
+    printf("practice compare (synthetic speech)\n");
+    syl_t wrong[NSYL], missing[NSYL];
+    memcpy(wrong, k_sentence, sizeof wrong);
+    wrong[4].vowel = 'i';                              /* "o" said as "i" */
+    memcpy(missing, k_sentence, sizeof missing);
+    missing[2].vowel = 'a'; missing[2].consonant = 0;  /* "su" said as "a" */
+
+    run_case("same voice, same speed", k_sentence, 120.0f, 1.0f, -1, 1);
+    run_case("other voice (f0 210 Hz)", k_sentence, 210.0f, 1.0f, -1, 1);
+    run_case("other voice, 1.4x slower", k_sentence, 210.0f, 1.4f, -1, 1);
+    run_case("other voice, 0.7x faster", k_sentence, 180.0f, 0.7f, -1, 1);
+    run_case("wrong vowel in syllable 5", wrong, 210.0f, 1.0f, 4, 0);
+    run_case("wrong vowel, 1.3x slower", wrong, 200.0f, 1.3f, 4, 0);
+    run_case("syllable 3 changed, 0.8x", missing, 160.0f, 0.8f, 2, 0);
+
+    /* silence from the user must be reported, not scored */
+    memset(g_b, 0, sizeof(int16_t) * 16000 * 3);
+    uint32_t na = synth_render(k_sentence, NSYL, 120.0f, 1.0f, 0.04f, 0.3f, -70.0f, g_a, 16000 * 30, 1);
+    uint32_t fa = extract(g_a, na, g_fref, FEAT_MAX_REF);
+    uint32_t fb = extract(g_b, 16000 * 3, g_fuser, FEAT_MAX_USER);
+    cmp_result_t r;
+    CHECK(compare_run(g_fref, fa, g_fuser, fb, NULL, &r) == CMP_NO_SPEECH_USER, "silent user -> NO_SPEECH_USER");
+}
+
+/* ---- pitch (YIN in features.c) ----
+ * A sustained synthetic vowel at a known f0 must be measured within 3 %
+ * (half a semitone); silence must be reported as unvoiced. */
+static void test_pitch(void)
+{
+    printf("pitch tracker (YIN)\n");
+    static const syl_t vowel[] = { { 'a', 0, 0.8f } };
+    const float f0s[] = { 85.0f, 120.0f, 210.0f, 330.0f };
+    synth_set_melody(NULL, 0);
+    for (unsigned k = 0; k < sizeof f0s / sizeof f0s[0]; k++) {
+        uint32_t na = synth_render(vowel, 1, f0s[k], 1.0f, 0.0f, 0.1f, -80.0f, g_a, 16000 * 30, 7);
+        uint32_t fa = extract(g_a, na, g_fref, FEAT_MAX_REF);
+        /* median over the voiced frames, ignoring the 0.1 s lead-in */
+        float v[64]; uint32_t nv = 0, unv = 0;
+        for (uint32_t i = 8; i < fa && nv < 64; i++) {
+            if (g_fref[i].pitch) v[nv++] = feat_pitch_hz(g_fref[i].pitch); else unv++;
+        }
+        for (uint32_t i = 1; i < nv; i++) for (uint32_t j = i; j > 0 && v[j - 1] > v[j]; j--) { float x = v[j]; v[j] = v[j - 1]; v[j - 1] = x; }
+        float med = nv ? v[nv / 2] : 0.0f;
+        printf("  f0 %5.1f Hz -> measured %5.1f Hz (%u voiced, %u unvoiced frames)\n", f0s[k], med, nv, unv);
+        CHECK(fabsf(med / f0s[k] - 1.0f) < 0.03f, "f0 %.0f measured %.1f", f0s[k], med);
+        CHECK(nv >= 25, "f0 %.0f: only %u voiced frames", f0s[k], nv);
+    }
+    memset(g_a, 0, 16000 * sizeof(int16_t));
+    uint32_t fa = extract(g_a, 16000, g_fref, FEAT_MAX_REF), voiced = 0;
+    for (uint32_t i = 0; i < fa; i++) voiced += g_fref[i].pitch != FEAT_PITCH_NONE;
+    CHECK(voiced == 0, "silence: %u frames reported voiced", voiced);
+    CHECK(feat_pitch_quantise(feat_pitch_hz(100)) == 100, "pitch byte round trip");
+}
+
+/* ---- intonation (intonation.c via compare_run) ----
+ * Reference: a question (pitch rises on the last syllables), 120 Hz voice.
+ * A different voice (210 Hz), slower, with the SAME melody must score well
+ * and be recognised as rising; a statement-like fall and a monotone must be
+ * told apart. */
+static const float k_question[NSYL]  = { 0, 0, 0, 0, 0, 1, 4, 8 };
+static const float k_statement[NSYL] = { 3, 3, 2, 2, 1, 0, -2, -4 };
+
+static cmp_result_t into_case(const char *name, float f0, float stretch, const float *melody)
+{
+    synth_set_melody(k_question, NSYL);
+    uint32_t na = synth_render(k_sentence, NSYL, 120.0f, 1.0f, 0.04f, 0.3f, -70.0f, g_a, 16000 * 30, 1);
+    synth_set_melody(melody, NSYL);
+    uint32_t nb = synth_render(k_sentence, NSYL, f0, stretch, 0.04f, 0.5f, -60.0f, g_b, 16000 * 30, 2);
+    synth_set_melody(NULL, 0);
+    uint32_t fa = extract(g_a, na, g_fref, FEAT_MAX_REF);
+    uint32_t fb = extract(g_b, nb, g_fuser, FEAT_MAX_USER);
+    cmp_result_t r;
+    compare_run(g_fref, fa, g_fuser, fb, &cmp_default_config, &r);
+    printf("  %-30s words %3u  melody %3u (dev %.2f st)  ending ref %s / user %s\n", name, r.score,
+           r.pitch_score, r.pitch_dev_st, intonation_dir_name(r.end_ref), intonation_dir_name(r.end_user));
+    return r;
+}
+
+/* Melody (intonation) check: same melody in another voice passes; a falling
+ * ending instead of a rising one, or a flat monotone, is caught. */
+static void test_intonation(void)
+{
+    printf("intonation\n");
+    cmp_result_t same = into_case("same melody, other voice 1.3x", 210.0f, 1.3f, k_question);
+    cmp_result_t fall = into_case("falling instead of rising", 200.0f, 1.0f, k_statement);
+    cmp_result_t flat = into_case("flat (monotone)", 180.0f, 0.8f, NULL);
+    CHECK(same.pitch_valid && same.pitch_score >= 70, "same melody: pitch score %u", same.pitch_score);
+    CHECK(same.end_ref == 1 && same.end_user == 1, "same melody: endings %d/%d", same.end_ref, same.end_user);
+    CHECK(fall.end_user == -1, "falling attempt: ending %d", fall.end_user);
+    CHECK(fall.pitch_score + 25 <= same.pitch_score, "falling scores %u vs same %u", fall.pitch_score, same.pitch_score);
+    CHECK(flat.end_user == 0 && flat.pitch_score + 15 <= same.pitch_score, "flat: ending %d score %u", flat.end_user, flat.pitch_score);
+    /* the melody must not disturb the word comparison */
+    CHECK(same.n_seg <= 1 && fall.n_seg <= 1, "melody change flagged as wrong words (%u, %u segs)", same.n_seg, fall.n_seg);
+    int ok_bins = 0;
+    for (unsigned b = 0; b < CMP_TIMELINE_BINS; b++) ok_bins += same.melody_ref[b] != CMP_PITCH_NONE && same.melody_user[b] != CMP_PITCH_NONE;
+    CHECK(ok_bins >= 20, "melody contour has only %d bins", ok_bins);
+}
+
+/* ---- subtitles (audio/subtitle.c) ---- */
+static void write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    if (f) { fputs(text, f); fclose(f); }
+}
+
+static sub_t g_sub;
+
+/* Subtitle parser: SRT / VTT / LRC time stamps, text cleanup and lookup of
+ * the line that is active at a given playback time. */
+static void test_subtitles(void)
+{
+    printf("subtitles\n");
+    uint32_t a, b;
+    const char *e;
+    CHECK(sub_parse_time("00:01:02,345", &e, &a) && a == 62345, "srt time %u", a);
+    CHECK(sub_parse_time("01:02.5", &e, &a) && a == 62500, "vtt short time %u", a);
+    CHECK(sub_parse_time("[x", &e, &a) == 0, "bad time accepted");
+    char o[64];
+    static const char k_in[] = "Caf\xC3\xA9 \xE2\x80\x9Cna\xC3\xAFve\xE2\x80\x9D <i>ok</i>\r\nnext";
+    sub_fold_ascii(k_in, (uint32_t)strlen(k_in), o, sizeof o);
+    CHECK(!strcmp(o, "Cafe \"naive\" ok next"), "fold: '%s'", o);
+    /* the same text saved as Windows-1252 (not UTF-8): one byte per letter */
+    static const char k_cp[] = "Caf\xE9 \x93na\xEFve\x94 \x96 Sch\xF6n \xC9t\xE9";
+    sub_fold_ascii(k_cp, (uint32_t)strlen(k_cp), o, sizeof o);
+    CHECK(!strcmp(o, "Cafe \"naive\" - Schon Ete"), "fold latin-1: '%s'", o);
+
+    /* SRT with a BOM, CRLF line ends, a two-line cue and an empty cue */
+    write_text("lesson.srt", "\xEF\xBB\xBF" "1\r\n00:00:01,000 --> 00:00:03,500\r\nWhere is the\r\n<b>station</b>?\r\n\r\n"
+               "2\r\n00:00:04,000 --> 00:00:06,000\r\n\r\n"
+               "3\r\n00:00:07,250 --> 00:00:09,000\r\nIt's next to the bank.\r\n");
+    CHECK(sub_open(&g_sub, "lesson.mp3") == 0 && g_sub.fmt == SUB_SRT, "srt not found");
+    while (sub_process(&g_sub)) { }
+    CHECK(sub_count(&g_sub) == 2, "srt cues %u (want 2)", sub_count(&g_sub));
+    const char *t1 = sub_text_at(&g_sub, 2000);
+    CHECK(t1 && !strcmp(t1, "Where is the station?"), "srt text '%s'", t1 ? t1 : "(null)");
+    CHECK(sub_text_at(&g_sub, 3600) == NULL, "text shown between cues");
+    const char *t2 = sub_text_at(&g_sub, 8000);
+    CHECK(t2 && !strcmp(t2, "It's next to the bank."), "srt text 2 '%s'", t2 ? t2 : "(null)");
+    CHECK(sub_cue_at(&g_sub, 7000, &a, &b) && a == 7250 && b == 9000, "cue_at (300 ms lookahead) %u-%u", a, b);
+    CHECK(sub_next_cue(&g_sub, 1000, &a, &b) && a == 7250, "next cue %u", a);
+    CHECK(sub_prev_cue(&g_sub, 7250, &a, &b) && a == 1000, "prev cue %u", a);
+    sub_close(&g_sub);
+    remove("lesson.srt");
+
+    /* LRC with metadata, offset, a repeated line (two time tags) out of order */
+    write_text("song.lrc", "[ti:Test]\n[offset:+200]\n[00:05.00]second\n[00:02.00][00:09.50]chorus\n[00:12.00]\n");
+    CHECK(sub_open(&g_sub, "song.wav") == 0 && g_sub.fmt == SUB_LRC, "lrc not found");
+    while (sub_process(&g_sub)) { }
+    CHECK(sub_count(&g_sub) == 4, "lrc cues %u (want 4)", sub_count(&g_sub));
+    const char *l1 = sub_text_at(&g_sub, 2000);          /* 00:02.00 - 200 ms offset = 1.8 s */
+    CHECK(l1 && !strcmp(l1, "chorus"), "lrc text '%s'", l1 ? l1 : "(null)");
+    const char *l2 = sub_text_at(&g_sub, 6000);
+    CHECK(l2 && !strcmp(l2, "second"), "lrc text 2 '%s'", l2 ? l2 : "(null)");
+    CHECK(sub_cue_at(&g_sub, 9400, &a, &b) && a == 9300 && b == 11800, "lrc chorus 2: %u-%u", a, b);
+    sub_close(&g_sub);
+    remove("song.lrc");
+    CHECK(sub_open(&g_sub, "nothing.mp3") != 0, "missing subtitle file reported as found");
+}
+
+/* ---- review / spaced repetition (practice/review.c) ---- */
+static review_t g_rv;
+
+/* Leitner review list: builds a stats.csv with known history and checks the
+ * box number and due date of each phrase (box 0 = due today); with 20
+ * phrases only REVIEW_MAX are listed, worst score first. */
+static void test_review(void)
+{
+    printf("review (Leitner)\n");
+    CHECK(review_day_number(2000, 1, 1) == 0 && review_day_number(2000, 3, 1) == 60 &&
+          review_day_number(2026, 12, 21) - review_day_number(2026, 12, 20) == 1, "day numbers");
+    CHECK(review_interval_days(0) == 0 && review_interval_days(1) == 1 && review_interval_days(3) == 4, "intervals");
+    write_text("stats.csv",
+        "date,time,file,phrase_start_ms,phrase_len_ms,score,wrong_parts,speed_ratio_x100,playback_speed_x100\n"
+        /* A: passed, then failed yesterday -> box 0, due */
+        "2026-12-18,10:00:00,/EN/unit1.mp3,1000,2500,90,0,100,100\n"
+        "2026-12-20,10:00:00,/EN/unit1.mp3,1000,2500,55,2,110,100\n"
+        /* B: passed 3x, last today -> box 3, due in 4 days: NOT due (old 6-number format) */
+        "2026-12-19,09:00:00,/EN/unit1.mp3,5000,2000,85,0,100,100\n"
+        "2026-12-20,09:00:00,/EN/unit1.mp3,5000,2000,88,0,100,100\n"
+        "2026-12-21,09:00:00,/EN/unit1.mp3,5000,2000,95,0,100,100,90\n"
+        /* C: passed once 2 days ago -> box 1 (1 day): due; path with a comma, new 7-number format */
+        "2026-12-19,11:00:00,/EN/a,b.mp3,300,1800,82,0,95,100,70\n");
+    CHECK(review_begin(&g_rv, "stats.csv", review_day_number(2026, 12, 21), 80) == 0, "open log");
+    while (review_step(&g_rv)) { }
+    CHECK(g_rv.n == 3, "phrases %u (want 3)", g_rv.n);
+    CHECK(g_rv.n_due == 2, "due %u (want 2)", g_rv.n_due);
+    if (g_rv.n_due == 2) {
+        const review_item_t *x = &g_rv.item[g_rv.due[0]], *y = &g_rv.item[g_rv.due[1]];
+        CHECK(x->start_ms == 1000 && x->box == 0 && x->last_score == 55, "first due: %u box %u", x->start_ms, x->box);
+        CHECK(y->start_ms == 300 && y->box == 1 && !strcmp(y->name, "a,b.mp3"), "second due: %u '%s'", y->start_ms, y->name);
+        char path[64];
+        CHECK(review_item_path("stats.csv", y, path, sizeof path) == 0 && !strcmp(path, "/EN/a,b.mp3"), "path '%s'", path);
+    }
+    remove("stats.csv");
+
+    /* 20 due phrases: the list keeps the 16 most urgent, wherever they are in
+     * the log. The two worst (score 10 and 11) are written last. */
+    FILE *f = fopen("stats.csv", "w");
+    for (int i = 0; i < 20; i++)
+        fprintf(f, "2026-12-20,10:00:00,/EN/long.mp3,%d,1500,%d,1,100,100,70\n", i * 2000, i < 18 ? 50 + i : 10 + (i - 18));
+    fclose(f);
+    CHECK(review_begin(&g_rv, "stats.csv", review_day_number(2026, 12, 21), 80) == 0, "open log 2");
+    while (review_step(&g_rv)) { }
+    CHECK(g_rv.n == 20 && g_rv.n_due == REVIEW_MAX, "due %u of %u (want %u)", g_rv.n_due, g_rv.n, REVIEW_MAX);
+    CHECK(g_rv.item[g_rv.due[0]].last_score == 10 && g_rv.item[g_rv.due[1]].last_score == 11 &&
+          g_rv.item[g_rv.due[2]].last_score == 50, "most urgent first: %u %u %u", g_rv.item[g_rv.due[0]].last_score,
+          g_rv.item[g_rv.due[1]].last_score, g_rv.item[g_rv.due[2]].last_score);
+    remove("stats.csv");
+}
+
+/* Phrase tracker: three synthetic sentences separated by 0.6 s silences must
+ * give exactly three phrase starts and three phrase ends. */
+static void test_phrase_tracker(void)
+{
+    printf("phrase tracker\n");
+    /* three "sentences" separated by 0.6 s pauses */
+    uint32_t n = 0;
+    for (int s = 0; s < 3; s++) {
+        n += synth_render(k_sentence, 4, 130.0f, 1.0f, 0.05f, 0.0f, -80.0f, g_a + n, 16000 * 30 - n, 3 + s);
+        for (int i = 0; i < 16000 * 6 / 10; i++) g_a[n++] = 0;
+    }
+    phrase_tracker_t pt;
+    phrase_init(&pt, 16000);
+    phrase_evt_t ev[8];
+    int starts = 0, ends = 0;
+    for (uint32_t i = 0; i < n; i += 256) {
+        int k = phrase_feed(&pt, g_a + i, AB_MIN(256u, n - i), ev, 8);
+        for (int j = 0; j < k; j++) { starts += ev[j].type == PHRASE_EVT_START; ends += ev[j].type == PHRASE_EVT_END; }
+    }
+    CHECK(starts == 3 && ends == 3, "found %d starts, %d ends (want 3/3)", starts, ends);
+}
+
+/* Runs every test. Order does not matter, except feat_global_init() (tables
+ * used by features.c) must come first. Returns the failure count. */
+int main(void)
+{
+    feat_global_init();
+    test_remote_protocol();
+    test_bt_module();
+    test_rate3();
+    test_click();
+    test_wav_roundtrip();
+    test_resampler();
+    test_timestretch();
+    test_phrase_tracker();
+    test_compare();
+    test_pitch();
+    test_intonation();
+    test_subtitles();
+    test_review();
+    printf("\n%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}

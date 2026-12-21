@@ -1,0 +1,8 @@
+
+# area: what changed (max ~70 characters)
+#
+# Why it changed, and anything a reviewer must know (hardware tested on?
+# PC tests and compile checks run?).
+#
+# Areas: audio practice app ui drv bsp board bt protocol hw docs tools tests
+# Example: practice: ignore bands above 3.8 kHz for CVSD headsets

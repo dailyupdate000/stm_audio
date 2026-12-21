@@ -1,0 +1,50 @@
+mcu_pin,function,alt_func,direction,net,connects_to,notes
+PH0,HSE_IN,-,in,OSC_IN,Y1 8MHz crystal,12pF load caps
+PH1,HSE_OUT,-,out,OSC_OUT,Y1 8MHz crystal,
+PC14,LSE_IN,-,in,OSC32_IN,Y2 32.768kHz,RTC for vibration timer and file timestamps
+PC15,LSE_OUT,-,out,OSC32_OUT,Y2 32.768kHz,
+PA13,SWDIO,AF0,io,SWDIO,J1 SWD (Tag-Connect TC2030 / 2x5 1.27mm),ST-LINK / ULINK
+PA14,SWCLK,AF0,in,SWCLK,J1 SWD,
+PB3,SWO,AF0,out,SWO,J1 SWD,printf over ITM optional
+PB12,I2S2_WS,AF5,out,CODEC_LRCK,U3 WM8960 DACLRC+ADCLRC,codec wired path
+PB13,I2S2_CK,AF5,out,CODEC_BCLK,U3 WM8960 BCLK,
+PB15,I2S2_SD,AF5,out,CODEC_DACDAT,U3 WM8960 DACDAT,playback to wired headset/speaker
+PB14,I2S2ext_SD,AF6,in,CODEC_ADCDAT,U3 WM8960 ADCDAT,wired headset mic / onboard mic
+PC6,I2S2_MCK,AF5,out,CODEC_MCLK,U3 WM8960 MCLK,256*fs
+PA15,I2S3_WS,AF6,out,BT_I2S_WS,U4 BT1036C pin 7 I2S_WS,bluetooth audio path; STM32 master 48 kHz
+PC10,I2S3_CK,AF6,out,BT_I2S_BCK,U4 BT1036C pin 4 I2S_BCLK,
+PC12,I2S3_SD,AF6,out,BT_I2S_TO_MOD,U4 BT1036C pin 5 I2S_DI,audio to BT headset
+PC11,I2S3ext_SD,AF5,in,BT_I2S_FROM_MOD,U4 BT1036C pin 6 I2S_DO,BT headset mic (HFP)
+PB8,I2C1_SCL,AF4,io,I2C_SCL,U3 WM8960 SCLK / DS1 SSD1306,4.7k pull-up; WM8960=0x1A OLED=0x3C
+PB9,I2C1_SDA,AF4,io,I2C_SDA,U3 WM8960 SDIN / DS1 SSD1306,4.7k pull-up
+PA5,SPI1_SCK,AF5,out,SD_SCK,J3 microSD CLK,
+PA6,SPI1_MISO,AF5,in,SD_MISO,J3 microSD DAT0,47k pull-up
+PA7,SPI1_MOSI,AF5,out,SD_MOSI,J3 microSD CMD,
+PA4,GPIO,-,out,SD_CS,J3 microSD DAT3,47k pull-up
+PC4,GPIO,-,in,SD_DETECT,J3 card-detect switch,low = card inserted
+PA2,USART2_TX,AF7,out,BT_UART_TX,U4 BT1036C pin 14 UART_RX,AT commands 115200 8N1
+PA3,USART2_RX,AF7,in,BT_UART_RX,U4 BT1036C pin 13 UART_TX,
+PA0,USART2_CTS,AF7,in,BT_UART_CTS,U4 BT1036C pin 16 UART_RTS,hardware flow control (PCB only; DISC1: PA0 = user button)
+PA1,USART2_RTS,AF7,out,BT_UART_RTS,U4 BT1036C pin 15 UART_CTS,
+PC0,GPIO,-,out,BT_RESET,U4 BT1036C pin 8 RESET,low >= 15 ms = module reset; held low in power-off (10k pull-up R14)
+PA9,USART1_TX,AF7,out,DBG_TX,J2 debug header,115200 baud console
+PA10,USART1_RX,AF7,in,DBG_RX,J2 debug header,
+PE0,GPIO EXTI0,-,in,BTN_PLAY,SW1 PLAY/PAUSE,active low; click=play/pause double=stop long=power-off
+PE1,GPIO,-,in,BTN_PREV,SW2 PREV,click=prev phrase double=prev file long=rewind
+PE2,GPIO,-,in,BTN_NEXT,SW3 NEXT,click=next phrase double=next file long=fast-fwd
+PE3,GPIO,-,in,BTN_PRACTICE,SW4 PRACTICE/REC,click=practice double=A-B repeat long=free record
+PE4,GPIO,-,in,BTN_MENU,SW5 MENU/BACK,click=menu long=home
+PE5,GPIO,-,in,BTN_BT,SW6 BLUETOOTH,click=connect last long=pair new double=toggle A2DP/HFP
+PD12,TIM4_CH1,AF2,in,ENC_A,SW7 rotary encoder A,speed (default) / volume / menu scroll
+PD13,TIM4_CH2,AF2,in,ENC_B,SW7 rotary encoder B,
+PD14,GPIO,-,in,ENC_SW,SW7 encoder push,click=toggle speed/volume knob
+PB1,TIM3_CH4,AF2,out,VIB_PWM,Q1 AO3400 gate -> M1 coin vibration motor,PWM 20kHz; 1N5819 flyback
+PC2,ADC123_IN12,analog,in,VBAT_SENSE,R divider 100k/100k from VBAT,
+PC3,ADC123_IN13,analog,in,HS_BTN_SENSE,headset MIC line via 10k,detects 4-pole headset button (mic shorted)
+PC5,GPIO,-,in,JACK_DETECT,J4 3.5mm TRRS switch,low = plug inserted
+PD0,GPIO,-,in,CHG_STAT,U6 MCP73831 STAT,low = charging
+PD8,GPIO,-,out,LED_R,D1 RGB LED red,
+PD9,GPIO,-,out,LED_G,D1 RGB LED green,
+PD10,GPIO,-,out,LED_B,D1 RGB LED blue,
+NRST,reset,-,in,NRST,SW8 reset + J1,100nF to GND
+BOOT0,boot,-,in,BOOT0,10k to GND,

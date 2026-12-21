@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<title>Audio Buddy block diagram</title>
+<defs><style>
+text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
+.mono{font-family:'DejaVu Sans Mono',Consolas,monospace}
+.box{fill:#fffbea;stroke:#1a1a1a;stroke-width:1.6}
+.wire{stroke:#1a1a1a;stroke-width:1.2;fill:none}
+.net{font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:11px;fill:#b3261e}
+.pinno{font-size:9px;fill:#555}
+.pinname{font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:11px}
+.ref{font-size:13px;font-weight:bold}
+.val{font-size:11px;fill:#333}
+.title{font-size:22px;font-weight:bold}
+.h2{font-size:15px;font-weight:bold}
+.note{font-size:12px;fill:#333}
+.grid{stroke:#eef2f7;stroke-width:1}
+.frame{fill:none;stroke:#1a1a1a;stroke-width:2}
+.halo{paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round}
+</style>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker>
+<pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d93025" stroke-width="2"/></pattern>
+</defs>
+<rect x="0" y="0" width="1400" height="900" fill="#fbfcfe"/>
+<text x="40.0" y="50.0" class="title">Audio Buddy - system block diagram</text>
+<text x="40.0" y="74.0" class="note">STM32F407 runs the application (Keil MDK). FSC-BT1036C = Bluetooth-only module (no Wi-Fi), AT commands + I2S.</text>
+<rect x="540.0" y="300.0" width="320.0" height="220.0" rx="10"  style="fill:#e8f0fe;stroke:#1a73e8;stroke-width:2"/>
+<text x="700.0" y="324.0" text-anchor="middle" style="font-size:15px;font-weight:bold">STM32F407VGT6</text>
+<text x="700.0" y="346.0" text-anchor="middle" style="font-size:12px;fill:#333">168 MHz Cortex-M4F + FPU</text>
+<text x="700.0" y="363.0" text-anchor="middle" style="font-size:12px;fill:#333">WAV / MP3 decode (minimp3)</text>
+<text x="700.0" y="380.0" text-anchor="middle" style="font-size:12px;fill:#333">WSOLA speed 0.5x-2.0x (pitch kept)</text>
+<text x="700.0" y="397.0" text-anchor="middle" style="font-size:12px;fill:#333">Practice: log-mel + banded DTW</text>
+<text x="700.0" y="414.0" text-anchor="middle" style="font-size:12px;fill:#333">UI, menus, timers, settings</text>
+<text x="700.0" y="431.0" text-anchor="middle" style="font-size:12px;fill:#333">FatFs on microSD</text>
+<rect x="1000.0" y="140.0" width="300.0" height="150.0" rx="10"  style="fill:#f3e8fd;stroke:#8430ce;stroke-width:2"/>
+<text x="1150.0" y="164.0" text-anchor="middle" style="font-size:15px;font-weight:bold">FSC-BT1036C (no Wi-Fi)</text>
+<text x="1150.0" y="186.0" text-anchor="middle" style="font-size:12px;fill:#333">A2DP source (SBC), I2S in 48 kHz</text>
+<text x="1150.0" y="203.0" text-anchor="middle" style="font-size:12px;fill:#333">HFP audio gateway (headset mic)</text>
+<text x="1150.0" y="220.0" text-anchor="middle" style="font-size:12px;fill:#333">AVRCP target (headset keys)</text>
+<text x="1150.0" y="237.0" text-anchor="middle" style="font-size:12px;fill:#333">BLE transparent service (watch)</text>
+<rect x="1080.0" y="30.0" width="220.0" height="80.0" rx="10"  style="fill:#f1f3f4;stroke:#5f6368;stroke-width:2"/>
+<text x="1190.0" y="54.0" text-anchor="middle" style="font-size:15px;font-weight:bold">BT headset</text>
+<text x="1190.0" y="76.0" text-anchor="middle" style="font-size:12px;fill:#333">A2DP / HFP / AVRCP</text>
+<rect x="1080.0" y="330.0" width="220.0" height="80.0" rx="10"  style="fill:#f1f3f4;stroke:#5f6368;stroke-width:2"/>
+<text x="1190.0" y="354.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Smartwatch / phone</text>
+<text x="1190.0" y="376.0" text-anchor="middle" style="font-size:12px;fill:#333">BLE remote + vibrate alerts</text>
+<rect x="1000.0" y="470.0" width="300.0" height="120.0" rx="10"  style="fill:#e6f4ea;stroke:#188038;stroke-width:2"/>
+<text x="1150.0" y="494.0" text-anchor="middle" style="font-size:15px;font-weight:bold">WM8960 codec</text>
+<text x="1150.0" y="516.0" text-anchor="middle" style="font-size:12px;fill:#333">24-bit stereo DAC/ADC</text>
+<text x="1150.0" y="533.0" text-anchor="middle" style="font-size:12px;fill:#333">headphone amp + 1 W speaker amp</text>
+<text x="1150.0" y="550.0" text-anchor="middle" style="font-size:12px;fill:#333">mic PGA + MICBIAS</text>
+<rect x="1140.0" y="640.0" width="160.0" height="100.0" rx="10"  style="fill:#f1f3f4;stroke:#5f6368;stroke-width:2"/>
+<text x="1220.0" y="664.0" text-anchor="middle" style="font-size:15px;font-weight:bold">3.5 mm TRRS</text>
+<text x="1220.0" y="686.0" text-anchor="middle" style="font-size:12px;fill:#333">wired headset (CTIA)</text>
+<text x="1220.0" y="703.0" text-anchor="middle" style="font-size:12px;fill:#333">button + mic + detect</text>
+<rect x="930.0" y="750.0" width="170.0" height="70.0" rx="10"  style="fill:#f1f3f4;stroke:#5f6368;stroke-width:2"/>
+<text x="1015.0" y="774.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Speaker 8R 1W</text>
+<text x="1015.0" y="796.0" text-anchor="middle" style="font-size:12px;fill:#333">prompts, beeps</text>
+<rect x="930.0" y="640.0" width="170.0" height="70.0" rx="10"  style="fill:#f1f3f4;stroke:#5f6368;stroke-width:2"/>
+<text x="1015.0" y="664.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Onboard mic</text>
+<text x="1015.0" y="686.0" text-anchor="middle" style="font-size:12px;fill:#333">analog MEMS</text>
+<rect x="100.0" y="120.0" width="250.0" height="90.0" rx="10"  style="fill:#fef3e0;stroke:#e37400;stroke-width:2"/>
+<text x="225.0" y="144.0" text-anchor="middle" style="font-size:15px;font-weight:bold">microSD</text>
+<text x="225.0" y="166.0" text-anchor="middle" style="font-size:12px;fill:#333">SPI1 21 MHz, FAT32</text>
+<text x="225.0" y="183.0" text-anchor="middle" style="font-size:12px;fill:#333">music, recordings, config</text>
+<rect x="100.0" y="240.0" width="250.0" height="80.0" rx="10"  style="fill:#fef3e0;stroke:#e37400;stroke-width:2"/>
+<text x="225.0" y="264.0" text-anchor="middle" style="font-size:15px;font-weight:bold">OLED 128x64</text>
+<text x="225.0" y="286.0" text-anchor="middle" style="font-size:12px;fill:#333">I2C1 (shared with codec)</text>
+<rect x="100.0" y="350.0" width="250.0" height="100.0" rx="10"  style="fill:#fef3e0;stroke:#e37400;stroke-width:2"/>
+<text x="225.0" y="374.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Buttons + encoder</text>
+<text x="225.0" y="396.0" text-anchor="middle" style="font-size:12px;fill:#333">PLAY PREV NEXT PRACTICE</text>
+<text x="225.0" y="413.0" text-anchor="middle" style="font-size:12px;fill:#333">MENU BT + EC11 knob</text>
+<rect x="100.0" y="480.0" width="250.0" height="80.0" rx="10"  style="fill:#fef3e0;stroke:#e37400;stroke-width:2"/>
+<text x="225.0" y="504.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Vibration motor</text>
+<text x="225.0" y="526.0" text-anchor="middle" style="font-size:12px;fill:#333">TIM3 PWM -&gt; AO3400</text>
+<rect x="100.0" y="590.0" width="250.0" height="60.0" rx="10"  style="fill:#fef3e0;stroke:#e37400;stroke-width:2"/>
+<text x="225.0" y="614.0" text-anchor="middle" style="font-size:15px;font-weight:bold">RGB LED</text>
+<rect x="100.0" y="690.0" width="250.0" height="150.0" rx="10"  style="fill:#e6f4ea;stroke:#188038;stroke-width:2"/>
+<text x="225.0" y="714.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Power</text>
+<text x="225.0" y="736.0" text-anchor="middle" style="font-size:12px;fill:#333">USB-C 5 V (charge only)</text>
+<text x="225.0" y="753.0" text-anchor="middle" style="font-size:12px;fill:#333">MCP73831 -&gt; LiPo 1000 mAh</text>
+<text x="225.0" y="770.0" text-anchor="middle" style="font-size:12px;fill:#333">AP7361C 3.3 V LDO</text>
+<text x="225.0" y="787.0" text-anchor="middle" style="font-size:12px;fill:#333">VBAT/2 -&gt; ADC</text>
+<rect x="540.0" y="620.0" width="320.0" height="90.0" rx="10"  style="fill:#f1f3f4;stroke:#5f6368;stroke-width:2"/>
+<text x="700.0" y="644.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Debug</text>
+<text x="700.0" y="666.0" text-anchor="middle" style="font-size:12px;fill:#333">SWD (ST-LINK / ULINK) + UART console</text>
+<text x="700.0" y="683.0" text-anchor="middle" style="font-size:12px;fill:#333">BT module test pads (bt bridge)</text>
+<line x1="860" y1="330" x2="1000" y2="230" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="930.0" y="274.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">I2S3 full duplex</text>
+<line x1="860" y1="370" x2="1000" y2="270" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="930.0" y="336.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">USART2 AT 115200</text>
+<line x1="1190" y1="140" x2="1190" y2="110" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="1200.0" y="130.0" style="font-size:11px;fill:#2c4a7a">BT Classic</text>
+<line x1="1190" y1="290" x2="1190" y2="330" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="1200.0" y="316.0" style="font-size:11px;fill:#2c4a7a">BLE</text>
+<line x1="860" y1="460" x2="1000" y2="520" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="930.0" y="484.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">I2S2 full duplex + I2C</text>
+<line x1="1220" y1="590" x2="1220" y2="640" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<line x1="1015" y1="640" x2="1015" y2="590" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<polyline points="1115,590 1115,785 1100,785" style="fill:none;stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<line x1="350" y1="165" x2="540" y2="330" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="445.0" y="241.5" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">SPI1</text>
+<line x1="350" y1="280" x2="540" y2="360" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<text x="445.0" y="314.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">I2C1</text>
+<line x1="350" y1="400" x2="540" y2="400" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<text x="445.0" y="394.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">GPIO / TIM4 / ADC</text>
+<line x1="540" y1="440" x2="350" y2="520" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<text x="445.0" y="474.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">TIM3_CH4</text>
+<line x1="540" y1="470" x2="350" y2="620" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<text x="445.0" y="539.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">GPIO</text>
+<line x1="350" y1="760" x2="540" y2="500" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)"/>
+<text x="445.0" y="624.0" class="halo" text-anchor="middle" style="font-size:11px;fill:#2c4a7a">+3V3, VBAT sense</text>
+<line x1="700" y1="520" x2="700" y2="620" style="stroke:#1a1a1a;stroke-width:2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+</svg>

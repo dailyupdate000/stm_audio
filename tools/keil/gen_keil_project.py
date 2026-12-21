@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""
+gen_keil_project.py -- (re)generate keil/AudioBuddy.uvprojx from the source tree.
+
+Run it after adding or removing a .c file (or edit the project in uVision and
+keep both in step -- the generator is only a convenience):
+
+    python tools/keil/gen_keil_project.py
+
+Two targets are produced:
+    AudioBuddy_PCB   custom board            BOARD_DISCOVERY=0
+    Discovery        STM32F407G-DISC1 proto  BOARD_DISCOVERY=1
+
+Compiler ARM Compiler 6 (armclang), MicroLIB, -O2, gnu11, scatter file
+keil/AudioBuddy.sct (CCM for stack and AB_CCM data). RTE components:
+CMSIS:CORE and Device:Startup (startup_stm32f407xx.s + system_stm32f4xx.c from
+the Keil.STM32F4xx_DFP pack). See docs/keil_setup.md.
+
+Standard library only; no third-party Python packages.
+"""
+import os
+import sys
+from xml.sax.saxutils import escape
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+KEIL = os.path.join(ROOT, 'keil')
+FW = os.path.join(ROOT, 'firmware', 'stm32')
+
+DEVICE = 'STM32F407VGTx'
+PACK = 'Keil.STM32F4xx_DFP.2.17.1'
+CPU = ('IRAM(0x20000000,0x00020000) IRAM2(0x10000000,0x00010000) '
+       'IROM(0x08000000,0x00100000) CPUTYPE("Cortex-M4") FPU2 CLOCK(12000000) ELITTLE')
+FLASH_DLL = ('UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0STM32F4xx_1024 '
+             '-FS08000000 -FL0100000 -FP0($$Device:STM32F407VGTx$CMSIS\\Flash\\STM32F4xx_1024.FLM))')
+
+TARGETS = [('AudioBuddy_PCB', 0), ('Discovery', 1)]
+
+# Group name -> folder (relative to ROOT); every .c in it is added.
+GROUPS = [
+    ('main', 'firmware/stm32/src'),          # main.c only (non-recursive)
+    ('board', 'firmware/stm32/src/board'),
+    ('sys', 'firmware/stm32/src/sys'),
+    ('drv', 'firmware/stm32/src/drv'),
+    ('bsp', 'firmware/stm32/src/bsp'),
+    ('audio', 'firmware/stm32/src/audio'),
+    ('practice', 'firmware/stm32/src/practice'),
+    ('app', 'firmware/stm32/src/app'),
+    ('port', 'firmware/stm32/src/port'),
+    ('fatfs', 'firmware/stm32/third_party/fatfs'),
+]
+EXCLUDE = {'ffsystem.c',      # only for FF_USE_LFN==3 / FF_FS_REENTRANT (both off)
+           'afile_stdio.c'}   # PC build of the file layer
+
+INCLUDES = ['firmware/stm32/src/board', 'firmware/stm32/src/sys', 'firmware/stm32/src/drv',
+            'firmware/stm32/src/bsp', 'firmware/stm32/src/audio', 'firmware/stm32/src/practice',
+            'firmware/stm32/src/app', 'firmware/stm32/src/port', 'firmware/stm32/third_party/fatfs',
+            'firmware/stm32/third_party/minimp3', 'shared']
+EXTRA_FILES = [('docs', 'README (read me first)', 'docs/keil_setup.md')]
+
+
+def rel(p):
+    """Path relative to keil/, Windows style, as uVision writes it."""
+    return os.path.relpath(os.path.join(ROOT, p), KEIL).replace('/', '\\')
+
+
+def groups_xml():
+    out = []
+    for name, folder in GROUPS:
+        d = os.path.join(ROOT, folder)
+        files = sorted(f for f in os.listdir(d) if f.endswith('.c') and f not in EXCLUDE)
+        if not files:
+            continue
+        out.append('        <Group>\n          <GroupName>%s</GroupName>\n          <Files>' % name)
+        for f in files:
+            out.append('            <File>\n'
+                       '              <FileName>%s</FileName>\n'
+                       '              <FileType>1</FileType>\n'
+                       '              <FilePath>%s</FilePath>\n'
+                       '            </File>' % (f, escape(rel(folder + '/' + f))))
+        out.append('          </Files>\n        </Group>')
+    for gname, _, path in EXTRA_FILES:
+        out.append('        <Group>\n          <GroupName>%s</GroupName>\n          <Files>\n'
+                   '            <File>\n              <FileName>%s</FileName>\n'
+                   '              <FileType>5</FileType>\n              <FilePath>%s</FilePath>\n'
+                   '            </File>\n          </Files>\n        </Group>'
+                   % (gname, os.path.basename(path), escape(rel(path))))
+    out.append('        <Group>\n          <GroupName>::CMSIS</GroupName>\n        </Group>')
+    out.append('        <Group>\n          <GroupName>::Device</GroupName>\n        </Group>')
+    return '\n'.join(out)
+
+
+def target_xml(name, discovery):
+    defines = 'STM32F407xx HSE_VALUE=8000000 BOARD_DISCOVERY=%d' % discovery
+    inc = ';'.join(rel(p) for p in INCLUDES)
+    return f'''    <Target>
+      <TargetName>{name}</TargetName>
+      <ToolsetNumber>0x4</ToolsetNumber>
+      <ToolsetName>ARM-ADS</ToolsetName>
+      <uAC6>1</uAC6>
+      <TargetOption>
+        <TargetCommonOption>
+          <Device>{DEVICE}</Device>
+          <Vendor>STMicroelectronics</Vendor>
+          <PackID>{PACK}</PackID>
+          <PackURL>http://www.keil.com/pack/</PackURL>
+          <Cpu>{escape(CPU)}</Cpu>
+          <FlashUtilSpec></FlashUtilSpec>
+          <StartupFile></StartupFile>
+          <FlashDriverDll>{escape(FLASH_DLL)}</FlashDriverDll>
+          <DeviceId>0</DeviceId>
+          <RegisterFile>$$Device:{DEVICE}$Drivers\\CMSIS\\Device\\ST\\STM32F4xx\\Include\\stm32f4xx.h</RegisterFile>
+          <SFDFile>$$Device:{DEVICE}$CMSIS\\SVD\\STM32F40x.svd</SFDFile>
+          <OutputDirectory>.\\Objects\\{name}\\</OutputDirectory>
+          <OutputName>AudioBuddy</OutputName>
+          <CreateExecutable>1</CreateExecutable>
+          <CreateLib>0</CreateLib>
+          <CreateHexFile>1</CreateHexFile>
+          <DebugInformation>1</DebugInformation>
+          <BrowseInformation>1</BrowseInformation>
+          <ListingPath>.\\Listings\\{name}\\</ListingPath>
+          <HexFormatSelection>1</HexFormatSelection>
+          <AfterMake>
+            <RunUserProg1>1</RunUserProg1>
+            <RunUserProg2>0</RunUserProg2>
+            <UserProg1Name>fromelf --bin --output .\\Objects\\{name}\\AudioBuddy.bin .\\Objects\\{name}\\AudioBuddy.axf</UserProg1Name>
+            <UserProg2Name></UserProg2Name>
+          </AfterMake>
+        </TargetCommonOption>
+        <CommonProperty>
+          <UseCPPCompiler>0</UseCPPCompiler>
+          <RVCTCodeConst>0</RVCTCodeConst>
+          <RVCTZI>0</RVCTZI>
+          <RVCTOtherData>0</RVCTOtherData>
+          <ModuleSelection>0</ModuleSelection>
+          <IncludeInBuild>1</IncludeInBuild>
+          <AlwaysBuild>0</AlwaysBuild>
+          <GenerateAssemblyFile>0</GenerateAssemblyFile>
+          <AssembleAssemblyFile>0</AssembleAssemblyFile>
+          <PublicsOnly>0</PublicsOnly>
+          <StopOnExitCode>3</StopOnExitCode>
+          <CustomArgument></CustomArgument>
+          <IncludeLibraryModules></IncludeLibraryModules>
+          <ComprImg>1</ComprImg>
+        </CommonProperty>
+        <DllOption>
+          <SimDllName>SARMCM3.DLL</SimDllName>
+          <SimDllArguments> -REMAP -MPU</SimDllArguments>
+          <SimDlgDll>DCM.DLL</SimDlgDll>
+          <SimDlgDllArguments>-pCM4</SimDlgDllArguments>
+          <TargetDllName>SARMCM3.DLL</TargetDllName>
+          <TargetDllArguments> -MPU</TargetDllArguments>
+          <TargetDlgDll>TCM.DLL</TargetDlgDll>
+          <TargetDlgDllArguments>-pCM4</TargetDlgDllArguments>
+        </DllOption>
+        <TargetArmAds>
+          <ArmAdsMisc>
+            <useUlib>1</useUlib>
+            <EndSel>0</EndSel>
+            <uLtcg>0</uLtcg>
+            <nSecure>0</nSecure>
+            <RoSelD>3</RoSelD>
+            <RwSelD>3</RwSelD>
+            <CodeSel>0</CodeSel>
+            <OptFeed>0</OptFeed>
+            <NoZi1>0</NoZi1>
+            <NoZi2>0</NoZi2>
+            <NoZi3>0</NoZi3>
+            <NoZi4>0</NoZi4>
+            <NoZi5>0</NoZi5>
+            <Ro1Chk>0</Ro1Chk>
+            <Ro2Chk>0</Ro2Chk>
+            <Ro3Chk>0</Ro3Chk>
+            <Ir1Chk>1</Ir1Chk>
+            <Ir2Chk>0</Ir2Chk>
+            <Ra1Chk>0</Ra1Chk>
+            <Ra2Chk>0</Ra2Chk>
+            <Ra3Chk>0</Ra3Chk>
+            <Im1Chk>1</Im1Chk>
+            <Im2Chk>1</Im2Chk>
+            <OnChipMemories>
+              <IRAM>
+                <Type>0</Type>
+                <StartAddress>0x20000000</StartAddress>
+                <Size>0x20000</Size>
+              </IRAM>
+              <IROM>
+                <Type>1</Type>
+                <StartAddress>0x8000000</StartAddress>
+                <Size>0x100000</Size>
+              </IROM>
+              <IRAM2>
+                <Type>0</Type>
+                <StartAddress>0x10000000</StartAddress>
+                <Size>0x10000</Size>
+              </IRAM2>
+            </OnChipMemories>
+          </ArmAdsMisc>
+          <Cads>
+            <interw>1</interw>
+            <Optim>3</Optim>
+            <oTime>0</oTime>
+            <SplitLS>0</SplitLS>
+            <OneElfS>1</OneElfS>
+            <Strict>0</Strict>
+            <EnumInt>0</EnumInt>
+            <PlainCh>0</PlainCh>
+            <Ropi>0</Ropi>
+            <Rwpi>0</Rwpi>
+            <wLevel>3</wLevel>
+            <uThumb>0</uThumb>
+            <uSurpInc>0</uSurpInc>
+            <uC99>0</uC99>
+            <uGnu>0</uGnu>
+            <useXO>0</useXO>
+            <v6Lang>6</v6Lang>
+            <v6LangP>0</v6LangP>
+            <vShortEn>0</vShortEn>
+            <vShortWch>0</vShortWch>
+            <v6Lto>0</v6Lto>
+            <v6WtE>0</v6WtE>
+            <v6Rtti>0</v6Rtti>
+            <VariousControls>
+              <MiscControls>-Wno-unused-parameter -Wno-missing-field-initializers</MiscControls>
+              <Define>{defines}</Define>
+              <Undefine></Undefine>
+              <IncludePath>{escape(inc)}</IncludePath>
+            </VariousControls>
+          </Cads>
+          <Aads>
+            <interw>1</interw>
+            <Ropi>0</Ropi>
+            <Rwpi>0</Rwpi>
+            <thumb>0</thumb>
+            <SplitLS>0</SplitLS>
+            <SwStkChk>0</SwStkChk>
+            <NoWarn>0</NoWarn>
+            <uSurpInc>0</uSurpInc>
+            <useXO>0</useXO>
+            <ClangAsOpt>4</ClangAsOpt>
+            <VariousControls>
+              <MiscControls></MiscControls>
+              <Define></Define>
+              <Undefine></Undefine>
+              <IncludePath></IncludePath>
+            </VariousControls>
+          </Aads>
+          <LDads>
+            <umfTarg>0</umfTarg>
+            <Ropi>0</Ropi>
+            <Rwpi>0</Rwpi>
+            <noStLib>0</noStLib>
+            <RepFail>1</RepFail>
+            <useFile>0</useFile>
+            <TextAddressRange>0x08000000</TextAddressRange>
+            <DataAddressRange>0x20000000</DataAddressRange>
+            <pXoBase></pXoBase>
+            <ScatterFile>.\\AudioBuddy.sct</ScatterFile>
+            <IncludeLibs></IncludeLibs>
+            <IncludeLibsPath></IncludeLibsPath>
+            <Misc>--map --info sizes --info totals --info unused --info stack --callgraph</Misc>
+            <LinkerInputFile></LinkerInputFile>
+            <DisabledWarnings></DisabledWarnings>
+          </LDads>
+        </TargetArmAds>
+      </TargetOption>
+      <Groups>
+{groups_xml()}
+      </Groups>
+    </Target>'''
+
+
+def rte_xml():
+    infos = ''.join('<targetInfo name="%s"/>' % t for t, _ in TARGETS)
+    return f'''  <RTE>
+    <apis/>
+    <components>
+      <component Cclass="CMSIS" Cgroup="CORE" Cvendor="ARM" Cversion="5.6.0" condition="ARMv6_7_8-M Device">
+        <package name="CMSIS" schemaVersion="1.7.7" url="http://www.keil.com/pack/" vendor="ARM" version="5.9.0"/>
+        <targetInfos>{infos}</targetInfos>
+      </component>
+      <component Cclass="Device" Cgroup="Startup" Cvendor="Keil" Cversion="2.6.3" condition="STM32F4 CMSIS">
+        <package name="STM32F4xx_DFP" schemaVersion="1.7.2" url="http://www.keil.com/pack/" vendor="Keil" version="2.17.1"/>
+        <targetInfos>{infos}</targetInfos>
+      </component>
+    </components>
+    <files/>
+  </RTE>'''
+
+
+def main():
+    xml = ('<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n'
+           '<Project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+           'xsi:noNamespaceSchemaLocation="project_projx.xsd">\n'
+           '  <SchemaVersion>2.1</SchemaVersion>\n'
+           '  <Header>### uVision Project, (C) Keil Software -- generated by tools/keil/gen_keil_project.py</Header>\n'
+           '  <Targets>\n' + '\n'.join(target_xml(n, d) for n, d in TARGETS) + '\n  </Targets>\n'
+           + rte_xml() + '\n</Project>\n')
+    os.makedirs(KEIL, exist_ok=True)
+    out = os.path.join(KEIL, 'AudioBuddy.uvprojx')
+    with open(out, 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write(xml)
+    n = xml.count('<FileType>1</FileType>') // len(TARGETS)
+    print('wrote %s (%d targets, %d C files each)' % (out, len(TARGETS), n))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

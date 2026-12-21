@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="900" height="330" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Subtitles in 5 KB of RAM — audio/subtitle.c</text>
+<rect x="20" y="60" width="230" height="150" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="135.0" y="82" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">unit3.srt / .vtt / .lrc</text>
+<text x="135.0" y="102" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">next to unit3.mp3</text>
+<text x="135.0" y="118" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">any size</text>
+<text x="135.0" y="134" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">read 256 bytes per</text>
+<text x="135.0" y="150" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">main-loop pass</text>
+<line x1="250" y1="135" x2="300" y2="135" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="302" y="60" width="250" height="150" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="427.0" y="82" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Cue index (RAM)</text>
+<text x="427.0" y="102" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">max. 512 cues × 8 bytes:</text>
+<text x="427.0" y="118" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">start (24 bit, 10 ms units)</text>
+<text x="427.0" y="134" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">text offset (24 bit)</text>
+<text x="427.0" y="150" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">duration (16 bit, 10 ms)</text>
+<line x1="552" y1="135" x2="602" y2="135" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="604" y="60" width="276" height="150" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="742.0" y="82" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Display</text>
+<text x="742.0" y="102" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">binary search: which cue</text>
+<text x="742.0" y="118" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">contains the position?</text>
+<text x="742.0" y="134" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">→ read that one line from</text>
+<text x="742.0" y="150" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the file, fold to ASCII</text>
+<text x="20" y="248" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">The text itself stays on the card: only where each line starts is kept. Playback starts at once;</text>
+<text x="20" y="268" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the index grows in the background (a 1-hour .srt is indexed in about a second).</text>
+<text x="20" y="288" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">LRC: several [mm:ss.xx] tags per line and [offset:] are handled; HTML/ASS tags are removed;</text>
+<text x="20" y="308" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">é → e, ’ → ' so the 5×7 font can show it.</text>
+</svg>

@@ -1,0 +1,324 @@
+/*
+ * subtitle.c -- SRT / VTT / LRC index, lookup and display text.
+ * The overall idea is in subtitle.h; each step is explained where it happens.
+ */
+#include "subtitle.h"
+#include <string.h>
+#include <stdlib.h>
+
+/* ------------------------------------------------------------ the index --
+ * One cue = two 32-bit words, so 512 cues fit in 4 KB:
+ *
+ *   word 0:  start in 10 ms units (24 bits, up to 46 h) | duration bits 0..7
+ *   word 1:  file offset of the text (24 bits, 16 MB)   | duration bits 8..15
+ *
+ * Duration is in 10 ms units (up to 655 s). Duration 0 means "until the
+ * next cue starts" (LRC has no end times), capped at SUB_LRC_MAX_MS. */
+static void pack(uint32_t *w, uint32_t start_ms, uint32_t dur_ms, uint32_t off)
+{
+    uint32_t s = start_ms / 10u, d = dur_ms / 10u;
+    if (s > 0xFFFFFFu) s = 0xFFFFFFu;
+    if (d > 0xFFFFu) d = 0xFFFFu;
+    w[0] = s | ((d & 0xFFu) << 24);
+    w[1] = (off & 0xFFFFFFu) | ((d >> 8) << 24);
+}
+static uint32_t cue_start(const sub_t *s, uint32_t i) { return (s->cue[i][0] & 0xFFFFFFu) * 10u; }
+static uint32_t cue_off(const sub_t *s, uint32_t i)   { return s->cue[i][1] & 0xFFFFFFu; }
+static uint32_t cue_dur(const sub_t *s, uint32_t i)   { return ((s->cue[i][0] >> 24) | ((s->cue[i][1] >> 24) << 8)) * 10u; }
+
+static uint32_t cue_end(const sub_t *s, uint32_t i)
+{
+    uint32_t a = cue_start(s, i), d = cue_dur(s, i);
+    if (d) return a + d;
+    uint32_t e = a + SUB_LRC_MAX_MS;                        /* LRC: until the next line */
+    if (i + 1u < s->n && cue_start(s, i + 1u) < e) e = cue_start(s, i + 1u);
+    return e;
+}
+
+/* Insert keeping the start times sorted. Subtitle files are nearly always in
+ * order, so this is an append; LRC lines with several time tags (a chorus
+ * that repeats) arrive out of order and are moved into place. */
+static void add_cue(sub_t *s, uint32_t start_ms, uint32_t end_ms, uint32_t off)
+{
+    if (s->n >= SUB_MAX_CUES) { s->overflow++; return; }
+    uint32_t i = s->n;
+    while (i > 0 && cue_start(s, i - 1u) > start_ms) i--;
+    if (i < s->n) memmove(&s->cue[i + 1u], &s->cue[i], (s->n - i) * sizeof s->cue[0]);
+    pack(s->cue[i], start_ms, end_ms > start_ms ? end_ms - start_ms : 0u, off);
+    s->n++;
+}
+
+/* ------------------------------------------------------- time stamps --
+ * Accepts  h:mm:ss,mmm  h:mm:ss.mmm  mm:ss.xx  mm:ss  (SRT, VTT and LRC).
+ * The fraction may have 1..3 digits: ".5" = 500 ms, ".25" = 250 ms. */
+int sub_parse_time(const char *p, const char **end, uint32_t *ms)
+{
+    uint32_t g[3] = { 0, 0, 0 }, ng = 0, frac = 0;
+    while (*p == ' ' || *p == '\t') p++;
+    for (;;) {
+        if (*p < '0' || *p > '9') return 0;
+        uint32_t v = 0;
+        while (*p >= '0' && *p <= '9') v = v * 10u + (uint32_t)(*p++ - '0');
+        g[ng++] = v;
+        if (*p == ':' && ng < 3u) { p++; continue; }
+        break;
+    }
+    if (ng < 2u) return 0;
+    if (*p == ',' || *p == '.') {
+        p++;
+        uint32_t digits = 0, scale = 100u;
+        while (*p >= '0' && *p <= '9') {
+            if (digits < 3u) { frac += (uint32_t)(*p - '0') * scale; scale /= 10u; }
+            digits++; p++;
+        }
+    }
+    uint32_t h = ng == 3u ? g[0] : 0u, m = g[ng - 2u], sec = g[ng - 1u];
+    *ms = ((h * 60u + m) * 60u + sec) * 1000u + frac;
+    if (end) *end = p;
+    return 1;
+}
+
+/* ----------------------------------------------------- line handlers -- */
+static void srt_line(sub_t *s, const char *l, uint32_t len, uint32_t off)
+{
+    const char *arrow = strstr(l, "-->");
+    if (arrow) {                                            /* timing line */
+        uint32_t a, b;
+        if (sub_parse_time(l, 0, &a) && sub_parse_time(arrow + 3, 0, &b)) {
+            s->srt_a = a; s->srt_b = b; s->srt_state = 1;
+        }
+        return;
+    }
+    if (s->srt_state == 1) {                                /* first text line of the cue */
+        if (len) { add_cue(s, s->srt_a, s->srt_b, off); s->srt_state = 2; }
+        else s->srt_state = 0;                              /* empty cue */
+    } else if (s->srt_state == 2 && !len) {
+        s->srt_state = 0;                                   /* blank line ends the cue */
+    }
+    /* state 0: cue numbers, "WEBVTT", NOTE blocks... are ignored */
+}
+
+static void lrc_line(sub_t *s, const char *l, uint32_t off)
+{
+    uint32_t t[8], nt = 0;
+    const char *p = l;
+    while (*p == '[') {
+        const char *close = strchr(p, ']');
+        if (!close) break;
+        uint32_t ms;
+        const char *e;
+        if (sub_parse_time(p + 1, &e, &ms) && e == close) {
+            if (nt < 8u) t[nt++] = ms;
+        } else if (!strncmp(p + 1, "offset:", 7)) {
+            s->lrc_offset_ms = (int32_t)strtol(p + 8, 0, 10);
+        }                                                   /* [ar:..] [ti:..]: metadata */
+        p = close + 1;
+    }
+    for (uint32_t k = 0; k < nt; k++) {
+        /* LRC convention: a positive offset makes the lines appear EARLIER */
+        int32_t st = (int32_t)t[k] - s->lrc_offset_ms;
+        add_cue(s, st > 0 ? (uint32_t)st : 0u, 0u, off + (uint32_t)(p - l));
+    }
+}
+
+static void handle_line(sub_t *s)
+{
+    char *l = s->line;
+    uint32_t len = s->line_len, off = s->line_off;
+    l[len] = 0;
+    if (len && l[len - 1u] == '\r') l[--len] = 0;
+    if (off == 0 && len >= 3 && (uint8_t)l[0] == 0xEF && (uint8_t)l[1] == 0xBB && (uint8_t)l[2] == 0xBF) {
+        l += 3; len -= 3; off += 3;                         /* UTF-8 byte order mark */
+    }
+    if (s->fmt == SUB_LRC) lrc_line(s, l, off);
+    else srt_line(s, l, len, off);
+}
+
+/* ------------------------------------------------------------- public -- */
+int sub_open(sub_t *s, const char *audio_path)
+{
+    static const char *const ext[] = { ".srt", ".vtt", ".lrc" };
+    static const sub_format_t fmt[] = { SUB_SRT, SUB_VTT, SUB_LRC };
+    char path[160];
+    memset(s, 0, sizeof *s);
+    s->shown = -1;
+    size_t n = strlen(audio_path);
+    if (n + 5u > sizeof path) return -1;
+    memcpy(path, audio_path, n + 1u);
+    char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
+    if (dot && (!slash || dot > slash)) *dot = 0;           /* strip ".mp3" */
+    size_t base = strlen(path);
+    for (unsigned k = 0; k < 3; k++) {
+        strcpy(path + base, ext[k]);
+        if (afile_open(&s->f, path, AFILE_READ) == 0) { s->fmt = fmt[k]; return 0; }
+    }
+    return -1;
+}
+
+void sub_close(sub_t *s)
+{
+    if (s->fmt != SUB_NONE) afile_close(&s->f);
+    s->fmt = SUB_NONE;
+    s->n = 0;
+    s->shown = -1;
+}
+
+int      sub_active(const sub_t *s) { return s->fmt != SUB_NONE; }
+uint32_t sub_count(const sub_t *s)  { return s->n; }
+
+int sub_process(sub_t *s)
+{
+    if (s->fmt == SUB_NONE || s->done) return 0;
+    int32_t got = afile_read(&s->f, s->chunk, SUB_CHUNK);
+    if (got <= 0) {                                         /* end of file */
+        if (s->line_len) handle_line(s);
+        s->done = 1;
+        return 0;
+    }
+    for (int32_t i = 0; i < got; i++) {
+        char c = (char)s->chunk[i];
+        if (c == '\n') {
+            handle_line(s);
+            s->line_len = 0;
+            s->line_off = s->pos + (uint32_t)i + 1u;
+        } else if (s->line_len < SUB_LINE_MAX - 1u) {
+            s->line[s->line_len++] = c;                     /* longer lines are cut */
+        }
+    }
+    s->pos += (uint32_t)got;
+    return 1;
+}
+
+/* index of the last cue starting at or before ms, or -1 (binary search) */
+static int32_t last_at_or_before(const sub_t *s, uint32_t ms)
+{
+    uint32_t lo = 0, hi = s->n;
+    while (lo < hi) {
+        uint32_t mid = (lo + hi) / 2u;
+        if (cue_start(s, mid) <= ms) lo = mid + 1u; else hi = mid;
+    }
+    return (int32_t)lo - 1;
+}
+
+int sub_cue_at(const sub_t *s, uint32_t ms, uint32_t *a, uint32_t *b)
+{
+    int32_t i = last_at_or_before(s, ms + 300u);            /* a line about to start counts */
+    if (i < 0 || ms >= cue_end(s, (uint32_t)i)) return 0;
+    *a = cue_start(s, (uint32_t)i);
+    *b = cue_end(s, (uint32_t)i);
+    return 1;
+}
+
+int sub_next_cue(const sub_t *s, uint32_t ms, uint32_t *a, uint32_t *b)
+{
+    uint32_t i = (uint32_t)(last_at_or_before(s, ms) + 1);
+    if (i >= s->n) return 0;
+    *a = cue_start(s, i);
+    *b = cue_end(s, i);
+    return 1;
+}
+
+int sub_prev_cue(const sub_t *s, uint32_t ms, uint32_t *a, uint32_t *b)
+{
+    if (!ms) return 0;
+    int32_t i = last_at_or_before(s, ms - 1u);
+    if (i < 0) return 0;
+    *a = cue_start(s, (uint32_t)i);
+    *b = cue_end(s, (uint32_t)i);
+    return 1;
+}
+
+/* ---------------------------------------------------- display text --
+ * Latin-1 letters U+00C0..U+00FF without their accents, in code point order. */
+static const char k_latin1[] = "AAAAAAACEEEEIIII" "DNOOOOOxOUUUUYTs" "aaaaaaaceeeeiiii" "dnooooo/ouuuuyty";
+
+static int utf8_cont(char b) { return ((uint8_t)b & 0xC0u) == 0x80u; }   /* 10xxxxxx */
+
+/* One byte of a file that is *not* valid UTF-8 at this point: old subtitle
+ * files are often saved as Latin-1 / Windows-1252 (one byte per letter). */
+static char cp1252_fold(uint8_t c)
+{
+    if (c >= 0xC0u) return k_latin1[c - 0xC0u];
+    switch (c) {
+    case 0xA0u: return ' ';
+    case 0x91u: case 0x92u: return '\'';                   /* curly single quotes */
+    case 0x93u: case 0x94u: case 0xABu: case 0xBBu: return '"';
+    case 0x96u: case 0x97u: return '-';                     /* en / em dash */
+    case 0x85u: return '.';                                 /* ellipsis */
+    case 0xA1u: return '!';
+    case 0xBFu: return '?';
+    default:    return '?';
+    }
+}
+
+uint32_t sub_fold_ascii(const char *in, uint32_t n, char *out, uint32_t cap)
+{
+    uint32_t o = 0;
+    int tag = 0;                                            /* inside <...> or {...} */
+    for (uint32_t i = 0; i < n && o + 1u < cap; ) {
+        uint8_t c = (uint8_t)in[i];
+        char add = 0;
+        uint32_t used = 1;
+        if (tag) { if (c == '>' || c == '}') tag = 0; i++; continue; }
+        if (c == '<' || c == '{') { tag = 1; i++; continue; }   /* <i>, <b>, {\an8}, <00:01.20> */
+        if (c < 0x80u) {
+            add = (c < 0x20u) ? ' ' : (char)c;              /* line breaks become spaces */
+        } else if ((c & 0xE0u) == 0xC0u && i + 1u < n && utf8_cont(in[i + 1u])) {   /* 2-byte UTF-8 */
+            uint32_t cp = ((c & 0x1Fu) << 6) | ((uint8_t)in[i + 1u] & 0x3Fu);
+            used = 2;
+            if (cp >= 0xC0u && cp <= 0xFFu) add = k_latin1[cp - 0xC0u];
+            else if (cp == 0xA0u) add = ' ';
+            else if (cp == 0xABu || cp == 0xBBu) add = '"';
+            else if (cp == 0xA1u) add = '!';
+            else if (cp == 0xBFu) add = '?';
+            else add = '?';
+        } else if ((c & 0xF0u) == 0xE0u && i + 2u < n && utf8_cont(in[i + 1u]) && utf8_cont(in[i + 2u])) {   /* 3-byte UTF-8 */
+            used = 3;
+            if (c == 0xE2u && (uint8_t)in[i + 1u] == 0x80u) {
+                uint8_t d = (uint8_t)in[i + 2u];
+                add = (d == 0x98u || d == 0x99u) ? '\'' : (d == 0x9Cu || d == 0x9Du) ? '"' :
+                      (d == 0x93u || d == 0x94u) ? '-' : (d == 0xA6u) ? '.' : '?';
+            } else add = '?';                               /* CJK etc.: no glyphs in 5x7 */
+        } else if ((c & 0xF8u) == 0xF0u && i + 3u < n && utf8_cont(in[i + 1u]) && utf8_cont(in[i + 2u]) && utf8_cont(in[i + 3u])) {
+            used = 4; add = '?';                            /* emoji and other 4-byte */
+        } else {
+            add = cp1252_fold(c);                           /* not UTF-8: one Latin-1 byte */
+        }
+        i += used;
+        if (add == ' ' && (o == 0 || out[o - 1u] == ' ')) continue;   /* collapse spaces */
+        if (add) out[o++] = add;
+    }
+    while (o && out[o - 1u] == ' ') o--;
+    out[o] = 0;
+    return o;
+}
+
+const char *sub_text_at(sub_t *s, uint32_t ms)
+{
+    if (s->fmt == SUB_NONE) return 0;
+    int32_t i = last_at_or_before(s, ms);
+    if (i < 0 || ms >= cue_end(s, (uint32_t)i)) return 0;
+    if (i == s->shown) return s->text;
+
+    /* Read the text at the stored offset. The chunk buffer is free here:
+     * sub_process() always consumes a whole chunk before it returns. */
+    afile_seek(&s->f, cue_off(s, (uint32_t)i));
+    int32_t got = afile_read(&s->f, s->chunk, SUB_CHUNK);
+    afile_seek(&s->f, s->pos);                              /* indexing continues here */
+    if (got < 0) got = 0;
+
+    /* The text ends at a blank line (SRT/VTT, several lines allowed) or at
+     * the end of the line (LRC). */
+    uint32_t len = 0;
+    const char *c = (const char *)s->chunk;
+    for (; len < (uint32_t)got; len++) {
+        if (c[len] != '\n') continue;
+        if (s->fmt == SUB_LRC) break;
+        uint32_t k = len + 1u;
+        if (k < (uint32_t)got && c[k] == '\r') k++;
+        if (k >= (uint32_t)got || c[k] == '\n') break;      /* blank line */
+    }
+    sub_fold_ascii(c, len, s->text, sizeof s->text);
+    s->shown = i;
+    return s->text;
+}

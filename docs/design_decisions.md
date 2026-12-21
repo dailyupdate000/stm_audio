@@ -1,0 +1,129 @@
+# Design decisions
+
+This file records **why** the system is built the way it is. Read it before
+changing the architecture. Each item says what was decided and why.
+
+## D1. The STM32F4 has no radio: a Bluetooth-only module, no Wi-Fi
+
+The STM32F407 has no Bluetooth hardware. Audio to a headset needs **Bluetooth
+Classic** (A2DP for music, HFP for the microphone). BLE alone cannot do it on
+today's headsets: LE Audio support is still rare.
+
+**Requirement (since 2.0): the module must not have Wi-Fi.** Firmware 1.x
+used an ESP32-WROOM-32E, which has Wi-Fi + Bluetooth.
+
+Options considered:
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Feasycom FSC-BT1036C (chosen, 2.0)** | Bluetooth 5.2 only, no Wi-Fi. A2DP **source**, HFP **audio gateway**, AVRCP target and a BLE transparent service, all in the stock firmware. I2S slave. Controlled by AT commands, so **no second firmware** and everything is built in Keil. About 6 mA. 13 × 26.9 mm | Closed firmware. Some behaviour is not documented (headset key events in source mode, I2S source selection): see [bt_module.md](bt_module.md) section 7. Single source (Feasycom) |
+| Infineon CYBT-423060-02 (CYW20721) | BT 5.0 dual mode, no Wi-Fi, good RF, FCC/CE | No ready A2DP-source + HFP-AG application. We would have to write and maintain a second firmware in ModusToolbox (the same drawback as the ESP32) |
+| Microchip BM83 / IS2083 | Well documented | Made for *speakers and headphones* (A2DP sink, HFP hands-free): it cannot be the side that *sends* audio to a headset |
+| Qualcomm QCC30xx | Best audio | ADK under NDA, expensive, needs its own firmware |
+| ESP32-WROOM-32E (1.x) | Open SDK, flexible | **Has Wi-Fi** (the reason for the change). Needs a second ESP-IDF firmware and toolchain. ~250 mA |
+
+So: **all application logic runs on the STM32 (Keil)**, and the FSC-BT1036C
+is a "Bluetooth modem" controlled by AT commands over UART, with audio over
+I2S. The undocumented points are listed in bt_module.md section 7. Check
+them on an evaluation board before ordering PCBs.
+
+## D2. A Bluetooth headset microphone means HFP, which is voice quality
+
+A2DP carries audio one way only, to the headset. A headset's microphone is
+available **only** through HFP (SCO/eSCO link), at 16 kHz (mSBC) or 8 kHz (CVSD).
+While the mic is open, playback also goes through the same narrowband link.
+Every phone works this way when you take a call while playing music.
+
+So the device has two Bluetooth modes:
+* **A2DP (music mode)**: stereo playback (48 kHz into the module, SBC to the
+  headset), no headset mic. `AT+AUDROUTE=1`.
+* **HFP (practice mode)**: mono voice playback and mic, used for shadowing
+  practice. `AT+AUDROUTE=2`. The firmware switches mode automatically when
+  practice starts, and the user can force a mode (BT button double-click).
+
+The module's I2S stays at **48 kHz** in both modes (`AT+I2SCFG=3`,
+`AT+HFPSR=48000`), because changing its format needs a module restart, which
+drops the headset. The practice pipeline works at 16 kHz, so the STM32
+converts ×3 in the I2S interrupts (`audio/rate3.c`, 48-tap FIR).
+
+With a **wired headset** (3.5 mm TRRS), the WM8960 codec gives full quality in
+both directions at the same time.
+
+## D3. "Double click = stop" follows how headsets actually send buttons
+
+* A Bluetooth headset sends AVRCP pass-through keys (PLAY / PAUSE / NEXT...)
+  in A2DP mode, and HFP commands (answer, hang up, redial) in HFP mode.
+* The FSC-BT1036C does not report these keys as events when it is the
+  *source*. It reports what they cause: the stream pauses or resumes
+  (`+PLAYSTAT`, `+A2DPSTAT`), or the voice link closes (`+HFPAUDIO=0`).
+  The driver turns every such change that the STM32 did not ask for into a
+  key press ([bt_module.md](bt_module.md) section 6).
+* The firmware treats **two key presses within the double-click time + 0.25 s**
+  as a double click = stop. The extra 0.25 s covers the radio delay.
+* Headsets that turn a double press into NEXT themselves cannot be detected
+  this way, because no stream change follows. Verify with your headset; the
+  device buttons always work.
+* A wired 4-pole headset button shorts the mic line. The STM32 reads it with
+  the ADC on `HS_BTN_SENSE` and runs it through the same click detector.
+* The device's own buttons use the same detector: single, double, long.
+
+One click detector (`app/click.c`) feeds all inputs, so the behaviour is the
+same everywhere.
+
+## D4. Speed change without pitch change: WSOLA
+
+Waveform-Similarity Overlap-Add (WSOLA) runs in the time domain, needs no FFT,
+uses about 15 % of the CPU at 44.1 kHz stereo on a 168 MHz Cortex-M4F, and
+sounds clean on speech, which is the main use case (language and lecture
+practice). Range is 0.50x–2.00x in 0.05 steps. The speed can change while
+audio is playing: the new speed applies to the next 20 ms frame, with no
+click.
+
+A phase vocoder sounds better on polyphonic music but needs about 4x the CPU
+and RAM. The interface (`timestretch.h`) allows swapping it in later.
+
+## D5. Comparing the user's speech with the original: features + banded DTW
+
+1. Voice activity detection trims the silence at both ends.
+2. Log-mel features (20 bands, 25 ms window, 20 ms hop, mean-normalised).
+   These do not depend on pitch, so a user's voice can be compared with a
+   different speaker's.
+3. The global speed ratio is the trimmed user length divided by the trimmed
+   reference length.
+4. **Dynamic Time Warping** runs inside a band around the speed-corrected
+   diagonal. This handles both overall and local speed differences. Memory:
+   2 bits per cell in a 16 KB workspace that is borrowed from the
+   time-stretch buffer while playback is paused (no SRAM of its own). The
+   band is n/6 (0.3–2.4 s); for the longest phrase (12 s) it shrinks to fit,
+   to about ±1.1 s.
+5. The cost along the path is mapped back to **reference time**. Runs above an
+   adaptive threshold become "incorrect segments". Long horizontal or vertical
+   runs in the path mean "missing" or "extra" speech.
+6. The result is a score from 0 to 100 and up to 8 segments (start/end in ms,
+   type). It is shown on the OLED timeline, sent to the smartwatch, and the
+   user can replay each wrong segment (`RC_REPLAY_ERROR`).
+
+This works without any language model, so it runs offline on the MCU and
+works in any language. It finds "this part sounds different" (wrong word,
+mispronunciation, skipped or extra word). It does not recognise words.
+
+## D6. Register-level drivers, no STM32Cube HAL
+
+The drivers are written directly against CMSIS registers, using the CMSIS
+headers that come with Keil's STM32F4xx Device Family Pack. Why:
+* No code generator, no 150 MB Cube package to download. It builds offline
+  as soon as the Keil pack is installed.
+* Every driver is short and readable, with the reference-manual section
+  cited.
+
+## D7. SD card over SPI, not SDIO
+
+SPI mode at 21 MHz gives about 2 MB/s, more than 10x what 44.1 kHz stereo WAV
+needs (176 KB/s). The driver is about 300 lines instead of more than 1500.
+
+## D8. Vibration
+
+A coin ERM motor on the board, driven by a MOSFET with PWM: strength and
+patterns are set in software. Timers run from the RTC (LSE crystal), so they
+stay accurate in STOP mode. Every alert is also sent to the smartwatch over
+BLE, so a watch app can vibrate on the wrist.

@@ -1,0 +1,34 @@
+# Text files are stored with LF in the repository and checked out with LF,
+# so builds and diffs are the same on every machine.
+* text=auto eol=lf
+
+# Windows tools expect CRLF
+*.ps1      text eol=crlf
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+*.uvprojx  text eol=crlf
+*.uvoptx   text eol=crlf
+*.sct      text eol=crlf
+
+# Vendored third-party code: keep byte for byte as released
+firmware/stm32/third_party/** -text
+docs/vendor/**                -text
+
+# Binary
+*.wav    binary
+*.mp3    binary
+*.png    binary
+*.jpg    binary
+*.pdf    binary
+*.zip    binary
+*.pack   binary
+*.bin    binary
+*.axf    binary
+*.whl    binary
+*.exe    binary
+
+# Diff helpers
+*.c        diff=cpp
+*.h        diff=cpp
+*.md       diff=markdown
+*.svg      text eol=lf

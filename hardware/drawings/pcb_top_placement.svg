@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="760" viewBox="0 0 1560 760">
+<title>Audio Buddy PCB placement</title>
+<defs><style>
+text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
+.mono{font-family:'DejaVu Sans Mono',Consolas,monospace}
+.box{fill:#fffbea;stroke:#1a1a1a;stroke-width:1.6}
+.wire{stroke:#1a1a1a;stroke-width:1.2;fill:none}
+.net{font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:11px;fill:#b3261e}
+.pinno{font-size:9px;fill:#555}
+.pinname{font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:11px}
+.ref{font-size:13px;font-weight:bold}
+.val{font-size:11px;fill:#333}
+.title{font-size:22px;font-weight:bold}
+.h2{font-size:15px;font-weight:bold}
+.note{font-size:12px;fill:#333}
+.grid{stroke:#eef2f7;stroke-width:1}
+.frame{fill:none;stroke:#1a1a1a;stroke-width:2}
+.halo{paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round}
+</style>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker>
+<pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d93025" stroke-width="2"/></pattern>
+</defs>
+<rect x="0" y="0" width="1560" height="760" fill="#ffffff"/>
+<text x="30.0" y="40.0" class="title">Audio Buddy PCB placement - 65 x 45 mm, scale 10 px = 1 mm</text>
+<text x="30.0" y="62.0" class="note">Both views seen from the TOP (bottom side shown X-ray, not mirrored). Origin = top-left corner.</text>
+<text x="70.0" y="96.0" class="h2">TOP side (L1) - user interface</text>
+<rect x="70.0" y="110.0" width="650.0" height="450.0" rx="30"  style="fill:#2f6f3e;stroke:#0d3317;stroke-width:2"/>
+<rect x="640.0" y="220.0" width="80.0" height="230.0" rx="0"  style="fill:url(#hatch);stroke:#d93025;stroke-width:2;stroke-dasharray:6 4"/>
+<rect x="140.0" y="140.0" width="345.0" height="230.0" rx="2"  style="fill:#d7e3fc;stroke:#111;stroke-width:1.2"/>
+<text x="312.5" y="253.0" text-anchor="middle" style="font-size:12px;font-weight:bold">DS1</text>
+<text x="312.5" y="268.0" text-anchor="middle" style="font-size:10px">OLED 1.3in (glass area)</text>
+<rect x="510.0" y="140.0" width="120.0" height="120.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="570.0" y="198.0" text-anchor="middle" style="font-size:12px;font-weight:bold">SW7</text>
+<text x="570.0" y="213.0" text-anchor="middle" style="font-size:10px">EC11 encoder</text>
+<rect x="500.0" y="300.0" width="60.0" height="60.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="530.0" y="328.0" text-anchor="middle" style="font-size:9px;font-weight:bold">SW5</text>
+<text x="530.0" y="343.0" text-anchor="middle" style="font-size:10px">MENU</text>
+<rect x="570.0" y="300.0" width="60.0" height="60.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="600.0" y="328.0" text-anchor="middle" style="font-size:9px;font-weight:bold">SW6</text>
+<text x="600.0" y="343.0" text-anchor="middle" style="font-size:10px">BT</text>
+<rect x="140.0" y="420.0" width="60.0" height="60.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="170.0" y="448.0" text-anchor="middle" style="font-size:9px;font-weight:bold">SW2</text>
+<text x="170.0" y="463.0" text-anchor="middle" style="font-size:10px">PREV</text>
+<rect x="240.0" y="420.0" width="60.0" height="60.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="270.0" y="448.0" text-anchor="middle" style="font-size:9px;font-weight:bold">SW1</text>
+<text x="270.0" y="463.0" text-anchor="middle" style="font-size:10px">PLAY</text>
+<rect x="340.0" y="420.0" width="60.0" height="60.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="370.0" y="448.0" text-anchor="middle" style="font-size:9px;font-weight:bold">SW3</text>
+<text x="370.0" y="463.0" text-anchor="middle" style="font-size:10px">NEXT</text>
+<rect x="440.0" y="420.0" width="60.0" height="60.0" rx="2"  style="fill:#fde2c8;stroke:#111;stroke-width:1.2"/>
+<text x="470.0" y="448.0" text-anchor="middle" style="font-size:9px;font-weight:bold">SW4</text>
+<text x="470.0" y="463.0" text-anchor="middle" style="font-size:10px">PRACT</text>
+<rect x="645.0" y="170.0" width="16.0" height="15.0" rx="2"  style="fill:#ffd0d0;stroke:#111;stroke-width:1.2"/>
+<text x="653.0" y="180.5" text-anchor="middle" style="font-size:9px;font-weight:bold">D1</text>
+<rect x="510.0" y="390.0" width="120.0" height="30.0" rx="2"  style="fill:#eeeeee;stroke:#111;stroke-width:1.2"/>
+<text x="570.0" y="408.0" text-anchor="middle" style="font-size:12px;font-weight:bold">C53-61</text>
+<circle cx="105.0" cy="145.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="105.0" cy="145.0" r="11.0" style="fill:#ffffff"/>
+<circle cx="685.0" cy="145.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="685.0" cy="145.0" r="11.0" style="fill:#ffffff"/>
+<circle cx="105.0" cy="525.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="105.0" cy="525.0" r="11.0" style="fill:#ffffff"/>
+<circle cx="685.0" cy="525.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="685.0" cy="525.0" r="11.0" style="fill:#ffffff"/>
+<line class="wire" x1="70.0" y1="582.0" x2="720.0" y2="582.0" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="395.0" y="600.0" text-anchor="middle" style="font-size:12px">65.0 mm</text>
+<line class="wire" x1="48.0" y1="110.0" x2="48.0" y2="560.0" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="40.0" y="335.0" text-anchor="middle" style="font-size:12px" transform="rotate(-90 40.0 335.0)">45.0 mm</text>
+<text x="840.0" y="96.0" class="h2">BOTTOM side (L4) - electronics</text>
+<rect x="840.0" y="110.0" width="650.0" height="450.0" rx="30"  style="fill:#2f6f3e;stroke:#0d3317;stroke-width:2"/>
+<rect x="1410.0" y="220.0" width="80.0" height="230.0" rx="0"  style="fill:url(#hatch);stroke:#d93025;stroke-width:2;stroke-dasharray:6 4"/>
+<rect x="1040.0" y="240.0" width="160.0" height="160.0" rx="2"  style="fill:#d7e3fc;stroke:#111;stroke-width:1.2"/>
+<text x="1120.0" y="318.0" text-anchor="middle" style="font-size:12px;font-weight:bold">U1</text>
+<text x="1120.0" y="333.0" text-anchor="middle" style="font-size:10px">STM32F407 LQFP100</text>
+<rect x="920.0" y="270.0" width="50.0" height="50.0" rx="2"  style="fill:#d4f0dc;stroke:#111;stroke-width:1.2"/>
+<text x="945.0" y="293.0" text-anchor="middle" style="font-size:9px;font-weight:bold">U3</text>
+<text x="945.0" y="308.0" text-anchor="middle" style="font-size:10px">WM8960</text>
+<rect x="1221.0" y="260.0" width="269.0" height="130.0" rx="2"  style="fill:#eadcf8;stroke:#111;stroke-width:1.2"/>
+<text x="1355.5" y="323.0" text-anchor="middle" style="font-size:12px;font-weight:bold">U4</text>
+<text x="1355.5" y="338.0" text-anchor="middle" style="font-size:10px">FSC-BT1036C</text>
+<rect x="1430.0" y="260.0" width="60.0" height="130.0" rx="0"  style="fill:#c9b3e6;fill-opacity:0.6;stroke:#5b2d91;stroke-width:1.5"/>
+<text x="1460.0" y="325.0" text-anchor="middle" style="font-size:11px" transform="rotate(-90 1460.0 325.0)">antenna</text>
+<rect x="840.0" y="180.0" width="120.0" height="60.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="900.0" y="208.0" text-anchor="middle" style="font-size:12px;font-weight:bold">J4</text>
+<text x="900.0" y="223.0" text-anchor="middle" style="font-size:10px">TRRS jack</text>
+<rect x="1100.0" y="110.0" width="90.0" height="75.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="1145.0" y="145.5" text-anchor="middle" style="font-size:12px;font-weight:bold">J5</text>
+<text x="1145.0" y="160.5" text-anchor="middle" style="font-size:10px">USB-C</text>
+<rect x="910.0" y="420.0" width="140.0" height="140.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="980.0" y="488.0" text-anchor="middle" style="font-size:12px;font-weight:bold">J3</text>
+<text x="980.0" y="503.0" text-anchor="middle" style="font-size:10px">microSD</text>
+<rect x="1340.0" y="130.0" width="60.0" height="45.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="1370.0" y="150.5" text-anchor="middle" style="font-size:9px;font-weight:bold">J6</text>
+<text x="1370.0" y="165.5" text-anchor="middle" style="font-size:10px">BAT JST-PH</text>
+<rect x="860.0" y="340.0" width="40.0" height="40.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="880.0" y="358.0" text-anchor="middle" style="font-size:9px;font-weight:bold">J8</text>
+<text x="880.0" y="373.0" text-anchor="middle" style="font-size:10px">SPK</text>
+<rect x="1070.0" y="440.0" width="100.0" height="40.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="1120.0" y="458.0" text-anchor="middle" style="font-size:12px;font-weight:bold">J1</text>
+<text x="1120.0" y="473.0" text-anchor="middle" style="font-size:10px">SWD</text>
+<rect x="1070.0" y="500.0" width="100.0" height="25.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="1120.0" y="515.5" text-anchor="middle" style="font-size:12px;font-weight:bold">J2</text>
+<rect x="1250.0" y="490.0" width="102.0" height="25.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="1301.0" y="505.5" text-anchor="middle" style="font-size:12px;font-weight:bold">J7</text>
+<rect x="1205.0" y="135.0" width="30.0" height="30.0" rx="2"  style="fill:#d4f0dc;stroke:#111;stroke-width:1.2"/>
+<text x="1220.0" y="153.0" text-anchor="middle" style="font-size:9px;font-weight:bold">U6</text>
+<rect x="1260.0" y="120.0" width="65.0" height="70.0" rx="2"  style="fill:#d4f0dc;stroke:#111;stroke-width:1.2"/>
+<text x="1292.5" y="153.0" text-anchor="middle" style="font-size:12px;font-weight:bold">U2</text>
+<text x="1292.5" y="168.0" text-anchor="middle" style="font-size:10px">LDO</text>
+<rect x="995.0" y="255.0" width="32.0" height="25.0" rx="2"  style="fill:#fff2b3;stroke:#111;stroke-width:1.2"/>
+<text x="1011.0" y="270.5" text-anchor="middle" style="font-size:9px;font-weight:bold">Y1</text>
+<rect x="995.0" y="295.0" width="32.0" height="15.0" rx="2"  style="fill:#fff2b3;stroke:#111;stroke-width:1.2"/>
+<text x="1011.0" y="305.5" text-anchor="middle" style="font-size:9px;font-weight:bold">Y2</text>
+<rect x="1180.0" y="440.0" width="60.0" height="60.0" rx="2"  style="fill:#ffd0d0;stroke:#111;stroke-width:1.2"/>
+<text x="1210.0" y="468.0" text-anchor="middle" style="font-size:9px;font-weight:bold">M1</text>
+<text x="1210.0" y="483.0" text-anchor="middle" style="font-size:10px">vib motor</text>
+<rect x="980.0" y="110.0" width="70.0" height="30.0" rx="2"  style="fill:#e0e0e0;stroke:#111;stroke-width:1.2"/>
+<text x="1015.0" y="128.0" text-anchor="middle" style="font-size:12px;font-weight:bold">SW9</text>
+<rect x="860.0" y="280.0" width="38.0" height="30.0" rx="2"  style="fill:#d4f0dc;stroke:#111;stroke-width:1.2"/>
+<text x="879.0" y="298.0" text-anchor="middle" style="font-size:9px;font-weight:bold">MK1</text>
+<rect x="860.0" y="245.0" width="50.0" height="25.0" rx="2"  style="fill:#d4f0dc;stroke:#111;stroke-width:1.2"/>
+<text x="885.0" y="260.5" text-anchor="middle" style="font-size:9px;font-weight:bold">C40/41</text>
+<circle cx="875.0" cy="145.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="875.0" cy="145.0" r="11.0" style="fill:#ffffff"/>
+<circle cx="1455.0" cy="145.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="1455.0" cy="145.0" r="11.0" style="fill:#ffffff"/>
+<circle cx="875.0" cy="525.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="875.0" cy="525.0" r="11.0" style="fill:#ffffff"/>
+<circle cx="1455.0" cy="525.0" r="22.0" style="fill:#c9a227;stroke:#6b5300;stroke-width:1"/>
+<circle cx="1455.0" cy="525.0" r="11.0" style="fill:#ffffff"/>
+<line class="wire" x1="840.0" y1="582.0" x2="1490.0" y2="582.0" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="1165.0" y="600.0" text-anchor="middle" style="font-size:12px">65.0 mm</text>
+<line class="wire" x1="818.0" y1="110.0" x2="818.0" y2="560.0" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="810.0" y="335.0" text-anchor="middle" style="font-size:12px" transform="rotate(-90 810.0 335.0)">45.0 mm</text>
+<rect x="70.0" y="620.0" width="1420.0" height="88.0" rx="6"  style="fill:#f4f8ff;stroke:#5f6b7a;stroke-width:1"/>
+<text x="80.0" y="642.0" class="h2">Placement rules</text>
+<text x="80.0" y="664.0" class="note">Red hatched = BT module antenna keep-out x 57-65 mm, y 11-34 mm: no copper on ANY layer and no other parts; only the module&#x27;s antenna end sits there.</text>
+<text x="80.0" y="682.0" class="note">Analog corner (left third, bottom side): WM8960, jack, HP caps, mic. SD, BT module and I2S clock routing stay right of x = 18 mm (crystals excepted).</text>
+<text x="80.0" y="700.0" class="note">Crystals Y1/Y2 within 5 mm of U1 pins 12-13 / 8-9. Mounting holes M2 (2.2 mm plated, 4.4 mm pad) to GND. Corner radius 3 mm.</text>
+</svg>

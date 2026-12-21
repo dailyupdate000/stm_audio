@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Buddy Remote</title>
+<!--
+  Offline Web Bluetooth remote for Audio Buddy (no external resources).
+  Works in Chrome / Edge on Android, Windows, macOS, ChromeOS and Linux.
+  Web Bluetooth needs a secure context: open it from https:// or
+  http://localhost (e.g. `py -m http.server` in this folder, then
+  http://localhost:8000). Desktop Chrome usually also allows file://.
+  Protocol v3 (text messages over the FSC-BT1036C transparent BLE service
+  FFF0): shared/remote_protocol.h, docs/ble_gatt.md.
+-->
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5b6470;
+    --line: #d9dde3; --accent: #1f6feb; --accent-text: #ffffff;
+    --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --card: #171b21; --text: #e6e9ed; --muted: #9aa4b1;
+      --line: #2a313a; --accent: #4c8dff; --accent-text: #0b0d10;
+      --ok: #3fb950; --warn: #d29922; --bad: #f85149;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.25rem; margin: 4px 0 12px; display: flex; align-items: center; gap: 10px; }
+  h2 { font-size: .95rem; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 14px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  button {
+    font: inherit; min-height: 48px; padding: 8px 12px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  .title { font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 8px 0 4px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; margin: 10px 0 0; }
+  dt { color: var(--muted); font-size: .8rem; }
+  dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  label { display: block; font-size: .9rem; margin-bottom: 4px; }
+  input[type=range] { width: 100%; min-height: 32px; accent-color: var(--accent); }
+  input[type=number] { font: inherit; width: 90px; min-height: 44px; padding: 6px 8px;
+                       border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+  .slider-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .value { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #alerts { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
+  #alerts li { padding: 6px 0; border-top: 1px solid var(--line); font-size: .92rem; }
+  #alerts li:first-child { border-top: 0; }
+  .score-good { color: var(--ok); } .score-mid { color: var(--warn); } .score-bad { color: var(--bad); }
+  #support { display: none; color: var(--bad); }
+  #resultCanvas { width: 100%; height: 190px; display: block; margin: 8px 0 4px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+  .legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  #segList { margin: 8px 0 0; padding-left: 18px; font-size: .92rem; }
+  .big { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="dot" id="dot" aria-hidden="true"></span> Audio Buddy Remote</h1>
+
+  <section aria-labelledby="h-conn">
+    <h2 id="h-conn">Connection</h2>
+    <p id="support" role="alert">This browser does not support Web Bluetooth. Use Chrome or Edge on Android, Windows, macOS or ChromeOS, opened from https:// or localhost.</p>
+    <div class="row">
+      <button class="primary" id="btnConnect">Connect</button>
+      <button id="btnDisconnect" disabled>Disconnect</button>
+      <span class="muted" id="connText" role="status" aria-live="polite">Not connected</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-now">
+    <h2 id="h-now">Now playing</h2>
+    <div class="title" id="title">–</div>
+    <div class="bar" role="progressbar" aria-label="Playback position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progressFill"></div></div>
+    <div class="row muted"><span id="pos">0:00</span><span>/</span><span id="dur">0:00</span><span style="margin-left:auto" id="state">stopped</span></div>
+    <dl>
+      <div><dt>Speed</dt><dd id="stSpeed">–</dd></div>
+      <div><dt>Volume</dt><dd id="stVolume">–</dd></div>
+      <div><dt>Battery</dt><dd id="stBattery">–</dd></div>
+      <div><dt>Last score</dt><dd id="stScore">–</dd></div>
+      <div><dt>Vibration timer</dt><dd id="stVib">–</dd></div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="h-play">
+    <h2 id="h-play">Playback</h2>
+    <div class="grid">
+      <button data-cmd="4" aria-label="Previous">⏮ Prev</button>
+      <button data-cmd="1" class="primary" aria-label="Play or pause">⏯ Play</button>
+      <button data-cmd="2" aria-label="Stop">⏹ Stop</button>
+      <button data-cmd="3" aria-label="Next">Next ⏭</button>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <button data-cmd="13" data-arg="-10" aria-label="Back 10 seconds">−10 s</button>
+      <button data-cmd="9" aria-label="A-B repeat: set A, set B, clear">A‑B</button>
+      <button data-cmd="15" aria-label="Save bookmark">Bookmark</button>
+      <button data-cmd="13" data-arg="10" aria-label="Forward 10 seconds">+10 s</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-speed">
+    <h2 id="h-speed">Speed and volume</h2>
+    <div class="slider-head"><label for="speed">Speed (pitch unchanged)</label><span class="value" id="speedVal">1.00×</span></div>
+    <input type="range" id="speed" min="50" max="200" step="5" value="100">
+    <div class="grid3" style="margin:6px 0 14px">
+      <button data-cmd="7" aria-label="Slower">− Slower</button>
+      <button id="speedReset" aria-label="Normal speed">1.00×</button>
+      <button data-cmd="6" aria-label="Faster">Faster +</button>
+    </div>
+    <div class="slider-head"><label for="volume">Volume</label><span class="value" id="volVal">50 %</span></div>
+    <input type="range" id="volume" min="0" max="100" step="1" value="50">
+  </section>
+
+  <section aria-labelledby="h-practice">
+    <h2 id="h-practice">Practice</h2>
+    <div class="grid3">
+      <button data-cmd="10" class="primary">Practice phrase</button>
+      <button data-cmd="14">Replay wrong part</button>
+      <button data-cmd="11">Record</button>
+    </div>
+    <div class="grid3" style="margin-top:8px">
+      <button data-cmd="16" data-arg="2" aria-label="Gap mode on or off: pause after every phrase">Gap mode</button>
+      <button data-cmd="17" aria-label="Practise the most urgent phrase of the review list">Review due</button>
+      <button data-cmd="18" aria-label="Show words or melody on the device">Words / melody</button>
+    </div>
+  </section>
+
+  <!-- Detailed practice result ('R' message, shared/remote_protocol.h).
+       Picture of this panel: docs/images/phone_result.svg -->
+  <section aria-labelledby="h-result">
+    <h2 id="h-result">Last practice result</h2>
+    <p class="muted" id="resNone">Practise a phrase: the details appear here.</p>
+    <div id="resBody" hidden>
+      <div class="row">
+        <div><div class="muted">Words</div><div class="big" id="resScore">–</div></div>
+        <div><div class="muted">Melody</div><div class="big" id="resPitch">–</div></div>
+        <div><div class="muted">Your speed</div><div class="big" id="resSpeed">–</div></div>
+      </div>
+      <div class="muted" id="resWhere"></div>
+      <canvas id="resultCanvas" role="img" aria-label="Timeline of the phrase and melody curves"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--ok)"></i>right</span>
+        <span><i style="background:var(--bad)"></i>wrong</span>
+        <span><i style="background:var(--warn)"></i>missing</span>
+        <span><i style="background:#8250df"></i>extra</span>
+        <span><i style="background:var(--line)"></i>pause</span>
+        <span>· · · original melody</span><span>─ your melody</span>
+      </div>
+      <div id="resEnding" style="margin-top:6px"></div>
+      <ol id="segList"></ol>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-vib">
+    <h2 id="h-vib">Vibration timer</h2>
+    <div class="row">
+      <label for="vibMin" class="sr-only">Minutes</label>
+      <input type="number" id="vibMin" min="1" max="240" value="25" inputmode="numeric">
+      <span class="muted">min</span>
+      <button id="vibSet" class="primary">Start</button>
+      <button id="vibOff">Off</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">The device vibrates every N minutes. This page also vibrates the phone when an alert arrives.</p>
+  </section>
+
+  <section aria-labelledby="h-alerts">
+    <h2 id="h-alerts">Alerts</h2>
+    <ul id="alerts" aria-live="polite"><li class="muted">No alerts yet.</li></ul>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- Protocol constants (keep in sync with shared/remote_protocol.h) ----
+// Protocol v3: the Bluetooth module FSC-BT1036C offers a "transparent" BLE
+// service. Everything travels as text messages through two characteristics:
+//   FFF2 (write)   phone -> device      FFF1 (notify)  device -> phone
+// Message = <type letter><payload as hex><checksum, 2 hex>;
+//   checksum = (type code + sum of payload bytes) & 0xFF
+// Types: C command, H hello (asks for V + S + last R), V version, S status,
+//        A alert, R practice result. A long message arrives in several
+//        notifications; collect characters until ';'.
+const SVC = 0xfff0, NOTIFY = 0xfff1, WRITE = 0xfff2;
+const PROTOCOL = 3;
+const RC = { PLAY_PAUSE:1, STOP:2, NEXT:3, PREV:4, SPEED_SET:5, SPEED_UP:6, SPEED_DOWN:7,
+             VOLUME_SET:8, AB_REPEAT:9, PRACTICE:10, RECORD:11, VIB_TIMER:12, SEEK_REL:13,
+             REPLAY_ERROR:14, BOOKMARK:15, GAP_MODE:16, REVIEW:17, PITCH_VIEW:18 };
+const RESULT_SIZE = 158, RESULT_BINS = 64, MELODY_BINS = 32, RESULT_SEGS = 8, PITCH_NONE = -128;
+const KIND_NAMES = ["right", "wrong", "missing", "extra", "pause"];
+const PLAY_STATES = ["stopped", "playing", "paused", "recording", "practice"];
+const ALERT_KINDS = { 1: "Timer", 2: "Practice result", 3: "Low battery", 4: "Track finished" };
+const VIBRATE = { 1: [400, 200, 400], 2: [150, 100, 150], 3: [800], 4: [200] };
+
+// ---- State ---------------------------------------------------------------
+let device = null, ctrlChar = null, busy = Promise.resolve(), rxText = "";
+const $ = (id) => document.getElementById(id);
+
+// ---- Helpers ---------------------------------------------------------------
+function fmtTime(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+function cString(view, off, len) {
+  const bytes = new Uint8Array(view.buffer, view.byteOffset + off, Math.max(0, Math.min(len, view.byteLength - off)));
+  let end = bytes.indexOf(0); if (end < 0) end = bytes.length;
+  return new TextDecoder("utf-8").decode(bytes.subarray(0, end));
+}
+function setConnected(on, text) {
+  $("dot").classList.toggle("on", on);
+  $("connText").textContent = text;
+  $("btnConnect").disabled = on;
+  $("btnDisconnect").disabled = !on;
+  document.querySelectorAll("[data-cmd], #speed, #volume, #speedReset, #vibSet, #vibOff")
+    .forEach((el) => (el.disabled = !on));
+}
+
+// ---- Message framing (remote_encode / remote_decoder_feed in C) -----------
+const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, "0");
+function encode(type, bytes) {
+  let sum = type.charCodeAt(0), s = type;
+  for (const b of bytes) { s += hex2(b); sum += b; }
+  return s + hex2(sum & 0xff) + ";";
+}
+// Returns {type, view} or null if the message is damaged.
+function decode(msg) {
+  msg = msg.replace(/[\s]/g, "");
+  if (msg.length < 3 || (msg.length - 1) % 2 || !/^[A-Z][0-9A-Fa-f]*$/.test(msg)) return null;
+  const type = msg[0], n = (msg.length - 3) / 2, bytes = new Uint8Array(n);
+  let sum = type.charCodeAt(0);
+  for (let i = 0; i < n; i++) { bytes[i] = parseInt(msg.substr(1 + 2 * i, 2), 16); sum += bytes[i]; }
+  if ((sum & 0xff) !== parseInt(msg.substr(1 + 2 * n, 2), 16)) return null;
+  return { type, view: new DataView(bytes.buffer) };
+}
+
+// Writes are serialised (GATT allows one operation at a time) and cut into
+// 20-byte pieces, which fit any MTU. The device joins them up to ';'.
+function sendText(text) {
+  if (!ctrlChar) return Promise.resolve();
+  const enc = new TextEncoder().encode(text);
+  for (let i = 0; i < enc.length; i += 20) {
+    const piece = enc.slice(i, i + 20);
+    busy = busy.then(() =>
+      (ctrlChar.writeValueWithoutResponse ? ctrlChar.writeValueWithoutResponse(piece) : ctrlChar.writeValue(piece))
+    ).catch((e) => console.warn("write failed", e));
+  }
+  return busy;
+}
+// struct link_remote_cmd (packed, LE): u8 cmd, i16 arg
+function send(cmd, arg = 0) {
+  const a = arg & 0xffff;
+  return sendText(encode("C", [cmd, a & 0xff, a >> 8]));
+}
+
+function onNotify(view) {
+  rxText += new TextDecoder("ascii").decode(view);
+  if (rxText.length > 4000) rxText = "";                  // garbage without ';'
+  let end;
+  while ((end = rxText.search(/[;\n]/)) >= 0) {
+    const m = decode(rxText.slice(0, end));
+    rxText = rxText.slice(end + 1);
+    if (!m) { if (end > 0) console.warn("damaged message dropped"); continue; }
+    if (m.type === "S") onStatus(m.view);
+    else if (m.type === "A") onAlert(m.view);
+    else if (m.type === "R" && m.view.byteLength >= RESULT_SIZE) showResult(parseResult(m.view));
+    else if (m.type === "V" && m.view.byteLength >= 3) {
+      const v = m.view;
+      $("connText").textContent = `Connected to ${device.name || "Audio Buddy"} · firmware ${v.getUint8(1)}.${v.getUint8(2)}` +
+        (v.getUint8(0) !== PROTOCOL ? ` · protocol v${v.getUint8(0)}, app v${PROTOCOL}: update one of them` : "");
+    }
+  }
+}
+
+// ---- Status / alert parsing -------------------------------------------------
+// struct link_status (packed, LE): u8 play_state, u8 battery_pct, u16 speed_x100,
+// u16 volume_pct, u32 position_ms, u32 duration_ms, u8 last_score, u8 vib_timer_min, char title[32]
+function onStatus(view) {
+  if (view.byteLength < 16) return;
+  const st = {
+    play: view.getUint8(0), batt: view.getUint8(1), speed: view.getUint16(2, true),
+    vol: view.getUint16(4, true), pos: view.getUint32(6, true), dur: view.getUint32(10, true),
+    score: view.getUint8(14), vib: view.getUint8(15), title: cString(view, 16, 32),
+  };
+  $("title").textContent = st.title || "–";
+  $("state").textContent = PLAY_STATES[st.play] || `state ${st.play}`;
+  $("pos").textContent = fmtTime(st.pos);
+  $("dur").textContent = fmtTime(st.dur);
+  const pct = st.dur ? Math.min(100, (100 * st.pos) / st.dur) : 0;
+  $("progressFill").style.width = pct + "%";
+  $("progress").setAttribute("aria-valuenow", Math.round(pct));
+  $("stSpeed").textContent = (st.speed / 100).toFixed(2) + "×";
+  $("stVolume").textContent = st.vol + " %";
+  $("stBattery").textContent = st.batt + " %";
+  const sc = $("stScore");
+  sc.textContent = st.score === 255 ? "–" : String(st.score);
+  sc.className = st.score === 255 ? "" : st.score >= 80 ? "score-good" : st.score >= 50 ? "score-mid" : "score-bad";
+  $("stVib").textContent = st.vib ? `every ${st.vib} min` : "off";
+  // Reflect device state in the controls unless the user is dragging them.
+  if (document.activeElement !== $("speed")) { $("speed").value = st.speed; $("speedVal").textContent = (st.speed / 100).toFixed(2) + "×"; }
+  if (document.activeElement !== $("volume")) { $("volume").value = st.vol; $("volVal").textContent = st.vol + " %"; }
+}
+
+// struct link_alert (packed, LE): u8 kind, u8 pattern, u16 value, char text[32]
+function onAlert(view) {
+  if (view.byteLength < 4) return;
+  const kind = view.getUint8(0), value = view.getUint16(2, true), text = cString(view, 4, 32);
+  const li = document.createElement("li");
+  const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  let msg = `${when} · ${ALERT_KINDS[kind] || "Alert " + kind}`;
+  if (kind === 2) msg += ` · score ${value}`;
+  if (text) msg += ` · ${text}`;
+  li.textContent = msg;
+  const list = $("alerts");
+  if (list.firstElementChild && list.firstElementChild.classList.contains("muted")) list.innerHTML = "";
+  list.prepend(li);
+  if (navigator.vibrate) navigator.vibrate(VIBRATE[kind] || [300]);
+}
+
+// ---- Practice result ---------------------------------------------------------
+// struct link_result (packed, LE, 158 bytes; shared/remote_protocol.h):
+//   0 u8 status   1 u8 score   2 u8 n_seg   3 u8 pitch_score (255 = none)
+//   4 i8 end_ref  5 i8 end_user  6 u16 user_speed_x100  8 u32 phrase_start_ms
+//  12 u16 phrase_len_ms  14 u8 timeline[32] (2 x 4 bit per byte, low nibble first)
+//  46 seg[8] x {u16 start, u16 end, u8 kind, u8 severity}   (ms from phrase start)
+//  94 i8 melody_ref[32]  126 i8 melody_user[32]   (half-semitones, -128 = unvoiced)
+let lastResult = null;
+function parseResult(v) {
+  const r = {
+    status: v.getUint8(0), score: v.getUint8(1), nSeg: Math.min(v.getUint8(2), RESULT_SEGS),
+    pitch: v.getUint8(3), endRef: v.getInt8(4), endUser: v.getInt8(5),
+    speed: v.getUint16(6, true), start: v.getUint32(8, true), len: v.getUint16(12, true),
+    timeline: [], seg: [], melRef: [], melUser: [],
+  };
+  for (let b = 0; b < RESULT_BINS; b++) r.timeline.push((v.getUint8(14 + (b >> 1)) >> ((b & 1) * 4)) & 15);
+  for (let k = 0; k < r.nSeg; k++) {
+    const o = 46 + k * 6;
+    r.seg.push({ a: v.getUint16(o, true), b: v.getUint16(o + 2, true), kind: v.getUint8(o + 4), sev: v.getUint8(o + 5) });
+  }
+  for (let b = 0; b < MELODY_BINS; b++) { r.melRef.push(v.getInt8(94 + b)); r.melUser.push(v.getInt8(126 + b)); }
+  return r;
+}
+
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function kindColour(k) {
+  return [css("--ok"), css("--bad"), css("--warn"), "#8250df", css("--line")][k] || css("--line");
+}
+
+// Canvas: top = timeline bar (one cell per bin), below = melody plot.
+// Both curves are relative to each speaker's own usual pitch, so a man can
+// copy a woman's melody: only the up and down movement is compared.
+function drawResult(r) {
+  const c = $("resultCanvas"), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const cell = w / RESULT_BINS;
+  r.timeline.forEach((k, i) => { g.fillStyle = kindColour(k); g.fillRect(i * cell, 0, Math.ceil(cell), 18); });
+
+  const top = 30, bottom = h - 16, mid = (top + bottom) / 2, span = 24;   // +-12 semitones
+  const y = (hs) => Math.max(top, Math.min(bottom, mid - (hs / span) * (bottom - top) / 2));
+  g.strokeStyle = css("--line"); g.lineWidth = 1; g.setLineDash([2, 4]);
+  g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
+  g.fillStyle = css("--muted"); g.font = "11px system-ui, sans-serif";
+  g.fillText("your usual pitch", 4, mid - 4);
+  g.fillText("higher ↑", 4, top + 10); g.fillText("lower ↓", 4, bottom + 12);
+
+  const step = w / MELODY_BINS;
+  const curve = (vals, dash, colour, width) => {
+    g.setLineDash(dash); g.strokeStyle = colour; g.lineWidth = width; g.beginPath();
+    let pen = false;
+    vals.forEach((v, i) => {
+      if (v === PITCH_NONE) { pen = false; return; }
+      const x = (i + .5) * step;
+      if (pen) g.lineTo(x, y(v)); else g.moveTo(x, y(v));
+      pen = true;
+    });
+    g.stroke();
+  };
+  if (r.pitch !== 255) {
+    curve(r.melRef, [2, 4], css("--muted"), 2.5);
+    curve(r.melUser, [], css("--accent"), 2.5);
+  } else {
+    g.setLineDash([]); g.fillStyle = css("--muted");
+    g.fillText("melody not measured (switched off, or too little voiced speech)", 4, mid + 18);
+  }
+  g.setLineDash([]);
+}
+
+function showResult(r) {
+  lastResult = r;
+  $("resNone").hidden = true; $("resBody").hidden = false;
+  const msgs = { 1: "No voice heard - check the microphone.", 2: "The original has no speech here." };
+  if (r.status) { $("resNone").hidden = false; $("resNone").textContent = msgs[r.status] || `Status ${r.status}`; $("resBody").hidden = true; return; }
+  const sc = $("resScore"); sc.textContent = r.score;
+  sc.className = "big " + (r.score >= 80 ? "score-good" : r.score >= 50 ? "score-mid" : "score-bad");
+  const pc = $("resPitch"); pc.textContent = r.pitch === 255 ? "–" : r.pitch;
+  pc.className = "big " + (r.pitch === 255 ? "" : r.pitch >= 80 ? "score-good" : r.pitch >= 50 ? "score-mid" : "score-bad");
+  $("resSpeed").textContent = (r.speed / 100).toFixed(2) + "×";
+  $("resWhere").textContent = `Phrase at ${fmtTime(r.start)}, ${(r.len / 1000).toFixed(1)} s long`;
+  const dir = (d) => (d > 0 ? "rises" : d < 0 ? "falls" : "stays flat");
+  $("resEnding").textContent = r.pitch === 255 || !r.endRef ? "" :
+    r.endUser === r.endRef ? `✔ Ending ${dir(r.endRef)} like the original.` :
+    `✘ The original ${dir(r.endRef)} at the end (question or statement?) - yours ${dir(r.endUser)}.`;
+  const list = $("segList"); list.innerHTML = "";
+  r.seg.forEach((s) => {
+    const li = document.createElement("li");
+    li.textContent = `${(s.a / 1000).toFixed(1)}–${(s.b / 1000).toFixed(1)} s: ${KIND_NAMES[s.kind] || s.kind}` +
+                     ` (${["", "light", "clear", "strong"][s.sev] || s.sev})`;
+    list.append(li);
+  });
+  if (!r.seg.length) { const li = document.createElement("li"); li.textContent = "No mistakes found."; list.append(li); }
+  drawResult(r);
+}
+
+window.addEventListener("resize", () => lastResult && !lastResult.status && drawResult(lastResult));
+
+// ---- Connect / disconnect ------------------------------------------------------
+async function connect() {
+  try {
+    $("connText").textContent = "Choose the device…";
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SVC] }, { namePrefix: "AudioBuddy" }],
+      optionalServices: [SVC],
+    });
+    device.addEventListener("gattserverdisconnected", () => {
+      ctrlChar = null;
+      setConnected(false, "Disconnected");
+    });
+    $("connText").textContent = "Connecting…";
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    ctrlChar = await svc.getCharacteristic(WRITE);
+    const notify = await svc.getCharacteristic(NOTIFY);
+    rxText = "";
+    notify.addEventListener("characteristicvaluechanged", (e) => onNotify(e.target.value));
+    await notify.startNotifications();
+    setConnected(true, `Connected to ${device.name || "Audio Buddy"}`);
+    sendText(encode("H", []));                            // device answers with V, S and the last R
+  } catch (e) {
+    ctrlChar = null;
+    setConnected(false, e.name === "NotFoundError" ? "Not connected" : `Error: ${e.message}`);
+  }
+}
+
+// ---- Wire up the UI ------------------------------------------------------------
+if (!("bluetooth" in navigator)) {
+  $("support").style.display = "block";
+  $("btnConnect").disabled = true;
+}
+setConnected(false, "Not connected");
+$("btnConnect").disabled = !("bluetooth" in navigator);
+
+$("btnConnect").addEventListener("click", connect);
+$("btnDisconnect").addEventListener("click", () => device && device.gatt.connected && device.gatt.disconnect());
+
+document.querySelectorAll("[data-cmd]").forEach((b) =>
+  b.addEventListener("click", () => send(Number(b.dataset.cmd), Number(b.dataset.arg || 0))));
+
+let speedTimer = 0;
+$("speed").addEventListener("input", (e) => {
+  const v = Number(e.target.value);
+  $("speedVal").textContent = (v / 100).toFixed(2) + "×";
+  clearTimeout(speedTimer);
+  speedTimer = setTimeout(() => send(RC.SPEED_SET, v), 120);   // throttle while dragging
+});
+$("speedReset").addEventListener("click", () => {
+  $("speed").value = 100; $("speedVal").textContent = "1.00×"; send(RC.SPEED_SET, 100);
+});
+
+let volTimer = 0;
+$("volume").addEventListener("input", (e) => {
+  const v = Number(e.target.value);
+  $("volVal").textContent = v + " %";
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => send(RC.VOLUME_SET, v), 120);
+});
+
+$("vibSet").addEventListener("click", () => {
+  const m = Math.max(1, Math.min(240, Math.round(Number($("vibMin").value) || 0)));
+  $("vibMin").value = m;
+  send(RC.VIB_TIMER, m);
+});
+$("vibOff").addEventListener("click", () => send(RC.VIB_TIMER, 0));
+
+// Keyboard shortcuts on desktop: space = play/pause, arrows = prev/next, +/- = speed.
+document.addEventListener("keydown", (e) => {
+  if (!ctrlChar || ["INPUT", "BUTTON"].includes(e.target.tagName)) return;
+  const map = { " ": RC.PLAY_PAUSE, ArrowLeft: RC.PREV, ArrowRight: RC.NEXT, "+": RC.SPEED_UP, "-": RC.SPEED_DOWN };
+  if (e.key in map) { e.preventDefault(); send(map[e.key]); }
+});
+</script>
+</body>
+</html>

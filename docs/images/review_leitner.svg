@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="900" height="360" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Review list — spaced repetition with Leitner boxes (practice/review.c)</text>
+<text x="20" y="56" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Every practised phrase is in the history (stats.csv). Its box = how many times in a row you passed it.</text>
+<rect x="20" y="90" width="96" height="84" rx="8" fill="#fde7e9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="68" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 0</text>
+<text x="68" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">today</text>
+<line x1="116" y1="132" x2="128" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="128" y="90" width="96" height="84" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="176" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 1</text>
+<text x="176" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 1 day</text>
+<line x1="224" y1="132" x2="236" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="236" y="90" width="96" height="84" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="284" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 2</text>
+<text x="284" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 2 days</text>
+<line x1="332" y1="132" x2="344" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="344" y="90" width="96" height="84" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="392" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 3</text>
+<text x="392" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 4 days</text>
+<line x1="440" y1="132" x2="452" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="452" y="90" width="96" height="84" rx="8" fill="#eef8f0" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="500" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 4</text>
+<text x="500" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 8 days</text>
+<line x1="548" y1="132" x2="560" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="560" y="90" width="96" height="84" rx="8" fill="#eef8f0" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="608" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 5</text>
+<text x="608" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 16 days</text>
+<line x1="656" y1="132" x2="668" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="668" y="90" width="96" height="84" rx="8" fill="#eef8f0" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="716" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 6</text>
+<text x="716" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 32 days</text>
+<line x1="764" y1="132" x2="776" y2="132" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="776" y="90" width="96" height="84" rx="8" fill="#eef8f0" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="824" y="116" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Box 7</text>
+<text x="824" y="140" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">after 64 days</text>
+<text x="470" y="200" font-size="13" fill="#1a7f37" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">passed (score ≥ Pass score): one box to the right → seen less often</text>
+<path d="M 806 178 C 760 280, 140 280, 68 180" stroke="#cf222e" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="436" y="272" font-size="13" fill="#cf222e" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">failed: back to Box 0 → due again today</text>
+<text x="20" y="318" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Due list order: lowest box first, then lowest score, then oldest.  MENU &gt; Review (due today), or</text>
+<text x="20" y="338" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the phone button “Review due” starts the most urgent phrase at once (exact start and length are stored).</text>
+</svg>

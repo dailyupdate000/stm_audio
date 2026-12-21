@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+<title>Audio Buddy PCB stackup</title>
+<defs><style>
+text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
+.mono{font-family:'DejaVu Sans Mono',Consolas,monospace}
+.box{fill:#fffbea;stroke:#1a1a1a;stroke-width:1.6}
+.wire{stroke:#1a1a1a;stroke-width:1.2;fill:none}
+.net{font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:11px;fill:#b3261e}
+.pinno{font-size:9px;fill:#555}
+.pinname{font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:11px}
+.ref{font-size:13px;font-weight:bold}
+.val{font-size:11px;fill:#333}
+.title{font-size:22px;font-weight:bold}
+.h2{font-size:15px;font-weight:bold}
+.note{font-size:12px;fill:#333}
+.grid{stroke:#eef2f7;stroke-width:1}
+.frame{fill:none;stroke:#1a1a1a;stroke-width:2}
+.halo{paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round}
+</style>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker>
+<pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d93025" stroke-width="2"/></pattern>
+</defs>
+<rect x="0" y="0" width="900" height="520" fill="#ffffff"/>
+<text x="30.0" y="40.0" class="title">4-layer stackup - 1.6 mm FR-4, ENIG</text>
+<rect x="60.0" y="80.0" width="360.0" height="10.0" rx="0"  style="fill:#2e7d32;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="90.0" style="font-size:13px">Top silkscreen / solder mask</text>
+<rect x="60.0" y="94.0" width="360.0" height="22.0" rx="0"  style="fill:#c77c02;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="110.0" style="font-size:13px">L1  F.Cu  signal + UI parts (35 um)</text>
+<rect x="60.0" y="120.0" width="360.0" height="26.0" rx="0"  style="fill:#e9e2c4;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="138.0" style="font-size:13px">Prepreg 0.10 mm (er 4.5)</text>
+<rect x="60.0" y="150.0" width="360.0" height="22.0" rx="0"  style="fill:#c77c02;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="166.0" style="font-size:13px">L2  In1.Cu  solid GND plane (17 um)</text>
+<rect x="60.0" y="176.0" width="360.0" height="120.0" rx="0"  style="fill:#e9e2c4;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="241.0" style="font-size:13px">Core 1.275 mm</text>
+<rect x="60.0" y="300.0" width="360.0" height="22.0" rx="0"  style="fill:#c77c02;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="316.0" style="font-size:13px">L3  In2.Cu  power: +3V3 / VBAT_SW pours (17 um)</text>
+<rect x="60.0" y="326.0" width="360.0" height="26.0" rx="0"  style="fill:#e9e2c4;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="344.0" style="font-size:13px">Prepreg 0.10 mm (er 4.5)</text>
+<rect x="60.0" y="356.0" width="360.0" height="22.0" rx="0"  style="fill:#c77c02;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="372.0" style="font-size:13px">L4  B.Cu  signal + electronics (35 um)</text>
+<rect x="60.0" y="382.0" width="360.0" height="10.0" rx="0"  style="fill:#2e7d32;stroke:#333;stroke-width:0.8"/>
+<text x="440.0" y="392.0" style="font-size:13px">Bottom solder mask / silkscreen</text>
+<rect x="60.0" y="400.0" width="780.0" height="68.0" rx="6"  style="fill:#f4f8ff;stroke:#5f6b7a;stroke-width:1"/>
+<text x="70.0" y="422.0" class="note">50 ohm microstrip on L1/L4 over L2/L3: about 0.18 mm width (no RF traces needed: the BT module has its PCB antenna).</text>
+<text x="70.0" y="440.0" class="note">Keep L2 unbroken. Do not route signals on L3 under the codec analog area.</text>
+<text x="70.0" y="458.0" class="note">Via 0.3/0.6 mm. Default track/space 0.2/0.15 mm, Power 0.5 mm, Audio 0.25 mm.</text>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="900" height="480" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Intonation (melody) check — practice/intonation.c</text>
+<rect x="20" y="54" width="160" height="96" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="100.0" y="76" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">1  Pitch</text>
+<text x="100.0" y="96" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">YIN per 25 ms frame</text>
+<text x="100.0" y="112" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">70…400 Hz, 0 = unvoiced</text>
+<text x="100.0" y="128" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">stored as 1 byte</text>
+<line x1="180" y1="102" x2="198" y2="102" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="196" y="54" width="160" height="96" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="276.0" y="76" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">2  Own scale</text>
+<text x="276.0" y="96" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">semitones relative to</text>
+<text x="276.0" y="112" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the speaker's median</text>
+<text x="276.0" y="128" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">(men ≈ women)</text>
+<line x1="356" y1="102" x2="374" y2="102" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="372" y="54" width="160" height="96" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="452.0" y="76" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">3  Align</text>
+<text x="452.0" y="96" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">follow the DTW path</text>
+<text x="452.0" y="112" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">from the word check</text>
+<text x="452.0" y="128" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">(speed does not matter)</text>
+<line x1="532" y1="102" x2="550" y2="102" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="548" y="54" width="160" height="96" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="628.0" y="76" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">4  Compare</text>
+<text x="628.0" y="96" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">mean distance in</text>
+<text x="628.0" y="112" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">semitones: ≤1 → 100</text>
+<text x="628.0" y="128" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">≥5 → 0</text>
+<line x1="708" y1="102" x2="726" y2="102" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="724" y="54" width="160" height="96" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="804.0" y="76" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">5  Ending</text>
+<text x="804.0" y="96" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">slope of the last 35 %</text>
+<text x="804.0" y="112" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">rise / fall if ≥ 1.5 st</text>
+<text x="804.0" y="128" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">wrong ending: −25</text>
+<rect x="60" y="190" width="780" height="200" rx="6" fill="#ffffff" stroke="#d0d5dc" stroke-width="1.5" />
+<line x1="60" y1="290.0" x2="840" y2="290.0" stroke="#d0d5dc" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="66" y="284.0" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">speaker's usual pitch (0 st)</text>
+<path d="M118.3,258.1 L130.3,254.9 L142.4,252.3 L154.4,250.3 L166.5,249.1 L178.6,248.8 L190.6,249.2 L202.7,250.3 L214.8,252.3 L226.8,254.9 L238.9,258.1 L251.0,261.9 L263.0,266.0 L275.1,270.5 L287.1,275.0 L299.2,294.6 L311.3,299.0 L323.3,303.2 L335.4,306.9 L347.5,310.1 L359.5,312.8 L371.6,314.7 L383.7,315.9 L395.7,316.2 L407.8,315.8 L419.8,314.6 L431.9,312.7 L444.0,310.1 L456.0,306.8 L468.1,303.1 L480.2,298.9 L492.2,294.5 L504.3,289.9 L516.3,285.4 L528.4,281.0 L540.5,276.8 L552.5,273.1 L564.6,269.8 L576.7,267.2 L588.7,265.3 L600.8,264.1 L612.9,263.8 L624.9,260.8 L637.0,256.8 L649.0,253.5 L661.1,250.9 L673.2,248.9 L685.2,247.4 L697.3,246.3 L709.4,245.5 L721.4,244.8 L733.5,244.2 L745.6,243.3 L757.6,242.2 L769.7,240.7 L781.7,238.7" stroke="#5b6470" stroke-width="3" fill="none" stroke-dasharray="2 6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M118.3,258.9 L130.3,256.3 L142.4,254.2 L154.4,252.6 L166.5,251.7 L178.6,251.4 L190.6,251.7 L202.7,252.6 L214.8,254.2 L226.8,256.3 L238.9,258.9 L251.0,261.9 L263.0,265.2 L275.1,268.8 L287.1,272.4 L299.2,288.0 L311.3,291.6 L323.3,294.9 L335.4,297.9 L347.5,300.5 L359.5,302.6 L371.6,304.1 L383.7,305.1 L395.7,305.4 L407.8,305.0 L419.8,304.1 L431.9,302.5 L444.0,300.4 L456.0,297.8 L468.1,294.8 L480.2,291.5 L492.2,288.0 L504.3,284.3 L516.3,280.7 L528.4,277.1 L540.5,273.8 L552.5,270.8 L564.6,268.2 L576.7,266.2 L588.7,264.6 L600.8,263.7 L612.9,263.4 L624.9,271.5 L637.0,275.8 L649.0,280.6 L661.1,286.1 L673.2,292.0 L685.2,298.4 L697.3,305.0 L709.4,311.9 L721.4,318.9 L733.5,325.9 L745.6,332.7 L757.6,339.4 L769.7,345.7 L781.7,351.6" stroke="#1f6feb" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="621.6" y="194" width="212.40000000000003" height="192" rx="4" fill="none" stroke="#9a6700" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="730.8" y="360" font-size="12" fill="#9a6700" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">ending (last 35 %)</text>
+<text x="613.6" y="214" font-size="12" fill="#5b6470" text-anchor="end" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">original rises ↗</text>
+<text x="613.6" y="378" font-size="12" fill="#1f6feb" text-anchor="end" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">you fall ↘</text>
+<text x="60" y="414" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">· · ·  original (reference)        ——  your voice</text>
+<text x="60" y="436" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Result: melody 48, “Ending: should rise” — a question was spoken like a statement. Shown on the device (MENU) and the phone.</text>
+</svg>

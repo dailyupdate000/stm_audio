@@ -1,0 +1,33 @@
+# https://editorconfig.org -- supported by VS Code, CLion, Notepad++ (plugin).
+# Keil µVision does not read it: set Edit > Configuration > Editor > C/C++:
+# "Insert spaces for tabs", tab size 4.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{ps1,bat,cmd,uvprojx,uvoptx,sct}]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{json,yml,yaml,html,css,svg}]
+indent_size = 2
+
+[{CMakeLists.txt,*.cmake}]
+indent_size = 4
+
+# vendored code: leave as released
+[{firmware/stm32/third_party/**,docs/vendor/**}]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

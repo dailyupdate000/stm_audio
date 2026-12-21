@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="330" viewBox="0 0 860 330">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="860" height="330" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Which phrase is practised when you press PRACTICE?</text>
+<rect x="20" y="60" width="300" height="56" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="170" y="94" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">A-B range set?</text>
+<line x1="320" y1="88" x2="400" y2="88" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="402" y="60" width="330" height="56" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="567" y="85" font-size="13" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">yes → practise A…B (max. 12 s)</text>
+<text x="567" y="104" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">title “A-B”</text>
+<line x1="170" y1="116" x2="170" y2="142" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="178" y="134" font-size="12" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">no</text>
+<rect x="20" y="144" width="300" height="56" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="170" y="178" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Subtitle line now (or &lt; 3 s ago)?</text>
+<line x1="320" y1="172" x2="400" y2="172" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="402" y="144" width="330" height="56" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="567" y="169" font-size="13" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">yes → that line, 120 ms before … 200 ms after</text>
+<text x="567" y="188" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">title “Line”</text>
+<line x1="170" y1="200" x2="170" y2="226" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="178" y="218" font-size="12" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">no</text>
+<rect x="20" y="228" width="300" height="56" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="170" y="262" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Otherwise</text>
+<line x1="320" y1="256" x2="400" y2="256" stroke="#1b1f24" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="402" y="228" width="330" height="56" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="567" y="253" font-size="13" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the phrase found by the pause detector</text>
+<text x="567" y="272" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">title “Practice”</text>
+<rect x="750" y="60" width="96" height="224" rx="8" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="798" y="90" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">From the</text>
+<text x="798" y="108" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Review list</text>
+<text x="798" y="126" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the stored</text>
+<text x="798" y="144" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">range is</text>
+<text x="798" y="162" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">used directly</text>
+<text x="798" y="180" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">(title</text>
+<text x="798" y="198" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">“Review”).</text>
+<text x="20" y="318" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">NEXT / PREV in practice follow subtitle lines when the file has them, otherwise detected phrases.</text>
+</svg>

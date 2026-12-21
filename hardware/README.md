@@ -1,0 +1,264 @@
+# Audio Buddy — hardware
+
+Reference hardware for the STM32F407 audio practice player with the
+**FSC-BT1036C Bluetooth-only module** (no Wi-Fi; replaces the ESP32 of
+hardware 1.x). Module details: [`docs/bt_module.md`](../docs/bt_module.md).
+Datasheets: [`docs/datasheets/`](../docs/datasheets/README.md).
+The pin map in [`pinout.csv`](pinout.csv) is the **single source of truth**. The
+firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it.
+
+> **Status: reference design, not ready for fabrication.**
+> The schematic drawings, netlist and placement here are a complete *reference
+> design*. They have **not** been captured in a KiCad schematic, run through ERC/DRC,
+> or routed. Before ordering boards, an electronics engineer must:
+> 1. capture the schematic in KiCad from `netlist.csv` and `drawings/schematic_*.svg`,
+> 2. check every pin number against the current datasheets (WM8960, AP7361C, the USB-C
+>    receptacle, the OLED pinout and the FSC-BT1036C footprint and antenna end in
+>    particular; see "Things to verify"),
+> 3. route the board and run DRC,
+> 4. review the result.
+>
+> The KiCad project in `kicad/` holds only the board outline, the 4-layer stackup,
+> the mounting holes, net classes, the antenna keep-out and placement notes, ready
+> for that capture.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `pinout.csv` | STM32 pin → function → net → destination. Source of truth. |
+| `netlist.csv` | Every net with every component pin on it (`REF.PIN`). Use it to capture the schematic and to check the layout. |
+| `bom.csv` | Bill of materials. Part numbers are **examples**: check stock and the datasheet before buying. |
+| `drawings/block_diagram.svg` | System block diagram. |
+| `drawings/schematic_mcu.svg` | Sheet 1: STM32F407, crystals, reset/boot, SWD, debug UART, decoupling. |
+| `drawings/schematic_audio.svg` | Sheet 2: WM8960 codec, TRRS headset jack, headset-button sense, speaker, onboard mic. |
+| `drawings/schematic_power.svg` | Sheet 3: USB-C (charge only), MCP73831 charger, LiPo, power switch, 3.3 V LDO, battery sense. |
+| `drawings/schematic_bt_ui.svg` | Sheet 4: FSC-BT1036C Bluetooth module, microSD, OLED, buttons, encoder, vibration motor, RGB LED. |
+| `drawings/pcb_top_placement.svg` | Board placement at 10 px/mm, both sides, keep-outs, mounting holes. |
+| `drawings/pcb_stackup.svg` | 4-layer stackup. |
+| `drawings/product_concept.svg` | Product concept sketch, front and side views. |
+| `drawings/enclosure_sketch.svg` | Enclosure with dimensions. |
+| `kicad/AudioBuddy.kicad_pro/.kicad_pcb/.kicad_sch` | KiCad 8 starter project (see status above). |
+| `tools/gen_drawings.py` | Regenerates all SVGs (`py hardware/tools/gen_drawings.py`). Standard library only; works offline. |
+| `tools/gen_kicad.py` | Generated the **initial** KiCad files (regenerated for 2.0 with `--force`). Do **not** re-run it after you start editing in KiCad: it overwrites the files. |
+
+## System summary
+
+| Block | Part | Interface to STM32 |
+|---|---|---|
+| MCU | STM32F407VGT6, LQFP100, 168 MHz Cortex-M4F, 1 MB flash, 192 KB RAM | — |
+| Wired audio | WM8960 codec, 3.5 mm TRRS (CTIA) headset jack, 1 W speaker, onboard analog MEMS mic | I2S2 full duplex + I2C1 (0x1A) |
+| Bluetooth | **Feasycom FSC-BT1036C**, Bluetooth 5.2, **no Wi-Fi** (Classic A2DP source, HFP AG, AVRCP target, BLE transparent service) | USART2 115200 bd AT commands with RTS/CTS + I2S3 full duplex (module = slave, 48 kHz) + RESET |
+| Storage | microSD (push-push, card detect) | SPI1 @ 21 MHz |
+| Display | 1.3" 128×64 SSD1306/SH1106 OLED module | I2C1 (0x3C) |
+| Input | 6 tact buttons + EC11 rotary encoder with push | GPIO + TIM4 encoder mode |
+| Haptics | 10 mm coin ERM motor, AO3400 low-side switch, 1N5819 flyback | TIM3_CH4 PWM |
+| Power | 1000 mAh LiPo (with built-in protection PCM), MCP73831 500 mA charger, USB-C (charge only), AP7361C-33 1 A LDO | ADC (VBAT/2), CHG_STAT |
+
+Current budget (3.3 V rail): STM32 ~60 mA, Bluetooth module about 6 mA while
+streaming A2DP or HFP (datasheet typical; peaks higher, to be measured),
+WM8960 ~10 mA (headphones), OLED ~20 mA. Compared with the ESP32 (250 mA
+average, 500 mA peaks), the 3.3 V rail now carries roughly 100 mA in normal use. The
+speaker (WM8960 SPKVDD) and vibration motor run straight from the switched
+battery rail VBAT_SW, not from the LDO.
+
+### Note on the LDO
+
+The AP7361C has about 0.36 V dropout at 1 A. On a LiPo it keeps regulating down
+to about 3.6 V cell voltage; at the ~100 mA load of version 2.0 the dropout is
+only about 40 mV, so it regulates down to about 3.35 V. The Bluetooth module
+works down to 3.1 V (datasheet). Suggested firmware
+thresholds: "low battery" at 3.55 V, shutdown at 3.40 V. To use the whole cell,
+swap U2 for a buck-boost such as the TPS63001 (3.3 V fixed). The footprints are
+different, so decide before layout.
+
+## PCB specification
+
+| Item | Value |
+|---|---|
+| Size | 65 × 45 mm, 3 mm corner radius, 4 × M2 holes 3.5 mm in from each corner |
+| Layers | **4 layers recommended**: L1 signal + UI parts (top), L2 solid GND, L3 power (+3V3 / VBAT pours), L4 signal + electronics (bottom) |
+| Thickness | 1.6 mm, FR-4, 1 oz outer / 0.5 oz inner |
+| Finish | ENIG (flat pads for the QFN-32 and LQFP100) |
+| Min track/space | 0.15 / 0.15 mm (Default class), see net classes below |
+| Vias | 0.3 mm drill / 0.6 mm pad |
+| Assembly | Both sides: UI parts on top, electronics on bottom |
+
+A 2-layer board is possible but not recommended: the Bluetooth module's RF, I2S clocks and
+the codec's analog ground then share one layer of ground, and you will hear
+Bluetooth TDMA buzz on the headphones.
+
+### Net classes (also in `kicad/AudioBuddy.kicad_pro`)
+
+| Class | Track | Clearance | Nets |
+|---|---|---|---|
+| Default | 0.20 mm | 0.15 mm | everything else |
+| Power | 0.50 mm | 0.20 mm | VBUS, VBAT, VBAT_SW, +3V3, VIB_DRAIN |
+| Audio | 0.25 mm | 0.25 mm | HP_L, HP_R, HPL_OUT, HPR_OUT, HS_MIC, MIC_*, SPK_P, SPK_N, VMID, MICBIAS |
+| I2S | 0.20 mm | 0.20 mm | CODEC_*, BT_I2S_* |
+
+### Layout rules
+
+1. **Bluetooth module antenna**: the FSC-BT1036C (13 × 26.9 mm, PCB antenna) lies
+   along the board with its antenna end flush with the **right board edge**
+   (check which end carries the antenna in the datasheet's mechanical drawing). Keep-out (no copper on **any** layer, no other parts; only the module's own antenna end) covers x = 57 to 65 mm,
+   y = 11 to 34 mm. It is drawn as a rule area in the KiCad file. No ground pour
+   under the antenna, and no metal enclosure part within 10 mm of it.
+2. **Ground**: one unbroken GND plane on L2. Do not split it. Keep the codec's
+   analog parts (WM8960 VMID/MICBIAS caps, mic coupling caps, HP output caps,
+   jack) together in the left third of the board. Keep digital return currents
+   (SD card, Bluetooth module, I2S clocks) away from that area by placement, not by slots.
+3. **I2S**: keep each bus (BCLK, LRCK, SD, ext_SD, MCLK) under 50 mm, routed
+   next to each other over solid GND. Put a 33 Ω series resistor at the
+   source end of every clock line (R30–R34), close to the driving pin. Length
+   matching is not needed at these rates (BCLK ≤ 2.8 MHz). MCLK (11.29 MHz) has
+   the fastest edges: keep it shortest and away from the mic traces.
+4. **Crystals**: Y1 (8 MHz) and Y2 (32.768 kHz) within 5 mm of the STM32 pins
+   on the same side, guard ring to GND, no signals routed under them on L1/L4.
+   The LSE is very low drive: keep its traces as short as possible.
+5. **Decoupling**: one 100 nF per VDD pin (6×) plus VBAT, placed at the pin with its
+   via to GND right beside it. 4.7 µF bulk near the MCU. VCAP_1 and VCAP_2 each need
+   2.2 µF **low-ESR ceramic** (X5R/X7R): the chip will not start without them.
+   VDDA/VREF+ get a 1 µF + 10 nF pair behind ferrite FB1.
+6. **Bluetooth module power**: 10 µF (C50) + 100 nF (C51) at the module's VDD pad
+   33; all five GND pads (1, 22, 32, 50, 52) to the L2 plane with their own vias.
+   Leave +5V (pad 39), the second UART pads (37, 38) and EXT_ANT (51) open.
+   RESET (pad 8) has a 10 k pull-up (R14), so the module also runs while the
+   STM32 pin floats.
+7. **Headphone outputs**: the WM8960 headphone driver is not capless. C40/C41
+   (220 µF) are in series with HP_L/HP_R. Route the HP return to the jack's GND
+   pin with a wide trace, and keep it away from the speaker's BTL outputs.
+8. **Speaker and motor**: SPK_P/SPK_N and the motor leads carry pulsed current
+   from VBAT_SW. Route them as pairs, keep them away from MIC_* traces, and give
+   SPKVDD its own 10 µF + 100 nF at the codec.
+9. **ESD**: the TRRS jack and USB-C are user-touchable. Place U8 (TPD4E05U06) on
+   the jack lines and D3 (TVS) on VBUS, right at the connector.
+10. **Test points**: TP1–TP8 on +3V3, VBAT, GND, CODEC_BCLK, CODEC_LRCK, BT_I2S_BCK,
+    BT_UART_TX, BT_UART_RX (1 mm pads on the bottom side). J7 (1×4: GND, module
+    TX, module RX, RESET) gives direct access to the module UART.
+
+## Prototype without a PCB (STM32F407G-DISC1)
+
+You can build and test the full firmware on modules from the shelf before the
+PCB exists. Build the firmware with **`BOARD_DISCOVERY=1`** (Keil target
+"Discovery", or add the define in *Options → C/C++ → Define*); `board.h` then
+uses the pins below.
+
+| Module | Example | Notes |
+|---|---|---|
+| MCU board | ST **STM32F407G-DISC1** (MB997D) | onboard ST-LINK; Keil flashes it directly |
+| Codec | **Waveshare WM8960 Audio HAT** (or any WM8960 breakout) | has headphone jack, speaker outputs and mics |
+| Bluetooth | **FSC-BT1036C** on a Feasycom evaluation board, or soldered onto a 2.54 mm breakout | no firmware to flash: the STM32 configures it. It needs 3.3 V, about 15 mA |
+| Storage | SPI microSD breakout, **3.3 V type** | |
+| Display | 1.3" or 0.96" SSD1306/SH1106 I2C module (4-pin) | |
+| Vibration | Coin motor module with transistor driver (VCC, GND, IN) | |
+| Buttons | 6 tact switches + EC11 encoder module (KY-040) | wire switches to GND; internal pull-ups are used |
+
+### Why some pins move on the Discovery board
+
+| Discovery part | Its pins | Conflict | Discovery build does |
+|---|---|---|---|
+| CS43L22 audio DAC | I2S3: PC7, PC10, PC12, PA4; I2C1: PB6/PB9; RESET: PD4 | PC10/PC12 are our BT I2S lines; PB9 is our I2C SDA | Firmware drives **PD4 low** (DAC held in reset). Its SCK/SD pins are inputs, so sharing PC10/PC12 is safe. In reset it does not answer on I2C. |
+| LIS3DSH accelerometer | SPI1 PA5/PA6/PA7, CS **PE3**, INT1/INT2 **PE0/PE1** | Shares SPI1 with the SD card; PE0–PE3 are buttons on the PCB | Firmware drives **PE3 high** (accelerometer off the bus). Buttons move to PD1–PD7/PE8. SD_CS moves to **PE7**. |
+| MP45DT02 MEMS mic | PB10 (CLK), **PC3** (DOUT) | PC3 is our headset-button ADC input | Headset-button sense moves to **PB0** (ADC12_IN8). |
+| USB OTG power switch | **PC0** (enable), PD5, PA9 (VBUS), PA11/PA12 | PC0 is our BT_RESET, PA9 our debug TX | BT_RESET → **PD8**, debug UART → **USART1 on PB6/PB7**. Do not use the micro-USB OTG port. |
+| User button B1 | **PA0** | PA0 is our USART2 CTS (module flow control) | Discovery build runs the module UART **without** RTS/CTS (`BT_FLOW_CONTROL 0`); leave PA0/PA1 unconnected. Do not press the blue button in tests. |
+| User LEDs LD3–LD6 | **PD12**–**PD15** | PD12/PD13/PD14 are our encoder pins | Encoder moves to **TIM1: PE9/PE11 (AF1), push PE10**. The onboard LEDs become the status LED. |
+
+### Discovery build pin map (`BOARD_DISCOVERY=1`)
+
+| Signal | PCB (`pinout.csv`) | **Discovery build** |
+|---|---|---|
+| BTN_PLAY | PE0 | **PD1** |
+| BTN_PREV | PE1 | **PD2** |
+| BTN_NEXT | PE2 | **PD3** |
+| BTN_PRACTICE | PE3 | **PD6** |
+| BTN_MENU | PE4 | **PD7** |
+| BTN_BT | PE5 | **PE8** |
+| ENC_A / ENC_B | PD12 / PD13 (TIM4, AF2) | **PE9 / PE11 (TIM1 CH1/CH2, AF1)** |
+| ENC_SW | PD14 | **PE10** |
+| LED_G / LED_R / LED_B | PD9 / PD8 / PD10 | **PD12 (LD4 green) / PD14 (LD5 red) / PD15 (LD6 blue)** |
+| SD_CS | PA4 | **PE7** |
+| SD_DETECT | PC4 | PC4 |
+| HS_BTN_SENSE | PC3 (ADC123_IN13) | **PB0 (ADC12_IN8)** |
+| BT_RESET | PC0 | **PD8** |
+| BT_UART_CTS / RTS | PA0 / PA1 | **not used** (no flow control) |
+| Debug UART | USART1 PA9/PA10 | **USART1 PB6 (TX) / PB7 (RX), AF7** |
+| CS43L22 reset | — | **PD4 driven low** |
+| LIS3DSH CS | — | **PE3 driven high** |
+| Unchanged | | I2S2 PB12/PB13/PB15/PB14/PC6, I2S3 PA15/PC10/PC12/PC11, I2C1 PB8/PB9, SPI1 PA5/PA6/PA7, USART2 PA2/PA3, VIB_PWM PB1, VBAT_SENSE PC2 (optional), JACK_DETECT PC5 |
+
+Notes: PB6 is also the CS43L22 I2C clock line on the Discovery board. With the
+DAC in reset, the line just idles high, which is also the UART idle level, so
+using it as debug TX is fine. PB7 is free.
+
+### Prototype wiring
+
+```
+DISC1                   Waveshare WM8960 HAT (Raspberry-Pi header pin numbers)
+  3V3 ----------------- pin 1 (3V3)        5V ------------ pin 2 (5V)
+  GND ----------------- pin 6 (GND)
+  PB9  (I2C1 SDA) ----- pin 3 (SDA)        PB8  (I2C1 SCL) -- pin 5 (SCL)
+  PB13 (I2S2_CK)  ----- pin 12 (BCLK)      PB12 (I2S2_WS)  -- pin 35 (LRCLK)
+  PB15 (I2S2_SD)  ----- pin 40 (DAC data in)
+  PB14 (I2S2ext_SD) --- pin 38 (ADC data out)
+  PC6  (I2S2_MCK) ----- MCLK pad, see the clocking note below
+
+DISC1                   FSC-BT1036C (pad numbers)
+  3V  ----------------- 33 VDD (3.3 V)     GND -------------- 1, 22, 32, 50, 52
+  PA2 (USART2 TX) ----- 14 UART_RX         PA3 (USART2 RX) -- 13 UART_TX
+  PD8 (BT_RESET)  ----- 8 RESET  (+10k pull-up to 3V)
+  PC10 (I2S3_CK)  ----- 4 I2S_BCLK         PA15 (I2S3_WS)  -- 7 I2S_WS
+  PC12 (I2S3_SD)  ----- 5 I2S_DI           PC11 (I2S3ext_SD) - 6 I2S_DO
+  (keep the I2S wires under 10 cm, with a GND wire next to I2S_BCLK)
+
+DISC1                   microSD breakout        DISC1        SSD1306 module
+  PA5 -- SCK            PA6 -- MISO             PB8 -- SCL   PB9 -- SDA
+  PA7 -- MOSI           PE7 -- CS               3V3 -- VCC   GND -- GND
+  PC4 -- CD (if present) 3V3 -- VCC  GND -- GND
+
+Vibration module : PB1 -- IN, 5V -- VCC, GND -- GND
+Buttons (to GND) : PD1 PLAY, PD2 PREV, PD3 NEXT, PD6 PRACTICE, PD7 MENU, PE8 BT
+Encoder KY-040   : PE9 -- CLK (A), PE11 -- DT (B), PE10 -- SW, 3V3 -- +, GND -- GND
+Headset button   : PB0 -- 10k -- headset MIC line (only with a TRRS breakout; optional)
+Debug console    : USB-UART adapter RX -- PB6, TX -- PB7, GND -- GND (115200 8N1)
+```
+
+**WM8960 HAT clocking**: the Waveshare HAT has its own crystal on MCLK, which is
+not locked to the STM32's I2S clock. Either
+(a) disconnect the onboard crystal from MCLK and feed PC6 (MCLK) into the HAT's
+MCLK pad, which reproduces the PCB design exactly (recommended), or
+(b) leave the crystal and let the WM8960 derive SYSCLK from it with its internal
+PLL, configured for the same sample rate, while the STM32 stays I2S master. This
+can slip a sample now and then, because the two clocks are not locked.
+Check the HAT schematic (Waveshare wiki) for the crystal frequency and the MCLK
+pad before you modify the board.
+
+## Things to verify during schematic capture
+
+These were written from memory of the datasheets and **must** be checked:
+
+* **WM8960 (QFN-32) pin numbers**: the audio sheet uses pin *names* only, and
+  `netlist.csv` uses `U3.<PINNAME>`. Take the numbers from the "Pin Description"
+  table of the current datasheet. Also check the recommended VMID, MICBIAS and
+  HP output capacitor values and the DCVDD range there.
+* **AP7361C-33E (SOT-223)**: the IN/GND/OUT pin order depends on the package
+  suffix. The netlist uses names (`U2.IN`, `U2.OUT`, `U2.GND`).
+* **USB-C receptacle**: CC1 = A5 and CC2 = B5 are standard, but footprint pad
+  names depend on the part (16-pin GCT USB4105 example).
+* **OLED**: 4-pin modules come in *GND-VCC-SCL-SDA* and *VCC-GND-SCL-SDA*
+  variants. 1.3" modules are usually **SH1106** (132-column RAM, 2-pixel offset),
+  not SSD1306.
+* **RGB LED**: the drawings assume **common cathode** (GPIO high = on).
+* **FSC-BT1036C**: pad numbers are from the datasheet v1.2 pin table (BT1036C
+  column). Check them, the footprint (stamp holes, 13 × 26.9 mm) and the antenna
+  end against the datasheet you buy with. Before the PCB, run the 7 checks of
+  [`docs/bt_module.md`](../docs/bt_module.md) section 7 on an evaluation board:
+  they decide whether the I2S wiring works as designed.
+* **LiPo protection**: the design assumes a cell **with** a built-in protection
+  PCM (the usual kind with 2-wire JST-PH). If you use a bare cell, add a DW01A +
+  FS8205A protection stage.
+* **STM32F407G-DISC1**: the conflict table is based on the MB997 user manual
+  (UM1472). Check it against your board revision. Also check whether the
+  32.768 kHz crystal (X3) is fitted. If it is not, the RTC must run from LSI,
+  which drifts by several percent, so vibration timers will run slow or fast.

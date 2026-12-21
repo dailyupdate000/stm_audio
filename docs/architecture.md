@@ -1,0 +1,223 @@
+# Architecture
+
+Firmware for an STM32F407, plus a Bluetooth-only module (Feasycom
+FSC-BT1036C, no Wi-Fi) that the STM32 controls with AT commands. This page
+covers the block structure, the threads of execution, the audio path,
+memory, and where to change what. Read it before changing the firmware.
+
+## 1. System
+
+```
+                    +-------------------- STM32F407VG (168 MHz, FPU) -------------------+
+ microSD --SPI1---> | FatFs -> source (WAV / MP3) -> resampler -> time-stretch -> gain  |
+                    |                                                      |            |
+ buttons, knob ---> | app (state, UI, practice, timer)             output FIFO          |
+ OLED <---I2C1----- |                                        I2S2 DMA /   \ I2S3 DMA   |
+ vibration <-TIM3-- |                                               v       v           |
+                    +-----------------------------------------------|-------|-----------+
+                                                                    |       |  + USART2 115200 (AT commands, events)
+                                                          WM8960 codec      FSC-BT1036C (no Wi-Fi), I2S slave 48 kHz
+                                                          HP jack / speaker  A2DP source  -> BT headset
+                                                          mic (headset/MEMS) HFP AG (mic) <- BT headset
+                                                                             AVRCP target <- headset keys
+                                                                             BLE FFF0     <-> smartwatch / phone
+```
+
+* **STM32F407** does all the audio work: decoding, speed change, mixing,
+  recording and the comparison. It also runs the UI and the settings.
+* **FSC-BT1036C** runs the Bluetooth stacks with Feasycom's own firmware:
+  there is no second firmware to write. Over I2S3 (always 48 kHz) it receives
+  PCM to send to the headset (A2DP/SBC or HFP voice), and sends back the
+  headset microphone (HFP). Over USART2 the STM32 sends AT commands and
+  receives events (connection state, stream state, phone/watch data). Driver:
+  `drv/bt_module.c`. Module guide: [bt_module.md](bt_module.md). Phone/watch
+  messages: `shared/remote_protocol.h`. Why this module:
+  [design_decisions.md](design_decisions.md).
+* **WM8960** is the wired path: headphones or a 4-pole headset (with mic and
+  button), the speaker, and the on-board MEMS mic.
+
+## 2. Source tree
+
+```
+firmware/stm32/src/
+  main.c            init, main loop call, fault handlers
+  board/            board.h = ALL pins and clocks (PCB and Discovery variants), board_init
+  sys/              clock (PLL, PLLI2S table), systime (SysTick ms + DWT us), gpio, debug (UART log, assert)
+  drv/              register-level drivers: i2s_audio (full-duplex DMA), sdcard (SPI) + diskio,
+                    i2c, bt_module (AT command driver: UART DMA RX / IRQ TX, queue, parser), periph (ADC, encoder,
+                    vibration PWM, LED), rtc (calendar + wake-up)
+  bsp/              chips: wm8960, oled (SSD1306/SH1106), font5x7, vibra (patterns)
+  audio/            wav, mp3_reader (minimp3), source (either), resampler, timestretch (WSOLA),
+                    ringbuf, audio_engine (the pipeline), recorder (mic -> WAV + features),
+                    subtitle (.srt/.vtt/.lrc index + lookup)
+  practice/         fft, features (log-mel + YIN pitch), vad (+ live phrase tracker), dtw, compare,
+                    intonation (melody score, sentence ending), review (Leitner review list)
+  app/              app (input map, events, power), ui (screens), practice (state machine),
+                    settings (config.ini), files (browser), vibtimer, click (click/double/long), console
+  port/             platform.h (AB_CCM, HOST_BUILD), afile.h + afile_fatfs.c (file layer)
+shared/remote_protocol.h phone / watch messages (BLE), used by the firmware and documented for app makers
+```
+
+Layering: `app → practice/audio → drv/bsp → sys → CMSIS`. The modules in
+`audio/` and `practice/` do not touch hardware. They use `afile.h` for files
+and plain buffers for samples, which is why the same code builds on a PC for
+the unit tests and for `tools/abtool` (`HOST_BUILD`, `tests/host/afile_stdio.c`).
+
+## 3. Execution model
+
+There is no RTOS. One main loop and a few short interrupts:
+
+| Context | Priority | Work | Must finish within |
+|---|---|---|---|
+| DMA1 Stream4/7 (I2S TX half/full) | 1 | copy output FIFO → DMA half-buffer, or silence on underrun | a few µs |
+| DMA1 Stream3/2 (I2S RX half/full) | 2 | copy DMA half-buffer → mic FIFO | a few µs |
+| USART2 (Bluetooth module) | 5 | TX: next byte; RX is DMA into a ring buffer | |
+| SysTick | 6 | ms counter | |
+| USART1 (debug) | 7 | TX ring buffer | |
+| **main loop** | — | everything else | — |
+
+The main loop (`app_loop` in `app/app.c`, called forever from `main`):
+
+```
+engine_process()      decode + stretch until the output FIFO is full   (audio first)
+bt_poll()             module lines -> state / key / phone events; send the next queued AT command
+poll_inputs()         every 2 ms: buttons -> click detector -> actions
+practice_process()    practice state machine (record, analyse, result)
+rec_process()         voice memo writer
+engine_process()      again: keep the FIFO topped up
+vibra_update(), vibration timer, battery, UI (one OLED page per pass), auto-off
+```
+
+Rule: **no main-loop step may block longer than the output FIFO lasts**
+(2048 frames = 43 ms at 48 kHz). Long jobs are split: the OLED flushes one
+page per pass and the recorder writes in 4 KB blocks. The one exception is the
+practice analysis (`compare_run`, 100–300 ms). It runs while playback is
+paused, and it borrows the time-stretch buffer as DTW workspace
+(`engine_scratch()`). Playback rebuilds that buffer before it resumes.
+
+Underruns (FIFO empty when the DMA needs data) play silence and are counted:
+the `status` console command shows `underruns`. Mic FIFO overflows are counted
+as `mic overruns`.
+
+## 4. Audio path
+
+```
+afile -> source_read()          int16 interleaved, file rate, 1-2 ch
+      -> resampler              cubic Hermite; 4th-order Butterworth low-pass first when the rate goes down
+      -> timestretch (WSOLA)    speed 0.5..2.0, pitch unchanged, bypass (bit exact) at 1.00
+      -> gain + fade            volume, 10 ms fades on pause / seek (no clicks)
+      -> mix beeps (UI)
+      -> output FIFO -> DMA -> I2S2 (codec) or I2S3 (Bluetooth module; x3 to 48 kHz when the engine runs at 16 kHz)
+      -> taps: phrase tracker (pause detection -> phrase list for PREV/NEXT/practice)
+               reference features (practice: log-mel of what is played)
+```
+
+The engine rate and the I2S rate depend on the route (both I2S ports share PLLI2S):
+
+| Route | Engine | I2S | Why |
+|---|---|---|---|
+| Bluetooth music (A2DP) | 48000 Hz | 48000 Hz | the module's I2S format is fixed at 48 kHz (`AT+I2SCFG=3`) |
+| Bluetooth practice / recording | 16000 Hz | 48000 Hz | features are computed at 16 kHz; `audio/rate3.c` converts ×3 up (to the headset) and down (headset mic) in the DMA interrupts |
+| Wired practice / recording | 16000 Hz | 16000 Hz | |
+| Wired music | the file's rate if PLLI2S can make it (8/16/22.05/32/44.1/48 kHz), else 44.1 kHz | same | no resampling in the common case |
+
+Keeping the Bluetooth I2S at one rate means switching between music and
+practice never restarts the module's audio clock.
+
+Changing the route or rate stops the I2S, reprograms PLLI2S and restarts it,
+then re-seeks the source, which causes a short silence.
+
+The algorithms are described in [algorithms.md](algorithms.md).
+
+## 5. Practice (compare with the original)
+
+```
+practice_start  -> phrase = A-B range, else subtitle line, else phrase list entry around the
+                   current position (docs/images/phrase_choice.svg); review list: stored range
+LISTEN          play phrase (voice mode 16 kHz); ref feature tap fills s_ref[] (log-mel, 20 ms hop)
+YOUR TURN       beep + VIB_DOUBLE, mic on (HFP for BT headsets)
+RECORD          recorder: mic -> WAV on SD + s_user[] features; stops after end_silence_ms of silence
+ANALYZE         compare_run(s_ref, s_user): VAD trim -> normalise -> time-normalise -> banded DTW
+                -> per-frame cost -> adaptive threshold -> segments (MISMATCH / MISSING / EXTRA) -> score
+                -> intonation_analyse: pitch along the DTW path -> melody score + ending
+                -> stats.csv line, 'R' message to the phone app (AT+GATTSEND, see ble_gatt.md)
+RESULT          UI shows score, timeline, segments, or the melody view (MENU);
+                replay ref segment (seek + stop_at), replay own attempt
+```
+
+Features are computed on the fly (in both directions), so no second pass over
+the audio is needed, and the analysis works on ~1 KB/s of features rather than
+32 KB/s of PCM.
+
+## 6. Memory
+
+STM32F407: 1 MB flash, 128 KB SRAM (DMA-capable), 64 KB CCM (CPU only).
+Measured from the object files with `tests/target/compile_check.ps1` (see
+[testing.md](testing.md)):
+
+| Region | Used | Main users |
+|---|---|---|
+| Flash | ~182 KiB (186 761 B) | code, minimp3 tables, font |
+| SRAM | 123.6 KiB of 128 (126 575 B; ≈ 4.4 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers) |
+| CCM | 37.8 KiB + 24 KiB stack of 64 (≈ 2.2 KiB free) | practice feature arrays with pitch byte (32 KB), review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, stack |
+
+(Bytes as measured by the compile check on the object files, v2.0. The Keil
+map file (`keil/Listings/<target>/AudioBuddy.map`) is the final word.)
+
+Rules:
+
+* **DMA buffers must be in SRAM.** `AB_CCM` (CCM) is for CPU-only data.
+* The stack is 24 KB because minimp3 uses 16.7 KB of stack per frame.
+* The DTW back-pointer matrix (16 KB) has no memory of its own. It borrows the
+  time-stretch input buffer during analysis (`engine_scratch()`,
+  `dtw_set_workspace()`). On a PC it uses a static array.
+* There is no `malloc`. All memory is static, so the build output shows the
+  whole budget.
+* Not much is left. If a new feature needs more than ~4 KB, first look at:
+  the console `config` print buffer (1.8 KB, could print line by line), the
+  subtitle cue limit (`SUB_MAX_CUES`, 8 bytes per cue), or moving `sub_t` to
+  CCM (allowed, the SD driver does not use DMA; CCM then needs the stack
+  reduced, which is safe only if minimp3's worst case is re-measured).
+
+## 7. Bluetooth module (STM32 ↔ FSC-BT1036C)
+
+* USART2, 115200 8N1, RTS/CTS on the PCB. Plain-text AT commands, one in
+  flight at a time. Each ends with `OK` or `ERRnnn` (2 s timeout). The
+  module also sends events such as `+A2DPSTAT=5` at any time.
+* At start-up the driver resets the module, checks the stored settings
+  (`AT+PROFILE=339`, `AT+I2SCFG=3`), sets the rest, and reports
+  `BT_EVT_READY`. Details and the full command list: [bt_module.md](bt_module.md).
+* I2S3 (STM32 master, 48 kHz 16-bit stereo) carries audio both ways. The
+  module is the slave.
+* Headset keys are derived from stream state changes the STM32 did not
+  request (bt_module.md section 6).
+* Phone / watch: BLE transparent service FFF0. Text messages with a checksum,
+  `AT+GATTSEND` out, `+GATTDATA` in: [ble_gatt.md](ble_gatt.md).
+* Module firmware updates: the console command `bt bridge` turns the STM32
+  into a UART bridge for Feasycom's PC tool.
+
+## 8. Power
+
+* Off = STOP mode (board current still to be measured). Before it,
+  settings and the position are saved, the codec is powered down and the
+  Bluetooth module is held in reset (RESET low, its lowest-current state; to be measured).
+* Wake-up comes from the PLAY button (EXTI) or the RTC wake-up timer (vibration
+  timer events). PLAY must be held for 1 s to power on (then a clean reset).
+  After an RTC wake-up the device vibrates if a timer event is due, then sleeps
+  again. `clock_init()` restores the PLL after every wake-up.
+* Auto-off after `auto_off_min` idle minutes. Below 3.40 V the state is saved
+  and the device switches off.
+
+## 9. Where to change what
+
+| Task | Where |
+|---|---|
+| Move a pin / new board | `board/board.h` (one place), and `hardware/pinout.csv` |
+| New button action | `on_player_button` / `on_practice_button` in `app/app.c` |
+| New remote command (watch / console) | `enum remote_cmd` in `shared/remote_protocol.h` → `app_remote()` in `app/app.c` → button in `tools/ble_remote/index.html` |
+| New setting | `settings_t` + `settings_defaults()` + `k_keys[]` in `app/settings.c`; optionally `k_set[]` in `app/ui.c` |
+| New screen | `SCR_*` in `app/app.h`, `draw_*` + list handling in `app/ui.c` |
+| New file format | `audio/source.c` (dispatcher) + a reader with the same interface as `wav.c` |
+| Comparison tuning | `cmp_default_config()` in `practice/compare.c`; check with `tools/abtool compare` and the PC tests |
+| New Bluetooth module command / event | `drv/bt_module.c` (`on_line()` for events, `queue_cmd()` for commands); test it in `tests/host/test_main.c` `test_bt_module()` |
+| Vibration pattern | `bsp/vibra.c` |

@@ -1,0 +1,137 @@
+/*
+ * board.h -- every pin and hardware constant in ONE place.
+ *
+ * Two boards are supported:
+ *   BOARD_DISCOVERY = 0  Custom Audio Buddy PCB          (hardware/pinout.csv)
+ *   BOARD_DISCOVERY = 1  STM32F407G-DISC1 + modules      (hardware/README.md, "Prototype")
+ * Select it in Keil: Project > Options > C/C++ > Define, or with the two
+ * targets already set up in keil/AudioBuddy.uvprojx.
+ *
+ * Pin macros are (PORT, PIN) pairs used with the helpers in sys/gpio.h, e.g.
+ *     gpio_out(PIN_SD_CS);   gpio_write(PIN_SD_CS, 1);
+ */
+#ifndef BOARD_H
+#define BOARD_H
+
+#include "stm32f4xx.h"
+
+#ifndef BOARD_DISCOVERY
+#define BOARD_DISCOVERY 0
+#endif
+
+/* ---------------- Clocks (sys/clock.c) ---------------------------------- */
+#define HSE_HZ              8000000u
+#define SYSCLK_HZ           168000000u
+#define HCLK_HZ             SYSCLK_HZ
+#define PCLK1_HZ            42000000u   /* APB1, timers x2 = 84 MHz */
+#define PCLK2_HZ            84000000u   /* APB2, timers x2 = 168 MHz */
+#define TIM_APB1_HZ         84000000u
+
+/* ---------------- Audio codec WM8960 on I2S2 (full duplex) -------------- */
+#define PIN_I2S2_WS         GPIOB, 12   /* AF5 */
+#define PIN_I2S2_CK         GPIOB, 13   /* AF5 */
+#define PIN_I2S2_SD         GPIOB, 15   /* AF5  DAC data -> codec       */
+#define PIN_I2S2EXT_SD      GPIOB, 14   /* AF6  ADC data <- codec       */
+#define PIN_I2S2_MCK        GPIOC, 6    /* AF5  256 fs                  */
+
+/* ---------------- Bluetooth module FSC-BT1036C audio on I2S3 ------------
+ * STM32 = I2S master, module = slave (AT+I2SCFG=3), always 48 kHz.        */
+#define PIN_I2S3_WS         GPIOA, 15   /* AF6 */
+#define PIN_I2S3_CK         GPIOC, 10   /* AF6 */
+#define PIN_I2S3_SD         GPIOC, 12   /* AF6  audio -> module I2S_IN (pin 5) -> headset */
+#define PIN_I2S3EXT_SD      GPIOC, 11   /* AF5  module I2S_OUT (pin 6) -> STM32: headset mic */
+
+/* ---------------- I2C1: WM8960 (0x1A) + SSD1306 OLED (0x3C) ------------- */
+#define PIN_I2C1_SCL        GPIOB, 8    /* AF4 */
+#define PIN_I2C1_SDA        GPIOB, 9    /* AF4 */
+#define I2C_ADDR_WM8960     0x1Au
+#define I2C_ADDR_SSD1306    0x3Cu
+
+/* ---------------- SPI1: microSD ----------------------------------------- */
+#define PIN_SPI1_SCK        GPIOA, 5    /* AF5 */
+#define PIN_SPI1_MISO       GPIOA, 6    /* AF5 */
+#define PIN_SPI1_MOSI       GPIOA, 7    /* AF5 */
+#define PIN_SD_DETECT       GPIOC, 4    /* low = card present */
+
+/* ---------------- USART2: AT commands to the Bluetooth module ------------ */
+#define PIN_BT_TX           GPIOA, 2    /* AF7 -> module UART_RX (pin 14) */
+#define PIN_BT_RX           GPIOA, 3    /* AF7 <- module UART_TX (pin 13) */
+#define PIN_BT_CTS          GPIOA, 0    /* AF7 <- module UART_RTS (pin 16) */
+#define PIN_BT_RTS          GPIOA, 1    /* AF7 -> module UART_CTS (pin 15) */
+
+/* ---------------- Vibration motor: TIM3_CH4 PWM -------------------------- */
+#define PIN_VIB_PWM         GPIOB, 1    /* AF2 */
+
+/* ---------------- Analog --------------------------------------------------*/
+#define PIN_VBAT_SENSE      GPIOC, 2    /* ADC123_IN12 */
+#define ADC_CH_VBAT         12u
+#define PIN_JACK_DETECT     GPIOC, 5    /* low = plug inserted */
+
+#if BOARD_DISCOVERY
+/* ===== STM32F407G-DISC1 prototype ======================================= */
+#define PIN_SD_CS           GPIOE, 7
+#define PIN_HS_BTN_SENSE    GPIOB, 0    /* ADC12_IN8 (PC3 = on-board MEMS mic) */
+#define ADC_CH_HS_BTN       8u
+#define PIN_BT_RESET        GPIOD, 8    /* -> module RESET (pin 8), low = reset */
+#define BT_FLOW_CONTROL     0           /* PA0 is the blue user button on DISC1: no RTS/CTS */
+#define PIN_DBG_TX          GPIOB, 6    /* USART1 AF7 (PA9 = USB VBUS on DISC1) */
+#define PIN_DBG_RX          GPIOB, 7
+#define PIN_BTN_PLAY        GPIOD, 1
+#define PIN_BTN_PREV        GPIOD, 2
+#define PIN_BTN_NEXT        GPIOD, 3
+#define PIN_BTN_PRACTICE    GPIOD, 6
+#define PIN_BTN_MENU        GPIOD, 7
+#define PIN_BTN_BT          GPIOE, 8
+#define ENC_TIM             TIM1
+#define PIN_ENC_A           GPIOE, 9    /* TIM1_CH1 AF1 */
+#define PIN_ENC_B           GPIOE, 11   /* TIM1_CH2 AF1 */
+#define ENC_AF              1u
+#define PIN_ENC_SW          GPIOE, 10
+#define PIN_LED_R           GPIOD, 14
+#define PIN_LED_G           GPIOD, 12
+#define PIN_LED_B           GPIOD, 15
+#define PIN_CHG_STAT        0           /* not present */
+/* on-board parts that must be parked */
+#define PIN_CS43L22_RESET   GPIOD, 4    /* drive LOW: on-board DAC off I2S3 */
+#define PIN_LIS3DSH_CS      GPIOE, 3    /* drive HIGH: accelerometer off SPI1 */
+#else
+/* ===== Custom Audio Buddy PCB ============================================ */
+#define PIN_SD_CS           GPIOA, 4
+#define PIN_HS_BTN_SENSE    GPIOC, 3    /* ADC123_IN13 */
+#define ADC_CH_HS_BTN       13u
+#define PIN_BT_RESET        GPIOC, 0    /* -> module RESET (pin 8), low = reset */
+#define BT_FLOW_CONTROL     1           /* RTS/CTS wired (datasheet: recommended) */
+#define PIN_DBG_TX          GPIOA, 9    /* USART1 AF7 */
+#define PIN_DBG_RX          GPIOA, 10
+#define PIN_BTN_PLAY        GPIOE, 0
+#define PIN_BTN_PREV        GPIOE, 1
+#define PIN_BTN_NEXT        GPIOE, 2
+#define PIN_BTN_PRACTICE    GPIOE, 3
+#define PIN_BTN_MENU        GPIOE, 4
+#define PIN_BTN_BT          GPIOE, 5
+#define ENC_TIM             TIM4
+#define PIN_ENC_A           GPIOD, 12   /* TIM4_CH1 AF2 */
+#define PIN_ENC_B           GPIOD, 13   /* TIM4_CH2 AF2 */
+#define ENC_AF              2u
+#define PIN_ENC_SW          GPIOD, 14
+#define PIN_LED_R           GPIOD, 8
+#define PIN_LED_G           GPIOD, 9
+#define PIN_LED_B           GPIOD, 10
+#define PIN_CHG_STAT        GPIOD, 0    /* low = charging */
+#define HAS_CHG_STAT        1
+#endif
+
+/* ---------------- Battery ------------------------------------------------ */
+#define VBAT_DIVIDER        2.0f        /* 100k / 100k */
+#define VBAT_FULL_MV        4150
+#define VBAT_EMPTY_MV       3350
+#define VBAT_CUTOFF_MV      3300        /* save state and power down */
+
+/* ---------------- Firmware identity --------------------------------------*/
+#define FW_VERSION_MAJOR    2
+#define FW_VERSION_MINOR    0           /* 2.0: Bluetooth-only module FSC-BT1036C (no Wi-Fi) replaces the ESP32; 1.1: subtitles, gap mode, melody check, review list, result over BLE */
+#define FW_NAME             "AudioBuddy"
+
+void board_init(void);          /* clocks, GPIO parking, SysTick */
+
+#endif /* BOARD_H */

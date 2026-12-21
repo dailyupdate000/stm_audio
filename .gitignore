@@ -1,0 +1,57 @@
+# ---- build output (PC tests, compile check) ----
+/build/
+test_tmp.wav
+
+# ---- offline kit (large downloads, see docs/offline_setup.md) ----
+/offline_kit/
+
+# ---- Python ----
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# ---- Keil MDK ----
+# Keep: keil/AudioBuddy.uvprojx, keil/AudioBuddy.sct, keil/AudioBuddy.uvoptx
+# (debugger choice), keil/RTE/Device/** (startup file with Stack_Size = 0x6000).
+keil/Objects/
+keil/Listings/
+keil/DebugConfig/
+keil/RTE/_*/
+keil/*.uvguix.*
+keil/*.bak
+keil/*.dep
+keil/JLinkLog.txt
+keil/JLinkSettings.ini
+keil/EventRecorderStub.scvd
+*.axf
+*.crf
+*.o
+*.d
+*.lst
+*.lnp
+*.htm
+*.map
+*.build_log.htm
+*.iex
+
+# ---- KiCad ----
+hardware/kicad/*-backups/
+hardware/kicad/*.kicad_prl
+hardware/kicad/fp-info-cache
+hardware/kicad/*.lck
+hardware/kicad/_autosave-*
+hardware/tools/__pycache__/
+
+# ---- editors / OS ----
+.vs/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Vendor datasheets: copyrighted, kept local only (public repo).
+# Re-download with tools/offline/fetch_offline_kit.ps1; see docs/datasheets/README.md
+docs/datasheets/*.pdf

@@ -1,0 +1,36 @@
+; *************************************************************
+; AudioBuddy.sct -- scatter file for STM32F407VG (ARM Compiler 6, armlink)
+;
+;   Flash  0x08000000  1 MB    code + constants
+;   SRAM   0x20000000  128 KB  .data/.bss, heap, ALL DMA buffers
+;   CCM    0x10000000  64 KB   stack + AB_CCM data (CPU only, NOT reachable by DMA)
+;
+; AB_CCM (port/platform.h) puts a variable in section ".bss.ccmram".
+; NEVER mark a DMA buffer AB_CCM: DMA1/DMA2 cannot access CCM.
+;
+; The STACK section comes from the RTE startup file
+; (RTE/Device/STM32F407VGTx/startup_stm32f407xx.s). Set Stack_Size there to
+; 0x6000 (24 KB): minimp3 needs ~16.7 KB in mp3dec_decode_frame. The section
+; is NOINIT, so the C library zeroes only the AB_CCM variables, not the stack.
+;
+; Budget at the time of writing (see docs/architecture.md, "Memory"):
+;   SRAM ~117 KB static of 128 KB, CCM ~33 KB + 24 KB stack of 64 KB.
+; armlink fails with "L6406E: No space in execution regions" when a region
+; overflows; the --info sizes output in the build log shows who uses what.
+; *************************************************************
+
+LR_IROM1 0x08000000 0x00100000  {
+  ER_IROM1 0x08000000 0x00100000  {
+    *.o (RESET, +First)
+    *(InRoot$$Sections)
+    .ANY (+RO)
+    .ANY (+XO)
+  }
+  RW_IRAM1 0x20000000 0x00020000  {
+    .ANY (+RW +ZI)
+  }
+  RW_IRAM2 0x10000000 0x00010000  {
+    *(.bss.ccmram)
+    *(STACK)
+  }
+}

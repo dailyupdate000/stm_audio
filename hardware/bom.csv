@@ -1,0 +1,69 @@
+reference,qty,value,footprint,manufacturer_part,supplier_example,side,notes
+U1,1,STM32F407VGT6,LQFP-100_14x14mm_P0.5mm,ST STM32F407VGT6,search MPN (example - verify),bottom,"MCU, 168 MHz Cortex-M4F, 1 MB flash"
+U2,1,AP7361C-33E 3.3V 1A LDO,SOT-223-3,Diodes AP7361C-33E-13,search MPN (example - verify),bottom,check IN/GND/OUT pin order for the suffix bought; TPS63001 buck-boost is the upgrade
+U3,1,WM8960 audio codec,QFN-32_5x5mm_P0.5mm_EP,Cirrus Logic WM8960CGEFL/RV,search MPN (example - verify),bottom,stereo codec + 1 W class-D speaker driver; pin numbers from datasheet
+U4,1,FSC-BT1036C Bluetooth 5.2 module (no Wi-Fi),FSC-BT1036C 13x26.9mm 52-pad stamp hole,Feasycom FSC-BT1036C,search MPN (example - verify),bottom,"Bluetooth Classic (A2DP source, HFP AG, AVRCP) + BLE; AT commands over UART; PCB antenna at the right board edge; docs/bt_module.md"
+U6,1,MCP73831 LiPo charger,SOT-23-5,Microchip MCP73831T-2ACI/OT,search MPN (example - verify),bottom,4.20 V; 500 mA with R5 = 2.0k
+U8,1,TPD4E05U06 ESD array,USON-10_2.5x1mm (DQA),TI TPD4E05U06DQAR,search MPN (example - verify),bottom,ESD on headset jack lines
+DS1,1,1.3in 128x64 OLED I2C module,4-pin 2.54mm header,generic SH1106/SSD1306 1.3in I2C module,search 'OLED 1.3 I2C 4pin',top,check pin order GND/VCC/SCL/SDA; address 0x3C
+MK1,1,analog MEMS mic,Knowles SPU0410 3.76x2.95mm bottom port,Knowles SPU0410LR5H-QB,search MPN (example - verify),bottom,onboard mic; sound port hole in PCB and enclosure
+Q1,1,AO3400A N-MOSFET,SOT-23,Alpha&Omega AO3400A,LCSC C20917 (example - verify),bottom,vibration motor low-side switch
+D1,1,RGB LED common cathode,LED_RGB_1615 (1.6x1.5mm),any 1615/0606 common-cathode RGB,search (example - verify),top,status LED; verify common cathode and pin order
+D2,1,1N5819HW Schottky,SOD-123,Diodes 1N5819HW-7-F,search MPN (example - verify),bottom,motor flyback
+D3,1,SMF5.0A TVS,SOD-123F,Littelfuse SMF5.0A,search MPN (example - verify),bottom,VBUS ESD/surge
+FB1,1,600R@100MHz ferrite,0603,Murata BLM18PG601SN1D,search MPN (example - verify),bottom,VDDA filter
+Y1,1,8 MHz crystal CL=10pF,Crystal_SMD_3225-4Pin,Abracon ABM8-8.000MHZ-10-1-U-T,search MPN (example - verify),bottom,HSE; C13/C14 = 15 pF for CL 10 pF
+Y2,1,32.768 kHz crystal CL=6pF,Crystal_SMD_3215-2Pin,Abracon ABS07-32.768KHZ-6-T,search MPN (example - verify),bottom,LSE for RTC; C15/C16 = 6.8 pF
+J1,1,SWD 2x5 1.27mm,Samtec FTSH-105-01-F-DV-K (or Tag-Connect TC2030-NL pads),Samtec FTSH-105-01-F-DV-K,search MPN (example - verify),bottom,ARM Cortex 10-pin debug: ST-LINK/ULINK
+J2,1,debug UART 1x4 2.54mm,PinHeader_1x04_P2.54mm (pads only),-,-,bottom,1=3V3 2=TX 3=RX 4=GND (115200)
+J3,1,microSD push-push with detect,Hirose DM3AT-SF-PEJM5,Hirose DM3AT-SF-PEJM5,search MPN (example - verify),bottom,bottom board edge
+J4,1,3.5mm TRRS jack with detect switch,CUI SJ-43514-SMT (or equivalent 4-pole + switch),CUI Devices SJ-43514-SMT-TR,search MPN (example - verify),bottom,CTIA headsets: tip L / ring1 R / ring2 GND / sleeve MIC
+J5,1,USB-C receptacle 16p (charge only),GCT USB4105-GF-A,GCT USB4105-GF-A,LCSC C2765186 (example - verify),bottom,top board edge; D+/D- not connected
+J6,1,battery JST-PH 2p,JST_PH_S2B-PH-SM4-TB,JST S2B-PH-SM4-TB,search MPN (example - verify),bottom,check battery lead polarity before plugging
+J7,1,BT module test header 1x4,PinHeader_1x04_P2.54mm (pads only),-,-,bottom,"1=GND 2=module TX 3=module RX 4=RESET; normally unused (firmware updates go through the STM32: console ""bt bridge"")"
+J8,1,speaker JST-SH 2p,JST_SH_SM02B-SRSS-TB,JST SM02B-SRSS-TB,search MPN (example - verify),bottom,to LS1
+SW1-SW6,6,tact switch 5.1x5.1mm,SW_SPST_TS-1187A,XKB TS-1187A-B-A-B,search MPN (example - verify),top,PLAY PREV NEXT PRACTICE MENU BT
+SW7,1,EC11 rotary encoder with push,RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm,Alps EC11E15244G1,search MPN (example - verify),top,"speed/volume knob; 15 detents"
+SW8,1,tact switch 3x4mm (reset),SW_SPST_TS-1088,XKB TS-1088-AR02016,search MPN (example - verify),bottom,reset; reachable through pin hole
+SW9,1,slide switch SPDT,MSK12C02,C&K-style MSK12C02,search MPN (example - verify),bottom,main power (battery to system)
+M1,1,coin ERM vibration motor 10mm 3V,10x2.7mm pads + adhesive,Vybronics VC1026B001F (example),search MPN (example - verify),bottom,~80 mA at 3 V; glued to enclosure
+LS1,1,speaker 8 ohm 1 W 20x30mm,off-board with JST-SH lead,CUI CMS-20308-078SP (example),search MPN (example - verify),off-board,mounted in enclosure front grille
+BT1,1,LiPo 3.7V 1000mAh 503450 with PCM,JST-PH 2p lead,generic 503450 with protection,search,off-board,must include protection PCM; check polarity
+R1,1,10k,0402,generic 1%,-,bottom,BOOT0 pull-down
+R3 R4,2,4.7k,0402,generic 1%,-,bottom,I2C pull-ups
+R5,1,2.0k,0402,generic 1%,-,bottom,MCP73831 PROG: 500 mA
+R6 R7,2,5.1k,0402,generic 1%,-,bottom,USB-C CC pull-downs (sink)
+R8,1,10k,0402,generic 1%,-,bottom,CHG_STAT pull-up
+R9 R10,2,100k,0402,generic 1%,-,bottom,battery divider (VBAT_SW/2)
+R11,1,2.2k,0402,generic 1%,-,bottom,headset mic bias resistor
+R12,1,10k,0402,generic 1%,-,bottom,headset button sense series
+R14,1,10k,0402,generic 1%,-,bottom,BT module RESET pull-up (module runs while the STM32 pin floats)
+R16-R19,4,47k,0402,generic 1%,-,bottom,microSD pull-ups (CS MISO DAT1 DAT2)
+R20,1,100R,0402,generic 1%,-,bottom,MOSFET gate series
+R21,1,100k,0402,generic 1%,-,bottom,MOSFET gate pull-down
+R22,1,1k,0402,generic 1%,-,bottom,LED red
+R23 R24,2,470R,0402,generic 1%,-,bottom,LED green / blue
+R25 R26,2,10k,0402,generic 1%,-,bottom,encoder A/B pull-ups
+R30-R34,5,33R,0402,generic 1%,-,bottom,I2S clock source terminations
+C1-C7 C24 C51 C62 C65,11,100nF 16V X7R,0402,generic,-,bottom,decoupling: VDD x6 + VBAT pin + LDO + BT module + SD + OLED
+C30-C33 C36,5,100nF 16V X7R,0402,generic,-,bottom,WM8960 AVDD DCVDD DBVDD HPVDD SPKVDD
+C8,1,4.7uF 10V X5R,0603,generic,-,bottom,MCU bulk
+C9 C10,2,2.2uF 10V X5R low ESR,0603,generic,-,bottom,VCAP_1 / VCAP_2 (required)
+C11,1,1uF 10V X5R,0402,generic,-,bottom,VDDA
+C12,1,10nF 16V X7R,0402,generic,-,bottom,VDDA
+C13 C14,2,15pF C0G,0402,generic,-,bottom,HSE load
+C15 C16,2,6.8pF C0G,0402,generic,-,bottom,LSE load
+C17,1,100nF 16V X7R,0402,generic,-,bottom,NRST
+C20 C21,2,4.7uF 10V X5R,0603,generic,-,bottom,charger in/out
+C22 C34 C35 C63 C64,5,10uF 10V X5R,0805,generic,-,bottom,LDO in / AVDD / SPKVDD / SD / motor
+C23,1,22uF 10V X5R,0805,generic,-,bottom,LDO out
+C50,1,10uF 10V X5R,0805,generic,-,bottom,BT module VDD (pin 33) bulk
+C25,1,100nF 16V X7R,0402,generic,-,bottom,battery sense filter
+C37 C38,2,4.7uF 10V X5R,0603,generic,-,bottom,VMID / MICBIAS (verify values in WM8960 datasheet)
+C39 C42,2,1uF 10V X7R,0402,generic,-,bottom,mic coupling
+C40 C41,2,220uF 6.3V,Tantalum case B (3528) or 1206 polymer,generic low-ESR,-,bottom,headphone DC block (WM8960 is not capless)
+C43,1,100nF 16V X7R,0402,generic,-,bottom,headset button sense filter
+C53-C59,7,100nF 16V X7R,0402,generic,-,top,button + encoder-push debounce
+C60 C61,2,10nF 16V X7R,0402,generic,-,top,encoder A/B filter
+H1-H4,4,M2 mounting hole 2.2mm plated,MountingHole_2.2mm_M2_Pad,-,-,both,connect to GND
+TP1-TP8,8,test point 1mm,TestPoint_Pad_D1.0mm,-,-,bottom,+3V3 VBAT GND CODEC_BCLK CODEC_LRCK BT_I2S_BCK BT_UART_TX BT_UART_RX

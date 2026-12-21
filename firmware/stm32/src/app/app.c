@@ -1,0 +1,1044 @@
+/*
+ * app.c -- main application: initialisation, input handling, Bluetooth events,
+ * battery / power, smartwatch status. Drawing is in ui.c, practice in practice.c.
+ *
+ * Every input path ends in app_remote(RC_xxx, arg) or in a screen-specific
+ * handler, so a feature behaves the same from the device buttons, the wired
+ * or Bluetooth headset button, the smartwatch, and the debug console.
+ * The button map is documented in docs/user_manual.md.
+ *
+ * Context: everything here runs in the main loop (main() -> app_loop()),
+ * except the two tiny EXTI wake-up handlers. No function may block for long:
+ * the audio output FIFO lasts only ~40 ms (docs/architecture.md section 3).
+ * The only deliberate blocking code is the power-off path, which runs after
+ * audio has been stopped.
+ *
+ * Data flow of one input:
+ *   GPIO / ADC / BT event -> click_update() (click.c) -> on_button()
+ *     -> lock check -> headset map | on_player_button | on_practice_button
+ *        | ui_list_button (menus) -> app_remote(RC_xxx) or a direct action.
+ *   Smartwatch/phone (BLE) and console commands call app_remote() directly.
+ *
+ * State lives in g_app (app.h, volatile UI/runtime state) and g_set
+ * (settings.h, persisted to config.ini). Anything that changes g_set must call
+ * settings_changed() so settings_autosave() writes it later.
+ *
+ * HINT: to add a new action available everywhere, add an RC_xxx command
+ *       (shared/remote_protocol.h), handle it in app_remote(), then map a
+ *       button to it in on_player_button()/on_practice_button() and/or add a
+ *       console command (console.c). See docs/architecture.md section 9.
+ */
+#include "app.h"
+#include "ui.h"
+#include "console.h"
+#include "settings.h"
+#include "files.h"
+#include "practice.h"
+#include "vibtimer.h"
+#include "click.h"
+#include "audio_engine.h"
+#include "recorder.h"
+#include "board.h"
+#include "gpio.h"
+#include "systime.h"
+#include "clock.h"
+#include "debug.h"
+#include "periph.h"
+#include "rtc.h"
+#include "i2c.h"
+#include "i2s_audio.h"
+#include "bt_module.h"
+#include "wm8960.h"
+#include "oled.h"
+#include "vibra.h"
+#include "ff.h"
+#include "subtitle.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+app_t g_app;
+
+/* ------------------------------------------------------------------ inputs */
+/* Input ids. IN_PLAY..IN_ENC are GPIO buttons (index into k_btn_pins, order
+ * must match); IN_HEADSET (wired, ADC) and IN_BTKEY (Bluetooth headset) are
+ * virtual buttons fed by poll_headset_button() and on_bt_event().
+ * HINT: k_btn_pins is sized IN_ENC + 1 and the GPIO loops run i <= IN_ENC,
+ *       so a new GPIO button must be inserted before IN_ENC, with its pin
+ *       at the same position in k_btn_pins. */
+enum { IN_PLAY, IN_PREV, IN_NEXT, IN_PRACTICE, IN_MENU, IN_BT, IN_ENC, IN_HEADSET, IN_BTKEY, IN_COUNT };
+typedef struct { GPIO_TypeDef *port; uint32_t pin; } pin_t;
+static const pin_t k_btn_pins[IN_ENC + 1] = {
+    { PIN_BTN_PLAY }, { PIN_BTN_PREV }, { PIN_BTN_NEXT }, { PIN_BTN_PRACTICE },
+    { PIN_BTN_MENU }, { PIN_BTN_BT }, { PIN_ENC_SW },
+};
+static click_t  s_click[IN_COUNT];      /* one click detector per input */
+static int      s_hs_pressed, s_hs_no_mic;  /* wired headset: button level, "no mic" latch */
+static uint32_t s_hs_low_since;         /* millis() when the mic line went low, 0 = not low */
+static int      s_btkey_down;           /* virtual BT headset key level */
+static uint32_t s_btkey_t;              /* millis() of the last BT key down report */
+static int      s_power_hold;           /* CLICK_REPEAT count while PLAY is held */
+
+/* Subtitles of the open file. Lives in SRAM (sub_t holds a FatFs FIL and a
+ * 4 KB cue index); indexed a little at a time by sub_process() in app_loop. */
+static sub_t    s_sub;
+static uint8_t  s_sub_warned;           /* "too many lines" shown once per file */
+
+/* Gap mode state, see gap_process() */
+static int      s_gap;                  /* 1 = pausing so the user can repeat */
+static uint32_t s_gap_until, s_gap_total, s_sub_end, s_sub_len;
+
+/* ---------------------------------------------------------------- helpers */
+/* Short message overlaid on the screen for 1.8 s (ui.c draws it while
+ * millis() < toast_until) and echoed to the log. Text longer than the
+ * toast buffer (27 chars) is cut. A new toast replaces the current one. */
+void app_toast(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_app.toast, sizeof g_app.toast, fmt, ap);
+    va_end(ap);
+    g_app.toast_until = millis() + 1800u;
+    LOGI("ui", "%s", g_app.toast);
+}
+
+/* Vibrate with 'pattern', show 'text' as a toast and, if kind != 0, send an
+ * ALERT message to the phone/watch over BLE (MSG_ALERT, remote_protocol.h).
+ * value: number shown by the watch (e.g. battery %, minutes left). */
+void app_alert(uint8_t kind, uint8_t pattern, uint16_t value, const char *text)
+{
+    struct link_alert a;
+    memset(&a, 0, sizeof a);
+    a.kind = kind;
+    a.pattern = pattern;
+    a.value = value;
+    strncpy(a.text, text, sizeof a.text - 1u);
+    vibra_play((vib_pattern_t)pattern);
+    app_toast("%s", text);
+    if (kind) bt_remote_send(MSG_ALERT, &a, sizeof a);          /* kind 0 = local notice only */
+}
+
+/* Remember file + position in g_set for "resume" after power-on. Only marks
+ * the settings dirty; settings_autosave() writes the card later, so calling
+ * this often (every 1 s while playing) costs no SD writes by itself. */
+static void save_position(void)
+{
+    if (!engine_path()[0]) return;
+    strncpy(g_set.last_file, engine_path(), sizeof g_set.last_file - 1u);
+    g_set.last_pos_ms = engine_pos_ms();
+    settings_changed();
+}
+
+/*
+ * Open an audio file for playback (from the file browser, NEXT/PREV file,
+ * bookmarks, resume at boot, ...).
+ *   path    : full path on the SD card
+ *   pos_ms  : start position (0 = beginning)
+ *   autoplay: 1 = start playing at once, 0 = open paused
+ * Side effects: stops practice, reopens subtitles (same base name, see
+ * audio/subtitle.c), resets gap mode and A-B repeat, applies the speed
+ * setting, updates the resume position.
+ */
+void app_open_file(const char *path, uint32_t pos_ms, int autoplay)
+{
+    if (practice_state() != PR_IDLE) practice_stop();
+    if (engine_open(path) != 0) { app_toast("Cannot play this file"); return; }
+    sub_close(&s_sub);
+    /* sub_open only starts the index; sub_process() in app_loop finishes it */
+    if (sub_open(&s_sub, path) == 0) LOGI("app", "subtitles found for %s", files_basename(path));
+    s_gap = 0;
+    s_sub_end = 0;
+    s_sub_warned = 0;
+    engine_set_speed((float)g_set.speed_x100 / 100.0f);
+    if (pos_ms) engine_seek_ms(pos_ms);
+    g_app.ab_stage = 0;
+    if (autoplay) engine_play();
+    save_position();
+}
+
+/* Subtitles to use for navigation/display, or 0 if turned off in settings,
+ * not found, or still empty. */
+struct sub_s *app_subtitles(void)
+{
+    return (g_set.subtitles && sub_active(&s_sub) && sub_count(&s_sub)) ? &s_sub : 0;
+}
+
+/* ------------------------------------------------------------- gap mode --
+ * "Listen - pause - repeat" without touching a button (picture:
+ * docs/images/gap_mode.svg). After every phrase the player pauses for
+ *     pause = phrase length x gap_percent / 100 + 0.5 s
+ * so there is time to repeat the phrase aloud (shadowing), then continues.
+ *
+ * Where does a phrase end?
+ *   - with subtitles: exactly at the end time of the subtitle line;
+ *   - otherwise: when the pause detector reports PH_END (300 ms of quiet
+ *     after speech, practice/vad.c). That is ~300 ms late, which is fine:
+ *     the speaker has just stopped anyway.
+ * The countdown is drawn on the player screen. PLAY skips the rest of the
+ * pause; PREV/NEXT jump and play at once. */
+int      app_gap_active(void)       { return s_gap; }
+uint32_t app_gap_total_ms(void)     { return s_gap_total; }
+uint32_t app_gap_remaining_ms(void)
+{
+    int32_t r = (int32_t)(s_gap_until - millis());
+    return s_gap && r > 0 ? (uint32_t)r : 0u;
+}
+
+/* Pause playback for a time proportional to the phrase just heard.
+ * Example: 3 s phrase, gap_percent 100 -> 3.5 s pause. Clamped to 1..20 s. */
+static void gap_start(uint32_t phrase_ms, uint32_t now)
+{
+    uint32_t pause = phrase_ms * g_set.gap_percent / 100u + 500u;
+    pause = pause < 1000u ? 1000u : pause > 20000u ? 20000u : pause;
+    engine_pause();
+    s_gap = 1;
+    s_gap_total = pause;
+    s_gap_until = now + pause;
+    vibra_play(VIB_TICK);                                   /* "your turn" for the pocket */
+}
+
+/* Called every main-loop pass. Two states:
+ *   s_gap = 1 : waiting; resume when the pause has elapsed (or give up if
+ *               the user stopped, started practice or recording).
+ *   s_gap = 0 : playing; watch for the end of a phrase and call gap_start(). */
+static void gap_process(uint32_t now)
+{
+    if (s_gap) {
+        /* stop waiting if something else took over */
+        if (!g_set.gap_mode || practice_state() != PR_IDLE || rec_active() ||
+            engine_state() == ENG_STOPPED || engine_state() == ENG_ENDED) { s_gap = 0; return; }
+        if ((int32_t)(now - s_gap_until) >= 0) { s_gap = 0; engine_play(); }
+        return;
+    }
+    if (!g_set.gap_mode || practice_state() != PR_IDLE || rec_active() || engine_state() != ENG_PLAYING) return;
+
+    uint32_t pos = engine_pos_ms(), a, b, ms;
+    struct sub_s *subs = app_subtitles();
+    if (subs) {
+        /* Remember the end of the line being played; pause when it is reached.
+         * sub_cue_at() looks 300 ms ahead, so near the end of a line it may
+         * already return the *next* line when two lines touch. Only accept a
+         * line that has really started (a <= pos), or the pause after the
+         * current line would be skipped. */
+        if (sub_cue_at(subs, pos, &a, &b) && a <= pos && b != s_sub_end && pos < b) { s_sub_end = b; s_sub_len = b - a; }
+        if (s_sub_end && pos >= s_sub_end) { s_sub_end = 0; gap_start(s_sub_len, now); }
+        return;
+    }
+    /* No subtitles: use the live pause detector. ms = position of the phrase
+     * end; the phrase start is the last detected start before it (100 ms
+     * margin). If none is known, assume the phrase was 2 s long. */
+    if (engine_phrase_event(&ms) == PH_END) {
+        uint32_t start = 0;
+        if (!engine_phrase_start_before(ms > 100u ? ms - 100u : 0u, &start) || start >= ms) start = ms > 2000u ? ms - 2000u : 0u;
+        gap_start(ms - start, now);
+    }
+}
+
+static void set_gap_mode(int on)
+{
+    uint32_t stale;
+    g_set.gap_mode = (uint8_t)(on != 0);
+    settings_changed();
+    s_gap = 0;
+    s_sub_end = 0;
+    (void)engine_phrase_event(&stale);                      /* an old PH_END must not pause at once */
+    app_toast(on ? "Gap mode: pause to repeat" : "Gap mode off");
+}
+
+/* Open the next (dir = +1) or previous (-1) audio file of the current folder
+ * listing, or a random one in shuffle mode, and start playing it.
+ * Wraps around in REPEAT_ALL mode, or when the current file is not in the
+ * listing (i < 0, e.g. the browser shows another folder). */
+static void open_neighbour(int dir)
+{
+    int i = files_index_of(engine_path());
+    int wrap = g_set.repeat_mode == REPEAT_ALL;
+    int j = g_set.repeat_mode == REPEAT_SHUFFLE ? files_random_audio() : files_next_audio(i, dir, wrap || i < 0);
+    char p[128];
+    if (j < 0 || files_path((uint32_t)j, p, sizeof p) != 0) { app_toast(dir > 0 ? "Last file" : "First file"); return; }
+    app_open_file(p, 0, 1);
+    app_toast("%s", files_get((uint32_t)j)->show);
+}
+
+/* Speed in percent (100 = normal). The time-stretch range is 0.5x..2.0x,
+ * so the value is clamped to 50..200. Pitch is unchanged (WSOLA). */
+static void set_speed(int x100)
+{
+    x100 = x100 < 50 ? 50 : x100 > 200 ? 200 : x100;
+    g_set.speed_x100 = (uint16_t)x100;
+    engine_set_speed((float)x100 / 100.0f);
+    settings_changed();
+    app_toast("Speed %d.%02dx", x100 / 100, x100 % 100);
+}
+
+static void set_volume(int pct)
+{
+    pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+    g_set.volume = (uint8_t)pct;
+    engine_set_volume((uint32_t)pct);
+    settings_changed();
+    app_toast("Volume %d%%", pct);
+}
+
+/* Append "path,pos_ms,YYYY-MM-DD HH:MM" to the bookmarks file (AB_BOOKMARKS).
+ * The SD write blocks for a few ms; acceptable for a rare user action.
+ * The Bookmarks screen (ui.c) reads the same format back. */
+static void add_bookmark(void)
+{
+    FIL f;
+    rtc_time_t t;
+    if (!engine_path()[0]) return;
+    rtc_get(&t);
+    if (f_open(&f, AB_BOOKMARKS, FA_WRITE | FA_OPEN_APPEND) != FR_OK) { app_toast("Card error"); return; }
+    uint32_t ms = engine_pos_ms();
+    f_printf(&f, "%s,%lu,%04u-%02u-%02u %02u:%02u\n", engine_path(), (unsigned long)ms, t.year, t.month, t.day, t.hour, t.min);
+    f_close(&f);
+    vibra_play(VIB_SHORT);
+    app_toast("Bookmark %lu:%02lu", (unsigned long)(ms / 60000u), (unsigned long)(ms / 1000u % 60u));
+}
+
+/* A-B repeat, one button, three presses:
+ *   stage 0 -> 1 : mark A at the current position
+ *   stage 1 -> 2 : mark B (only if at least 300 ms after A) and loop A..B
+ *   otherwise    : clear the loop (also when B would be too close to A) */
+static void ab_repeat(void)
+{
+    uint32_t pos = engine_pos_ms();
+    if (g_app.ab_stage == 0) { g_app.ab_a = pos; g_app.ab_stage = 1; app_toast("A set - press again for B"); }
+    else if (g_app.ab_stage == 1 && pos > g_app.ab_a + 300u) {
+        engine_set_loop(g_app.ab_a, pos); g_app.ab_stage = 2; engine_seek_ms(g_app.ab_a); app_toast("Repeating A-B");
+    } else { engine_clear_loop(); g_app.ab_stage = 0; app_toast("A-B off"); }
+}
+
+/*
+ * Start or stop a voice memo (mic -> WAV on the SD card).
+ * Start: pause playback, switch a Bluetooth headset to HFP (its mic only
+ * works in voice mode), set the engine to voice mode (16 kHz), record to
+ * AB_REC_DIR/MMDDHHMM.WAV for at most 1 hour, show SCR_RECORD.
+ * Stop: only when on SCR_RECORD; restores music mode and the player screen.
+ * Not available during practice (the recorder is busy there).
+ * Note: memos started in the same minute get the same name (overwrite).
+ */
+static void voice_memo_toggle(void)
+{
+    static char path[48];                   /* static: needed again at stop */
+    if (rec_active() && g_app.screen == SCR_RECORD) {
+        rec_stop();
+        engine_set_voice_mode(0);
+        g_app.screen = SCR_PLAYER;
+        app_toast("Saved %s", files_basename(path));
+        return;
+    }
+    if (practice_state() != PR_IDLE) return;
+    rtc_time_t t;
+    rtc_get(&t);
+    f_mkdir(AB_REC_DIR);
+    snprintf(path, sizeof path, AB_REC_DIR "/%02u%02u%02u%02u.WAV", t.month, t.day, t.hour, t.min);
+    engine_pause();
+    if (engine_route() == ROUTE_BT) app_bt_set_mode(LINK_MODE_HFP);
+    engine_set_voice_mode(1);
+    rec_start(path, 0, 60u * 60u * 1000u, 0, 0);
+    g_app.screen = SCR_RECORD;
+}
+
+/* ------------------------------------------------------- central actions */
+/*
+ * The one entry point for user actions, whatever their source: buttons,
+ * headset keys, smartwatch/phone (BT_EVT_REMOTE_CMD), console.
+ *   cmd : RC_xxx (shared/remote_protocol.h)
+ *   arg : command argument (speed x100, volume %, minutes, seconds, ...)
+ * The meaning of PLAY/STOP/NEXT/PREV depends on the current mode
+ * (practice, recording, gap pause, normal playback). Main loop only.
+ * Also counts as user activity for the auto-off timer.
+ *
+ * HINT: new remote command = new case here. Keep the handler short (no
+ *       blocking SD work); a watch can send commands in quick bursts.
+ */
+void app_remote(uint8_t cmd, int16_t arg)
+{
+    g_app.last_input_ms = millis();
+    int practising = practice_state() != PR_IDLE;
+    uint32_t p;
+
+    switch (cmd) {
+    case RC_PLAY_PAUSE:
+        if (practising) {
+            if (practice_state() == PR_LISTEN) engine_pause();          /* skip to "your turn" */
+            else if (practice_state() == PR_RESULT) practice_retry();
+            break;
+        }
+        if (rec_active()) { voice_memo_toggle(); break; }
+        if (s_gap) { s_gap = 0; engine_play(); break; }      /* skip the rest of the gap */
+        if (!engine_path()[0]) {                     /* nothing open yet: play the first file */
+            int i = files_first_audio();
+            char path[128];
+            if (i < 0 || files_path((uint32_t)i, path, sizeof path)) { app_toast("No audio files"); break; }
+            app_open_file(path, 0, 1);
+            break;
+        }
+        engine_toggle();
+        save_position();
+        break;
+    case RC_STOP:
+        if (practising) { practice_stop(); app_toast("Practice ended"); break; }
+        if (rec_active()) { voice_memo_toggle(); break; }
+        engine_stop();
+        vibra_play(VIB_DOUBLE);
+        app_toast("Stopped");
+        save_position();
+        break;
+    case RC_NEXT: {
+        if (practising) { practice_next_phrase(); break; }
+        /* sentence by sentence: subtitle lines if there are any, else the
+         * phrases found by the pause detector, else skip_s seconds */
+        uint32_t a, b, pos = engine_pos_ms();
+        struct sub_s *subs = app_subtitles();
+        /* seek 120 ms before the cue so its first syllable is not clipped;
+         * +300 ms skips the phrase that is starting right now */
+        if (subs && sub_next_cue(subs, pos, &a, &b)) engine_seek_ms(a > 120u ? a - 120u : 0u);
+        else if (engine_phrase_start_after(pos + 300u, &p)) engine_seek_ms(p);
+        else engine_seek_rel((int32_t)g_set.skip_s * 1000);
+        if (s_gap) { s_gap = 0; engine_play(); }
+        s_sub_end = 0;
+        break;
+    }
+    case RC_PREV: {
+        if (practising) { practice_prev_phrase(); break; }
+        /* like a CD player: the start of this line, or the previous one when
+         * pressed again within 1.5 s */
+        uint32_t a, b, pos = engine_pos_ms();
+        struct sub_s *subs = app_subtitles();
+        if (subs && sub_prev_cue(subs, pos > 1500u ? pos - 1500u : 0u, &a, &b)) engine_seek_ms(a > 120u ? a - 120u : 0u);
+        /* >1.5 s into the phrase: back to its start; else the phrase before
+         * (search from 1.9 s back so the current start is skipped) */
+        else if (engine_phrase_start_before(pos, &p) && pos - p > 1500u) engine_seek_ms(p);
+        else if (pos > 1900u && engine_phrase_start_before(pos - 1900u, &p)) engine_seek_ms(p);
+        else engine_seek_rel(-(int32_t)g_set.skip_s * 1000);
+        if (s_gap) { s_gap = 0; engine_play(); }
+        s_sub_end = 0;
+        break;
+    }
+    case RC_SPEED_SET:   set_speed(arg); break;
+    case RC_SPEED_UP:    set_speed(g_set.speed_x100 + g_set.speed_step); break;
+    case RC_SPEED_DOWN:  set_speed(g_set.speed_x100 - g_set.speed_step); break;
+    case RC_VOLUME_SET:  set_volume(arg); break;
+    case RC_AB_REPEAT:   ab_repeat(); break;
+    case RC_PRACTICE:    if (practising) practice_stop(); else practice_start(); break;
+    case RC_RECORD:      voice_memo_toggle(); break;
+    case RC_VIB_TIMER:
+        /* arg = minutes; keeps the last timer kind (alarm excluded, it has
+         * no minutes), default interval */
+        if (arg <= 0) { vt_stop(); app_toast("Timer off"); }
+        else { vt_start(g_set.vib_mode && g_set.vib_mode != VT_ALARM ? (vt_mode_t)g_set.vib_mode : VT_INTERVAL, (uint16_t)arg); app_toast("Timer %d min", arg); }
+        break;
+    case RC_SEEK_REL:    engine_seek_rel((int32_t)arg * 1000); break;
+    case RC_REPLAY_ERROR: if (practising) practice_replay_next_error(); break;
+    case RC_BOOKMARK:    add_bookmark(); break;
+    /* arg 0 = off, 1 = on, anything else = toggle */
+    case RC_GAP_MODE:    set_gap_mode(arg == 0 ? 0 : arg == 1 ? 1 : !g_set.gap_mode); break;
+    case RC_REVIEW:      if (practising) practice_stop(); ui_review_open(1); break;
+    case RC_PITCH_VIEW:  if (practising) practice_toggle_view(); break;
+    default: break;
+    }
+}
+
+/* Switch the Bluetooth headset link between A2DP (music, no mic) and HFP
+ * (voice, mic on, lower quality). If audio goes to Bluetooth, the engine is
+ * re-routed too (HFP -> 16 kHz voice path, see docs/architecture.md 4). */
+void app_bt_set_mode(uint8_t mode)
+{
+    bt_set_mode(mode);
+    g_app.bt_mode = mode;
+    if (engine_route() == ROUTE_BT) engine_set_route(ROUTE_BT, mode == LINK_MODE_HFP);
+}
+
+/* ------------------------------------------------------ button handling */
+/* Button map on the player screen (docs/user_manual.md has the user view).
+ * HINT: keep docs/user_manual.md in sync when you change a mapping. */
+static void on_player_button(int in, click_event_t e)
+{
+    switch (in) {
+    case IN_PLAY:
+        if (e == CLICK_SINGLE) app_remote(RC_PLAY_PAUSE, 0);
+        else if (e == CLICK_DOUBLE) app_remote(RC_STOP, 0);
+        else if (e == CLICK_TRIPLE) app_remote(RC_PRACTICE, 0);
+        else if (e == CLICK_LONG) { s_power_hold = 0; app_toast("Hold to power off..."); }
+        /* long_ms + 9 x repeat_ms (150 ms) = ~2 s total hold with default
+         * settings -> power off */
+        else if (e == CLICK_REPEAT && ++s_power_hold == 9) app_power_off();
+        break;
+    case IN_PREV:
+        if (e == CLICK_SINGLE) app_remote(RC_PREV, 0);
+        else if (e == CLICK_DOUBLE) open_neighbour(-1);
+        else if (e == CLICK_LONG || e == CLICK_REPEAT) engine_seek_rel(-(int32_t)g_set.skip_s * 1000);
+        break;
+    case IN_NEXT:
+        if (e == CLICK_SINGLE) app_remote(RC_NEXT, 0);
+        else if (e == CLICK_DOUBLE) open_neighbour(+1);
+        else if (e == CLICK_LONG || e == CLICK_REPEAT) engine_seek_rel((int32_t)g_set.skip_s * 1000);
+        break;
+    case IN_PRACTICE:
+        if (e == CLICK_SINGLE) app_remote(RC_PRACTICE, 0);
+        else if (e == CLICK_DOUBLE) app_remote(RC_AB_REPEAT, 0);
+        else if (e == CLICK_LONG) app_remote(RC_RECORD, 0);
+        break;
+    case IN_MENU:
+        if (e == CLICK_SINGLE) { g_app.screen = SCR_MENU; g_app.sel = 0; g_app.top = 0; }
+        else if (e == CLICK_DOUBLE) app_remote(RC_BOOKMARK, 0);
+        break;
+    case IN_BT:
+        if (e == CLICK_SINGLE) { bt_connect_last(); g_app.screen = SCR_BT; app_toast("Connecting..."); }
+        else if (e == CLICK_DOUBLE) {
+            uint8_t m = g_app.bt_mode == LINK_MODE_HFP ? LINK_MODE_A2DP : LINK_MODE_HFP;
+            app_bt_set_mode(m);
+            app_toast(m == LINK_MODE_HFP ? "BT: voice (mic on)" : "BT: music quality");
+        } else if (e == CLICK_LONG) { bt_pair(); g_app.screen = SCR_BT; app_toast("Pairing: put headset in pair mode"); }
+        break;
+    case IN_ENC:
+        if (e == CLICK_SINGLE) { g_app.knob = g_app.knob == KNOB_SPEED ? KNOB_VOLUME : KNOB_SPEED; app_toast(g_app.knob == KNOB_SPEED ? "Knob: speed" : "Knob: volume"); }
+        else if (e == CLICK_DOUBLE) set_speed(100);
+        else if (e == CLICK_TRIPLE) set_gap_mode(!g_set.gap_mode);
+        break;
+    default: break;
+    }
+}
+
+/* Button map on the practice screen (practice.c state machine). */
+static void on_practice_button(int in, click_event_t e)
+{
+    switch (in) {
+    case IN_PLAY:
+        if (e == CLICK_SINGLE) app_remote(RC_PLAY_PAUSE, 0);
+        else if (e == CLICK_DOUBLE) app_remote(RC_STOP, 0);
+        break;
+    case IN_NEXT:     if (e == CLICK_SINGLE) practice_next_phrase(); break;
+    case IN_PREV:
+        if (e == CLICK_SINGLE) practice_replay_ref();
+        else if (e == CLICK_DOUBLE) practice_prev_phrase();
+        break;
+    case IN_PRACTICE:
+        if (e == CLICK_SINGLE) practice_replay_next_error();
+        else if (e == CLICK_DOUBLE) practice_listen_self();
+        else if (e == CLICK_LONG) app_remote(RC_STOP, 0);
+        break;
+    case IN_ENC:      if (e == CLICK_SINGLE) practice_replay_segment(); break;
+    case IN_MENU:
+        /* on the result: switch words <-> melody view; otherwise leave practice */
+        if (e == CLICK_SINGLE) { if (practice_state() == PR_RESULT) practice_toggle_view(); else app_remote(RC_STOP, 0); }
+        else if (e == CLICK_LONG) app_remote(RC_STOP, 0);
+        break;
+    default: break;
+    }
+}
+
+/*
+ * Dispatch one click event of input 'in'. Order of checks:
+ *   1. ignore NONE/PRESS/LONG_RELEASE (no action is bound to them)
+ *   2. long press on the knob toggles the button lock (works while locked)
+ *   3. locked -> only a toast
+ *   4. headset keys -> fixed simple map, independent of the screen
+ *   5. per screen: practice, player, record, or a list/menu screen (ui.c)
+ */
+static void on_button(int in, click_event_t e)
+{
+    if (e == CLICK_NONE || e == CLICK_PRESS || e == CLICK_LONG_RELEASE) return;
+    g_app.last_input_ms = millis();
+    if (in == IN_ENC && e == CLICK_LONG) {
+        g_app.locked = !g_app.locked;
+        vibra_play(VIB_SHORT);
+        app_toast(g_app.locked ? "Buttons locked" : "Unlocked");
+        return;
+    }
+    if (g_app.locked) { app_toast("Locked: hold knob to unlock"); return; }
+    if (e != CLICK_REPEAT) vibra_play(VIB_TICK);           /* haptic feedback, not on auto-repeat */
+
+    /* headset buttons (wired or Bluetooth) always use the same simple map */
+    if (in == IN_HEADSET || in == IN_BTKEY) {
+        if (e == CLICK_SINGLE) app_remote(RC_PLAY_PAUSE, 0);
+        else if (e == CLICK_DOUBLE) app_remote(RC_STOP, 0);
+        else if (e == CLICK_TRIPLE) app_remote(RC_PRACTICE, 0);
+        else if (e == CLICK_LONG) app_remote(practice_state() != PR_IDLE ? RC_REPLAY_ERROR : RC_NEXT, 0);
+        return;
+    }
+    if (g_app.screen == SCR_PRACTICE) on_practice_button(in, e);
+    else if (g_app.screen == SCR_PLAYER) on_player_button(in, e);
+    else if (g_app.screen == SCR_RECORD) { if (in == IN_PLAY || in == IN_MENU || in == IN_PRACTICE) voice_memo_toggle(); }
+    /* menus/lists: PLAY or knob = OK, MENU = back, NEXT/PREV = down/up,
+     * PRACTICE = alternate action (screen-specific, see ui.c) */
+    else ui_list_button(in == IN_PLAY || in == IN_ENC ? UI_KEY_OK : in == IN_MENU ? UI_KEY_BACK :
+                        in == IN_NEXT ? UI_KEY_DOWN : in == IN_PREV ? UI_KEY_UP :
+                        in == IN_PRACTICE ? UI_KEY_ALT : UI_KEY_NONE, e);
+}
+
+/* Rotary knob: d = detents turned since the last poll (+ clockwise, as
+ * reported by encoder_delta()). Speed in speed_step units, volume in 5 %. */
+static void on_encoder(int32_t d)
+{
+    if (!d) return;
+    g_app.last_input_ms = millis();
+    if (g_app.locked) return;
+    if (g_app.screen == SCR_PLAYER) {
+        if (g_app.knob == KNOB_SPEED) set_speed(g_set.speed_x100 + d * g_set.speed_step);
+        else set_volume(g_set.volume + d * 5);
+    } else if (g_app.screen == SCR_PRACTICE) {
+        if (practice_state() == PR_RESULT) practice_select(d > 0 ? 1 : -1);
+        else set_speed(g_set.speed_x100 + d * g_set.speed_step);       /* slow the reference down */
+    } else {
+        ui_list_encoder(d);
+    }
+}
+
+/* Wired 4-pole headset: pressing the button shorts the mic line to ground. */
+/* Polled every 10 ms while a plug is inserted. A mic line that stays below
+ * 200 mV for 5 s is not a button press but a plug without mic (3-pole) or
+ * with the other pin order (OMTP): the input is then ignored until the line
+ * goes high again or the plug is re-inserted. */
+static void poll_headset_button(uint32_t now)
+{
+    int pressed = 0;
+    if (g_app.jack) {
+        uint32_t mv = adc_read_mv(ADC_CH_HS_BTN);
+        pressed = mv < 200u;                            /* mic bias pulled to ~0 V */
+        if (pressed) { if (!s_hs_low_since) s_hs_low_since = now; }
+        else { s_hs_low_since = 0; s_hs_no_mic = 0; }
+        if (s_hs_low_since && now - s_hs_low_since > 5000u && !s_hs_no_mic) {
+            s_hs_no_mic = 1;                                /* 3-pole headphones / OMTP: no button */
+            LOGI("app", "headset mic line low for 5 s: no mic/button, ignoring");
+        }
+        if (s_hs_no_mic) pressed = 0;
+    }
+    s_hs_pressed = pressed;
+    on_button(IN_HEADSET, click_update(&s_click[IN_HEADSET], s_hs_pressed, now));
+}
+
+/* Called every 2 ms from app_loop(). Buttons are active low (pull-up, the
+ * button connects to GND), hence the '!'. The Bluetooth key has no reliable
+ * release event, so it is released automatically 150 ms after the last
+ * "down" report. */
+static void poll_inputs(void)
+{
+    uint32_t now = millis();
+    for (int i = 0; i <= IN_ENC; i++)
+        on_button(i, click_update(&s_click[i], !gpio_read(k_btn_pins[i].port, k_btn_pins[i].pin), now));
+    if (s_btkey_down && now - s_btkey_t > 150u) s_btkey_down = 0;    /* headset sent no release */
+    on_button(IN_BTKEY, click_update(&s_click[IN_BTKEY], s_btkey_down, now));
+    on_encoder(encoder_delta());
+}
+
+/* ------------------------------------------- Bluetooth module events */
+static void push_watch_status(void);
+
+/*
+ * Callback given to bt_poll(): one event from the Bluetooth module driver
+ * (drv/bt_module.c), already parsed. Runs in the main loop, not in the UART
+ * interrupt, so it may call anything here.
+ *   type : BT_EVT_xxx
+ *   p,len: payload (a packed struct for STATE / REMOTE_CMD; always check len
+ *          before memcpy, as done below)
+ * HINT: to react to a new module event, add the BT_EVT_xxx in bt_module.h,
+ *       emit it from on_line() in bt_module.c, and add a case here.
+ */
+static void on_bt_event(uint8_t type, const uint8_t *p, uint8_t len)
+{
+    switch (type) {
+    case BT_EVT_READY:
+        g_app.bt_ok = 1;
+        if (g_set.bt_auto_connect && g_app.bt_conn < BT_CONNECTING) bt_connect_last();
+        break;
+    case BT_EVT_HELLO: {                                    /* phone app opened: send everything */
+        uint8_t v[3] = { REMOTE_PROTOCOL_VERSION, FW_VERSION_MAJOR, FW_VERSION_MINOR };
+        bt_remote_send(MSG_VERSION, v, sizeof v);
+        push_watch_status();
+        practice_send_last_result();
+        break;
+    }
+    case BT_EVT_SCAN_DONE:
+        if (len >= 1 && !p[0]) app_toast("No headset found");
+        break;
+    case BT_EVT_STATE: {
+        struct link_bt_state s;
+        if (len < sizeof s) break;
+        memcpy(&s, p, sizeof s);
+        uint8_t was = g_app.bt_conn;                        /* act only on transitions */
+        g_app.bt_conn = s.conn;
+        g_app.bt_codec = s.codec;
+        memcpy(g_app.bt_peer, s.name, sizeof g_app.bt_peer - 1u);
+        if (s.conn >= BT_CONNECTED && was < BT_CONNECTED) {
+            engine_set_route(ROUTE_BT, g_app.bt_mode == LINK_MODE_HFP);
+            if (g_app.bt_mode == LINK_MODE_OFF) app_bt_set_mode(LINK_MODE_A2DP);
+            app_alert(0, VIB_SHORT, 0, "Headset connected");
+        } else if (s.conn < BT_CONNECTED && was >= BT_CONNECTED) {
+            engine_pause();                                 /* like a phone: never blast the speaker */
+            engine_set_route(ROUTE_WIRED, 0);
+            app_alert(0, VIB_DOUBLE, 0, "Headset disconnected");
+        }
+        break;
+    }
+    case BT_EVT_AVRC_KEY:
+        /* p[0] = key, p[1] = 1 pressed / 0 released. PLAY/PAUSE go through
+         * the click detector (single/double/triple); other keys act at once. */
+        if (len < 2) break;
+        if (p[0] == AVRC_KEY_PLAY || p[0] == AVRC_KEY_PAUSE) {
+            if (p[1]) { s_btkey_down = 1; s_btkey_t = millis(); } else s_btkey_down = 0;
+        } else if (p[1]) {
+            if (p[0] == AVRC_KEY_STOP)          app_remote(RC_STOP, 0);
+            else if (p[0] == AVRC_KEY_FORWARD)  app_remote(RC_NEXT, 0);
+            else if (p[0] == AVRC_KEY_BACKWARD) app_remote(RC_PREV, 0);
+            else if (p[0] == AVRC_KEY_FAST_FWD) app_remote(RC_SEEK_REL, (int16_t)g_set.skip_s);
+            else if (p[0] == AVRC_KEY_REWIND)   app_remote(RC_SEEK_REL, (int16_t)-(int)g_set.skip_s);
+            else if (p[0] == AVRC_KEY_VOL_UP)   set_volume(g_set.volume + 5);
+            else if (p[0] == AVRC_KEY_VOL_DOWN) set_volume(g_set.volume - 5);
+        }
+        break;
+    case BT_EVT_HFP_KEY:
+        if (len < 1) break;
+        /* In HFP mode the headset's main button sends answer/hang-up; treat
+         * it as a press of the virtual key (auto-released in poll_inputs). */
+        if (p[0] == HFP_KEY_ANSWER || p[0] == HFP_KEY_HANGUP) { s_btkey_down = 1; s_btkey_t = millis(); }
+        else if (p[0] == HFP_KEY_REDIAL)    app_remote(RC_STOP, 0);         /* double press on most headsets */
+        else if (p[0] == HFP_KEY_VOICE_REC) app_remote(RC_PRACTICE, 0);     /* long press */
+        break;
+    case BT_EVT_REMOTE_CMD: {
+        struct link_remote_cmd c;
+        if (len < sizeof c) break;
+        memcpy(&c, p, sizeof c);
+        LOGI("app", "watch command %u arg %d", c.cmd, c.arg);
+        app_remote(c.cmd, c.arg);
+        break;
+    }
+    case BT_EVT_BLE_STATE:
+        if (len >= 1) { g_app.ble_connected = p[0]; app_toast(p[0] ? "Phone/watch connected" : "Phone/watch disconnected"); }
+        break;
+    default: break;
+    }
+}
+
+/* Send MSG_STATUS to the phone/watch: play state, battery, speed, volume,
+ * position, last score, timer minutes, title. Sent every 1 s from app_loop()
+ * and on BT_EVT_HELLO. bt_remote_send() queues it as AT+GATTSEND, or returns
+ * -1 at once when no phone/watch is connected over BLE (cheap to call).
+ * play_state: 0 stopped, 1 playing, 2 paused, 3 recording, 4 practising. */
+static void push_watch_status(void)
+{
+    struct link_status s;
+    memset(&s, 0, sizeof s);
+    if (rec_active()) s.play_state = 3;
+    else if (practice_state() != PR_IDLE) s.play_state = 4;
+    else s.play_state = engine_state() == ENG_PLAYING ? 1 : engine_state() == ENG_PAUSED ? 2 : 0;
+    s.battery_pct = g_app.battery_pct;
+    s.speed_x100 = g_set.speed_x100;
+    s.volume_pct = g_set.volume;
+    s.position_ms = engine_pos_ms();
+    s.duration_ms = engine_duration_ms();
+    s.last_score = g_app.last_score;
+    /* minutes left, rounded up, saturated to 255 (uint8_t field) */
+    s.vib_timer_min = (uint8_t)(vt_mode() != VT_OFF ? (vt_remaining_s() + 59u) / 60u > 255u ? 255u : (vt_remaining_s() + 59u) / 60u : 0u);
+    const char *base = files_basename(engine_path());
+    int i = files_index_of(engine_path());
+    strncpy(s.title, i >= 0 ? files_get((uint32_t)i)->show : base, sizeof s.title - 1u);
+    bt_remote_send(MSG_STATUS, &s, sizeof s);
+}
+
+/* ------------------------------------------------------ battery / power */
+/* Li-ion voltage (mV, no load) -> charge %, by linear interpolation in a
+ * rough discharge curve. Voltage sags under load (speaker, BT), so the
+ * percentage is only approximate. Example: 3725 mV -> 30 + 25*15/50 = 37 %. */
+static uint8_t battery_pct(uint32_t mv)
+{
+    static const uint16_t lut[][2] = { {4150,100}, {4000,85}, {3900,70}, {3800,55}, {3750,45},
+                                       {3700,30}, {3650,18}, {3550,8}, {3400,0} };
+    if (mv >= lut[0][0]) return 100;
+    for (unsigned i = 1; i < sizeof lut / sizeof lut[0]; i++)
+        if (mv >= lut[i][0])
+            return (uint8_t)(lut[i][1] + (mv - lut[i][0]) * (lut[i - 1][1] - lut[i][1]) / (lut[i - 1][0] - lut[i][0]));
+    return 0;
+}
+
+/* Every 1 s: measure the battery, warn once below 3.55 V, power off after
+ * three consecutive readings below 3.40 V (3 s, filters load spikes).
+ * The 1.5 s delay before power-off lets the user read the toast; it blocks
+ * the loop, which is acceptable because the device is shutting down. */
+static void poll_battery(void)
+{
+    static int warned, low_count;
+    /* ADC sees VBAT through a resistor divider (board.h VBAT_DIVIDER) */
+    uint32_t mv = (uint32_t)((float)adc_read_mv(ADC_CH_VBAT) * VBAT_DIVIDER);
+#ifdef HAS_CHG_STAT
+    g_app.charging = !gpio_read(PIN_CHG_STAT);
+#endif
+    if (mv < 1000u) { g_app.battery_mv = 0; g_app.battery_pct = 100; return; }   /* no battery: USB powered board */
+    g_app.battery_mv = (uint16_t)mv;
+    g_app.battery_pct = battery_pct(mv);
+    if (g_app.charging) { warned = 0; low_count = 0; return; }
+    if (mv < 3550u && !warned) { warned = 1; app_alert(ALERT_LOW_BATTERY, VIB_HEARTBEAT, g_app.battery_pct, "Battery low - please charge"); }
+    if (mv < 3400u) { if (++low_count >= 3) { app_toast("Battery empty"); delay_ms(1500); app_power_off(); } }
+    else low_count = 0;
+}
+
+/*
+ * Make the PLAY button an EXTI wake-up source for STOP mode (falling edge =
+ * press, since the button is active low). Register steps:
+ *   SYSCFG->EXTICR[pin/4] : 4-bit field per line selects the port (0=A,1=B..)
+ *   EXTI->FTSR            : falling-edge trigger
+ *   EXTI->PR = bit        : clear a stale pending flag (write 1 to clear)
+ *   EXTI->IMR             : unmask the interrupt line
+ *   NVIC                  : enable the EXTI IRQ that serves this line
+ * WFI only wakes on an enabled interrupt, hence the NVIC enable.
+ * HINT: only EXTI0/EXTI1 handlers exist below (PLAY is pin 1 on the
+ *       Discovery, pin 0 on the PCB). If PLAY moves to another pin, add the
+ *       matching EXTIx_IRQHandler that clears EXTI->PR, or the default
+ *       handler of the startup file will hang the core on wake-up.
+ */
+static void setup_wake_button(void)
+{
+    /* PLAY button = EXTI line <pin>, port index from the GPIO base address */
+    GPIO_TypeDef *port = k_btn_pins[IN_PLAY].port;
+    uint32_t pin = k_btn_pins[IN_PLAY].pin;
+    uint32_t idx = ((uint32_t)port - (uint32_t)GPIOA) / 0x400u;
+    RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+    SYSCFG->EXTICR[pin / 4u] = (SYSCFG->EXTICR[pin / 4u] & ~(0xFu << (4u * (pin % 4u)))) | (idx << (4u * (pin % 4u)));
+    EXTI->FTSR |= 1u << pin;
+    EXTI->PR = 1u << pin;
+    EXTI->IMR |= 1u << pin;
+    NVIC_EnableIRQ(pin == 0u ? EXTI0_IRQn : pin == 1u ? EXTI1_IRQn : pin == 2u ? EXTI2_IRQn :
+                   pin == 3u ? EXTI3_IRQn : pin == 4u ? EXTI4_IRQn : pin < 10u ? EXTI9_5_IRQn : EXTI15_10_IRQn);
+}
+/* Wake-up only: clear the pending bit so the IRQ does not re-enter forever.
+ * The actual work continues in app_power_off() after enter_stop() returns. */
+void EXTI0_IRQHandler(void) { EXTI->PR = 1u << 0; }
+void EXTI1_IRQHandler(void) { EXTI->PR = 1u << 1; }
+
+/* Enter STOP mode (RM0090 5.3.5): all clocks in the 1.2 V domain stop,
+ * SRAM and registers are kept, so execution continues after __WFI() when
+ * an EXTI line (PLAY button or the RTC wake-up timer, EXTI 22) fires.
+ * SysTick does not run in STOP, so millis() does not advance while asleep. */
+static void enter_stop(void)
+{
+    PWR->CR |= PWR_CR_LPDS;                     /* regulator in low-power mode */
+    PWR->CR &= ~PWR_CR_PDDS;                    /* STOP, not STANDBY */
+    SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;          /* WFI -> deep sleep (STOP) instead of SLEEP */
+    __DSB();                                    /* finish all memory writes before sleeping */
+    __WFI();
+    SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;
+    clock_init();                               /* STOP leaves us on HSI 16 MHz */
+}
+
+/*
+ * "Off" = STOP mode loop. Never returns: power-on is a full reset.
+ * Sequence: stop practice/recording, save settings and position, fade out
+ * with a long vibration (vibra_update driven by hand, 700 ms), power down
+ * display, codec, I2S, Bluetooth module, LED and motor, wait for PLAY to be
+ * released (else the press that turned us off would wake us at once),
+ * arm the PLAY wake-up, then sleep.
+ * In the loop: an RTC wake-up (at most every hour, sooner if a vibration
+ * timer is due) runs vt_update() and vibrates if a timer fired; a PLAY wake
+ * needs the button held for 1 s, then NVIC_SystemReset() boots normally.
+ * Called from the PLAY long hold, the menu (ui.c), auto-off and low battery.
+ */
+void app_power_off(void)
+{
+    LOGI("app", "power off");
+    practice_stop();
+    rec_stop();
+    save_position();
+    settings_save();
+    engine_pause();
+    vibra_play(VIB_LONG);
+    for (uint32_t t0 = millis(); millis() - t0 < 700u;) vibra_update(millis());
+    oled_power(0);
+    wm8960_power_down();
+    i2s_audio_stop();
+    gpio_write(PIN_BT_RESET, 0);                /* Bluetooth module held in reset (lowest current) */
+    led_set(0, 0, 0);
+    vib_pwm_set(0);
+    while (!gpio_read(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].pin)) { }   /* wait for release */
+    delay_ms(50);
+    setup_wake_button();
+
+    for (;;) {
+        /* 0 = no RTC wake-up (timer off): only PLAY can wake the device */
+        rtc_set_wakeup(vt_seconds_until_next() ? (vt_seconds_until_next() > 3600u ? 3600u : vt_seconds_until_next()) : 0u);
+        enter_stop();
+        if (!gpio_read(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].pin)) {
+            uint32_t t0 = millis();                 /* must hold PLAY for 1 s to power on */
+            while (!gpio_read(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].pin) && millis() - t0 < 1000u) { }
+            if (millis() - t0 >= 1000u) NVIC_SystemReset();   /* clean start, resumes the last file */
+            continue;
+        }
+        vt_event_t ev = vt_update();                /* woken by the RTC: timer due? */
+        if (ev.fired) {
+            vibra_play((vib_pattern_t)ev.pattern);
+            while (vibra_busy()) vibra_update(millis());
+        }
+    }
+}
+
+/* ------------------------------------------------------------- init/loop */
+/*
+ * One-time start-up, called from main() after board_init(). Order matters:
+ *   - settings_defaults() first, so every module sees valid g_set values
+ *     even without an SD card; settings_load() overrides them if mounted.
+ *   - the OLED splash early, so the user sees something during the slower
+ *     codec / SD / Bluetooth init.
+ *   - click detectors after settings_load() (they copy the user's
+ *     double-click / long-press times).
+ *   - resume the last file (paused) only after the folder is listed.
+ * LED: blue while starting, green when ready.
+ * Missing hardware (codec, OLED, SD) is logged and tolerated, not fatal.
+ */
+void app_init(void)
+{
+    memset(&g_app, 0, sizeof g_app);
+    g_app.last_score = 255;
+    settings_defaults();
+
+    for (int i = 0; i <= IN_ENC; i++) gpio_in(k_btn_pins[i].port, k_btn_pins[i].pin, GPIO_PULLUP);
+    gpio_in(PIN_JACK_DETECT, GPIO_PULLUP);
+#ifdef HAS_CHG_STAT
+    gpio_in(PIN_CHG_STAT, GPIO_PULLUP);
+#endif
+    led_init();
+    led_set(0, 0, 1);
+    adc_init();
+    encoder_init();
+    vibra_init();
+    int lsi = rtc_init();
+    i2c_init();
+    g_app.oled_ok = oled_init() == 0;
+    ui_splash();
+    g_app.codec_ok = wm8960_init() == 0;
+    if (!g_app.codec_ok) LOGE("app", "codec missing: wired audio off, Bluetooth still works");
+
+    g_app.sd_ok = files_mount() == 0;
+    if (g_app.sd_ok) settings_load();
+    vibra_set_strength(g_set.vib_strength);
+    vibra_enable(g_set.vib_enabled);
+    if (lsi == 1) LOGI("app", "RTC on LSI (no 32 kHz crystal): timers may drift");
+
+    /* max_clicks: 2 for buttons with no triple-click action (a double click
+     * then fires without waiting), 3 for PLAY, PRACTICE and the headsets */
+    for (int i = 0; i < IN_COUNT; i++) {
+        click_init(&s_click[i], i == IN_PREV || i == IN_NEXT || i == IN_MENU || i == IN_BT || i == IN_ENC ? 2 : 3);
+        s_click[i].double_ms = g_set.double_click_ms;
+        s_click[i].long_ms = g_set.long_press_ms;
+    }
+    s_click[IN_BTKEY].debounce_ms = 0;          /* events are already clean, no bounce */
+    /* Bluetooth headset keys reach us as state changes reported by the module
+     * (docs/bt_module.md section 6), with up to ~0.2 s of radio delay that
+     * differs from press to press: give the double click more time. */
+    s_click[IN_BTKEY].double_ms = (uint16_t)(g_set.double_click_ms + 250u);
+    s_click[IN_HEADSET].debounce_ms = 40;       /* polled every 10 ms; the ADC level is noisier */
+
+    engine_init();
+    engine_set_volume(g_set.volume);
+    engine_set_speed((float)g_set.speed_x100 / 100.0f);
+
+    bt_init(g_set.bt_name);                     /* resets + configures the module; auto-connect on BT_EVT_READY */
+
+    /* restart the vibration timer that was running before power-off
+     * (its countdown starts again from the full duration) */
+    if (g_set.vib_mode != VT_OFF) vt_start((vt_mode_t)g_set.vib_mode, g_set.vib_minutes);
+
+    if (g_app.sd_ok) {
+        files_open_dir("/");
+        if (g_set.resume && g_set.last_file[0]) {
+            /* show the folder of the last file, so NEXT/PREV continue there */
+            char dir[128];
+            strncpy(dir, g_set.last_file, sizeof dir - 1u);
+            dir[sizeof dir - 1u] = 0;
+            char *slash = strrchr(dir, '/');
+            if (slash) { *slash = 0; files_open_dir(dir[0] ? dir : "/"); }
+            app_open_file(g_set.last_file, g_set.last_pos_ms, 0);
+        }
+    }
+    console_init();
+    g_app.screen = SCR_PLAYER;
+    g_app.last_input_ms = millis();
+    led_set(0, 1, 0);
+    LOGI("app", "ready. SD %s, codec %s, display %s", g_app.sd_ok ? "ok" : "MISSING",
+         g_app.codec_ok ? "ok" : "MISSING", g_app.oled_ok ? "ok" : "MISSING");
+}
+
+/*
+ * One pass of the super-loop; main() calls it forever. Each step does a
+ * small slice of work and returns. Periodic jobs use every_ms() timestamps:
+ *     2 ms  buttons, knob, BT key          10 ms  wired headset button
+ *   100 ms  UI render into the frame buffer 500 ms  vibration timer, jack, autosave
+ *     1 s   battery, watch status, LED, auto-off   5 s  module health
+ * engine_process() runs twice per pass so the output FIFO is refilled even
+ * if a step in between was slow.
+ * HINT: to find a step that blocks too long, wrap it with DWT->CYCCNT reads
+ *       (168 cycles = 1 us) and log the maximum; the console 'status'
+ *       command shows the underrun count.
+ */
+void app_loop(void)
+{
+    static uint32_t t_in, t_ui, t_slow, t_status, t_ping, t_vt;
+    uint32_t now = millis();                            /* note: sampled once, before the work below */
+
+    engine_process();                                   /* audio first: keep the FIFO full */
+    bt_poll(on_bt_event);
+    if (every_ms(&t_in, 2)) poll_inputs();
+    if (g_app.jack && every_ms(&t_slow, 10)) poll_headset_button(now);
+    practice_process();
+    if (g_app.screen == SCR_RECORD) rec_process();
+    engine_process();
+    sub_process(&s_sub);                                /* index ~256 bytes of subtitles */
+    if (s_sub.overflow && !s_sub_warned) { s_sub_warned = 1; app_toast("Subtitles: first %u lines", (unsigned)SUB_MAX_CUES); }
+    gap_process(now);
+    ui_process();                                       /* e.g. Review list loading */
+    vibra_update(now);
+
+    /* Bluetooth music: playback (re)started -> make sure the module streams.
+     * A headset pause stops the A2DP stream; our own pause does not. */
+    static eng_state_t s_prev_state;
+    eng_state_t es = engine_state();
+    if (es == ENG_PLAYING && s_prev_state != ENG_PLAYING && engine_route() == ROUTE_BT) bt_resume_stream();
+    s_prev_state = es;
+
+    /* playlist: what to do at the end of a file */
+    /* (REPEAT_ALL and REPEAT_SHUFFLE both go to open_neighbour) */
+    if (engine_state() == ENG_ENDED && practice_state() == PR_IDLE) {
+        if (g_set.repeat_mode == REPEAT_ONE) { engine_seek_ms(0); engine_play(); }
+        else if (g_set.repeat_mode != REPEAT_OFF) open_neighbour(+1);
+        else { engine_stop(); app_alert(ALERT_TRACK_END, VIB_SHORT, 0, "End of file"); }
+    }
+
+    if (every_ms(&t_vt, 500)) {
+        vt_event_t ev = vt_update();
+        if (ev.fired) app_alert(ALERT_TIMER, ev.pattern, vt_mode() == VT_OFF ? 0u : (uint16_t)(vt_remaining_s() / 60u), ev.text);
+
+        /* headphone jack: switch codec output headphones <-> speaker and
+         * pause on unplug (like a phone, never blast the speaker) */
+        int jack = !gpio_read(PIN_JACK_DETECT);             /* low = plug inserted */
+        if (jack != g_app.jack) {
+            g_app.jack = (uint8_t)jack;
+            s_hs_no_mic = 0;
+            wm8960_select_output(jack);
+            if (!jack && engine_route() == ROUTE_WIRED && engine_state() == ENG_PLAYING) engine_pause();   /* unplugged */
+            app_toast(jack ? "Headphones" : "Speaker");
+        }
+        settings_autosave();                                /* writes config.ini if dirty long enough */
+    }
+    if (every_ms(&t_status, 1000)) {
+        poll_battery();
+        push_watch_status();
+        if (engine_state() == ENG_PLAYING) save_position();
+        /* LED (r, g, b): red = battery < 10 %, green = playing/recording,
+         * blue = headset connected */
+        led_set(g_app.battery_pct < 10, engine_state() == ENG_PLAYING || rec_active(), g_app.bt_conn >= BT_CONNECTED);
+        /* Auto-off: idle (not playing, recording or practising) for
+         * auto_off_min minutes since the last input. */
+        if (g_set.auto_off_min && engine_state() != ENG_PLAYING && !rec_active() && practice_state() == PR_IDLE &&
+            now - g_app.last_input_ms > (uint32_t)g_set.auto_off_min * 60000u) {
+            app_toast("Auto power off");
+            app_power_off();
+        }
+    }
+    if (every_ms(&t_ping, 5000)) {
+        g_app.bt_ok = (uint8_t)(bt_ready() && bt_ms_since_rx() < 15000u);   /* the driver polls the module */
+    }
+    if (every_ms(&t_ui, 100)) ui_render();              /* draw into RAM, ~10 fps */
+    oled_flush_step();                                  /* send one display page per pass */
+    console_poll();
+}
