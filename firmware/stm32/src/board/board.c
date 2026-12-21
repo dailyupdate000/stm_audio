@@ -10,11 +10,13 @@
  *   3. NVIC grouping  so the numeric priorities used by the drivers are all
  *                     pre-emption levels (0 = most urgent); then the SD
  *                     card-detect pull-up (so sd_present() is valid early).
- *   4. DISC1 only:    silence on-board chips that share our pins.
+ *   4. DISC1 only:    silence on-board chips that share our pins, and keep
+ *                     the micro-USB VBUS switch off (USB device mode).
  *   5. debug_init()   USART1 log output; LOGI/LOGE work only after this.
  *
  * Interrupt priorities used elsewhere (lower number pre-empts higher):
- *   1 I2S TX DMA, 2 I2S RX DMA (drv/i2s_audio.c), 5 USART2 Bluetooth (drv/bt_module.c).
+ *   1 I2S TX DMA, 2 I2S RX DMA (drv/i2s_audio.c), 5 USART2 Bluetooth (drv/bt_module.c),
+ *   6 USB OTG_FS (drv/usb_otg.c).
  *
  * HINT: if nothing at all is printed on the debug UART, the clock tree is the
  * first suspect: a missing/slow HSE crystal makes clock_init() hang or every
@@ -44,6 +46,13 @@ void board_init(void)
     gpio_write(PIN_CS43L22_RESET, 0);
     gpio_out(PIN_LIS3DSH_CS, GPIO_PP);
     gpio_write(PIN_LIS3DSH_CS, 1);           /* CS high = LIS3DSH ignores SPI1 (SD card bus) */
+    /* USB device mode on CN5: the board's own VBUS power switch must stay
+     * off, or it would drive 5 V into the computer's port and make VBUS
+     * (PA9) read "cable present" all the time. Check UM1472 if your board
+     * revision differs: PC0 = OTG_FS_PowerSwitchOn, STMPS2141 enable is
+     * active low. */
+    gpio_out(PIN_OTG_VBUS_SW, GPIO_PP);
+    gpio_write(PIN_OTG_VBUS_SW, 1);
 #endif
     debug_init();
 }

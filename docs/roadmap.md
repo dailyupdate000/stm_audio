@@ -57,7 +57,6 @@ setting may solve it.
 | **Fluency metrics** | pauses, speaking rate, hesitations | from the VAD of the attempt: count pauses > 300 ms, syllable-rate estimate from energy peaks |
 | **Equaliser / voice boost** | clearer speech on cheap earbuds | WM8960 has a 5-band EQ; or a biquad shelf in `audio_engine.c` |
 | **Loudness normalisation** | files at very different levels | ReplayGain tags in MP3 (ID3 TXXX), or measure RMS over the first seconds |
-| **USB mass storage** | copy files without removing the card | the STM32F407 has USB OTG FS; needs a USB-C with data lines (PCB rev B) and a USB MSC class over the SD driver |
 | **Folder playlists / M3U** | course structure | parse `.m3u` in `files.c` |
 | **AAC / Opus / FLAC** | other formats | FLAC: dr_flac fits (RAM ~10 KB). AAC: licensing and RAM are a problem on the F407. |
 

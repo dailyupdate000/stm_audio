@@ -55,6 +55,7 @@ typedef struct {
     char     bt_name[24];
     /* system */
     uint8_t  auto_off_min;      /* 0 = never */
+    uint8_t  usb_drive;         /* 1 = a computer can open the SD card as a USB drive */
     uint8_t  contrast;
     /* state, written by the firmware */
     char     last_file[128];

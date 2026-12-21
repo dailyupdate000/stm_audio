@@ -8,7 +8,7 @@
 
 typedef enum {
     SCR_PLAYER = 0, SCR_MENU, SCR_FILES, SCR_PRACTICE, SCR_TIMER, SCR_BT,
-    SCR_SETTINGS, SCR_STATS, SCR_BOOKMARKS, SCR_ABOUT, SCR_RECORD, SCR_REVIEW, SCR_COUNT
+    SCR_SETTINGS, SCR_STATS, SCR_BOOKMARKS, SCR_ABOUT, SCR_RECORD, SCR_REVIEW, SCR_USB, SCR_COUNT
 } screen_t;
 
 typedef enum { KNOB_SPEED = 0, KNOB_VOLUME } knob_t;
@@ -48,6 +48,7 @@ void app_remote(uint8_t cmd, int16_t arg);
 void app_bt_set_mode(uint8_t link_mode);
 void app_open_file(const char *path, uint32_t pos_ms, int autoplay);
 void app_power_off(void);
+int  app_usb_mode(void);               /* 1 while a computer uses the SD card (USB drive) */
 
 /* Subtitles of the open file (NULL if there are none or they are switched
  * off in the settings). See audio/subtitle.h. */

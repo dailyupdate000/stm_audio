@@ -47,7 +47,7 @@ ZONES = [
     ("D1", 57.5, 6, 1.6, 1.5, "Dwgs.User"),
     ("U1 STM32 (bottom)", 20, 13, 16, 16, "Cmts.User"), ("U3 WM8960 (bottom)", 8, 16, 5, 5, "Cmts.User"),
     ("U4 FSC-BT1036C (bottom)", 38.1, 15, 26.9, 13, "Cmts.User"), ("J4 TRRS (bottom)", 0, 7, 12, 6, "Cmts.User"),
-    ("J5 USB-C (bottom)", 26, 0, 9, 7.5, "Cmts.User"), ("J3 microSD (bottom)", 7, 31, 14, 14, "Cmts.User"),
+    ("J5 USB-C (bottom)", 26, 0, 9, 7.5, "Cmts.User"), ("U9 USB ESD", 22, 3, 3, 3, "Cmts.User"), ("J3 microSD (bottom)", 7, 31, 14, 14, "Cmts.User"),
     ("J6 BAT (bottom)", 50, 2, 6, 4.5, "Cmts.User"), ("U2 LDO (bottom)", 42, 1, 6.5, 7, "Cmts.User"),
     ("U6 CHG", 36.5, 2.5, 3, 3, "Cmts.User"), ("Y1", 15.5, 14.5, 3.2, 2.5, "Cmts.User"),
     ("Y2", 15.5, 18.5, 3.2, 1.5, "Cmts.User"), ("J1 SWD", 23, 33, 10, 4, "Cmts.User"),
@@ -246,6 +246,8 @@ def gen_pro(root_uuid):
         patterns.append({"netclass": "Audio", "pattern": n})
     for n in ["CODEC_*", "BT_I2S_*"]:
         patterns.append({"netclass": "I2S", "pattern": n})
+    for n in ["USB_DP", "USB_DM"]:
+        patterns.append({"netclass": "USB", "pattern": n})
     pro = {
         "board": {"design_settings": {"defaults": {"board_outline_line_width": 0.1},
                                       "rules": {"min_clearance": 0.15, "min_track_width": 0.15,
@@ -253,7 +255,7 @@ def gen_pro(root_uuid):
         "meta": {"filename": "AudioBuddy.kicad_pro", "version": 1},
         "net_settings": {
             "classes": [nc("Default", 0.2, 0.15, 2147483647), nc("Power", 0.5, 0.2, 0),
-                        nc("Audio", 0.25, 0.25, 1), nc("I2S", 0.2, 0.2, 2)],
+                        nc("Audio", 0.25, 0.25, 1), nc("I2S", 0.2, 0.2, 2), nc("USB", 0.25, 0.2, 3)],
             "meta": {"version": 3},
             "net_colors": None,
             "netclass_assignments": None,

@@ -30,6 +30,17 @@ Keil defines (0 off, 1 errors, 2 info = default, 3 verbose).
 | Discovery prototype: SD never found, or "Card removed" right after start | `SD_HAS_DETECT 1` but the breakout has no card-detect pin (PC4 floats high = "no card") | Set `SD_HAS_DETECT 0` in `board/board.h` (the DISC1 default), or wire CD to PC4. |
 | Voice memo: *Cannot create file* | card full, write-protected, or removed | Free some space; check the lock switch on SD adapters. |
 
+## USB drive
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Nothing happens when the cable is plugged in | charge-only cable; device switched off; `usb_drive = 0`; VBUS not seen | Try another cable. `status` → `usb: vbus 1 link 1` expected. `vbus 0`: check R35/R36 and PA8 (PCB) or that you use CN5, not the ST-LINK socket (Discovery). |
+| Windows: "USB device not recognized" / "descriptor request failed" | no 48 MHz USB clock, D+/D- swapped or open, FIFO setup | Check PLLQ = 7 in `sys/clock.c`, the D+/D- wiring through U9. `status`: `link 1 conf 0` means it never got configured. |
+| Drive appears, but "Please insert a disk" / no files | card not readable by the device | `status` → `drive 1`; reinsert the card. Card must be FAT32/FAT16 for the device afterwards (the computer may offer to format: choose FAT32). |
+| Copying stops or is very slow | card slow at writes; long SPI wires (Discovery) | Copy big collections with a card reader. Linux `dmesg` shows the SCSI error codes ([usb_msc.c](../firmware/stm32/src/drv/usb_msc.c) explains them). |
+| Files copied but missing / damaged on the device | cable pulled before *Eject* | Always eject on the computer first; the device shows *Ejected* when it has the card back. |
+| Playback stops when charging from a laptop | expected: the laptop opened the drive | Eject the drive, or set Settings → *USB drive* off. |
+
 ## Audio
 
 | Symptom | Cause | Fix |

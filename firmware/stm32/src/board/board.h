@@ -53,6 +53,10 @@
 #define PIN_SPI1_MOSI       GPIOA, 7    /* AF5 */
 #define PIN_SD_DETECT       GPIOC, 4    /* low = card present */
 
+/* ---------------- USB OTG_FS: USB drive (drv/usb_otg.c) ------------------ */
+#define PIN_USB_DM          GPIOA, 11   /* AF10 */
+#define PIN_USB_DP          GPIOA, 12   /* AF10 (1.5k pull-up inside the STM32) */
+
 /* ---------------- USART2: AT commands to the Bluetooth module ------------ */
 #define PIN_BT_TX           GPIOA, 2    /* AF7 -> module UART_RX (pin 14) */
 #define PIN_BT_RX           GPIOA, 3    /* AF7 <- module UART_TX (pin 13) */
@@ -77,6 +81,9 @@
 #define SD_HAS_DETECT       0           /* many microSD breakouts have no CD pin: card is assumed
                                          * present. Set 1 if CD is wired to PC4 (low = card in). */
 #define PIN_DBG_TX          GPIOB, 6    /* USART1 AF7 (PA9 = USB VBUS on DISC1) */
+#define PIN_USB_VBUS        GPIOA, 9    /* CN5 micro-USB VBUS, direct (5 V tolerant pin) */
+#define USB_VBUS_PULL       GPIO_PULLDOWN
+#define PIN_OTG_VBUS_SW     GPIOC, 0    /* STMPS2141 VBUS power switch, active low: drive HIGH (off) */
 #define PIN_DBG_RX          GPIOB, 7
 #define PIN_BTN_PLAY        GPIOD, 1
 #define PIN_BTN_PREV        GPIOD, 2
@@ -106,6 +113,8 @@
 #define SD_HAS_DETECT       1           /* microSD socket card-detect switch on PC4 */
 #define PIN_DBG_TX          GPIOA, 9    /* USART1 AF7 */
 #define PIN_DBG_RX          GPIOA, 10
+#define PIN_USB_VBUS        GPIOA, 8    /* VBUS / 2 via R35/R36 100k/100k: high = cable */
+#define USB_VBUS_PULL       0           /* no internal pull: it would load the divider */
 #define PIN_BTN_PLAY        GPIOE, 0
 #define PIN_BTN_PREV        GPIOE, 1
 #define PIN_BTN_NEXT        GPIOE, 2

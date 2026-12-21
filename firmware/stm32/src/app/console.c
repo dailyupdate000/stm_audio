@@ -38,6 +38,8 @@
 #include "board.h"
 #include "remote_protocol.h"
 #include "subtitle.h"
+#include "usb_otg.h"
+#include "usb_msc.h"
 #include "ui.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,6 +102,11 @@ static void cmd_status(void)
     debug_printf("power  : %u mV %u%% charging %u jack %u\r\n", g_app.battery_mv, g_app.battery_pct, g_app.charging, g_app.jack);
     debug_printf("timer  : %s   practice state %d   last score %u\r\n", vt, practice_state(), g_app.last_score);
     debug_printf("clock  : %04u-%02u-%02u %02u:%02u:%02u%s\r\n", t.year, t.month, t.day, t.hour, t.min, t.sec, rtc_using_lsi() ? " (LSI)" : "");
+    /* usb: vbus = cable with 5 V, link = pull-up on, conf = a computer set us
+     * up, drive = it owns the card now; KiB moved since it got the card */
+    debug_printf("usb    : vbus %d link %d conf %d suspended %d drive %d  read %lu KiB  wrote %lu KiB  cmds %lu\r\n",
+                 usb_vbus(), usb_connected(), usb_configured(), usb_suspended(), app_usb_mode(),
+                 (unsigned long)msc_kib_read(), (unsigned long)msc_kib_written(), (unsigned long)msc_commands());
 }
 
 /* "ls [dir]": change the browser folder (same state as the Files screen)

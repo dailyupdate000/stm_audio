@@ -19,5 +19,6 @@ void ui_process(void);                         /* every main-loop pass: backgrou
 /* Open the Review list (phrases due for practice, practice/review.h).
  * autostart = 1: start practising the most urgent one as soon as it is loaded. */
 void ui_review_open(int autostart);
+void ui_card_released(void);                    /* card removed / lent over USB: drop file jobs */
 
 #endif

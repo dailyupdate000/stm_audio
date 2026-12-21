@@ -240,6 +240,8 @@ def sheet_mcu():
         (14, "NRST", "NRST"), (94, "BOOT0", "BOOT0"),
         (72, "PA13 SWDIO", "SWDIO"), (76, "PA14 SWCLK", "SWCLK"), (89, "PB3 SWO", "SWO"),
         (68, "PA9 USART1_TX", "DBG_TX"), (69, "PA10 USART1_RX", "DBG_RX"),
+        (70, "PA11 OTG_FS_DM", "USB_DM"), (71, "PA12 OTG_FS_DP", "USB_DP"),
+        (67, "PA8 GPIO", "USB_VBUS_SENSE"),
     ]
     right = [
         (52, "PB13 I2S2_CK", "CODEC_BCLK_S"), (51, "PB12 I2S2_WS", "CODEC_LRCK_S"),
@@ -390,13 +392,23 @@ def sheet_audio():
 def sheet_power():
     s = Svg(1680, 1188)
     frame(s, "Sheet 3: Power", 3)
-    ic(s, 140, 120, 150, "J5", "USB-C 16p (charge only)",
+    ic(s, 140, 120, 150, "J5", "USB-C 16p (charge + data)",
        [("A4,B4,A9,B9", "VBUS", "VBUS"), ("A5", "CC1", "CC1"), ("B5", "CC2", "CC2"),
         ("A1,B1,A12,B12", "GND", "GND"), ("S", "SHIELD", "GND"),
-        ("A6,B6", "D+", "NC"), ("A7,B7", "D-", "NC")], [], stub=60)
+        ("A6,B6", "D+", "USB_DP"), ("A7,B7", "D-", "USB_DM")], [], stub=60)
     parts_row(s, 420, 130, [("R", "R6", "5.1k", "CC1", "GND"), ("R", "R7", "5.1k", "CC2", "GND"),
                             ("D", "D3", "SMF5.0A", "GND", "VBUS"), ("C", "C20", "4.7u", "VBUS", "GND")], dx=110)
     s.text(420, 240, "D3 drawn anode-top: cathode to VBUS, anode to GND", cls="note", size=10)
+
+    section(s, 980, 100, "USB drive: data lines + cable sense")
+    ic(s, 1110, 150, 120, "U9", "USBLC6-2SC6 (ESD)",
+       [(1, "I/O1", "USB_DP"), (3, "I/O2", "USB_DM"), (5, "VBUS", "VBUS"), (2, "GND", "GND")],
+       [(6, "I/O1", "USB_DP"), (4, "I/O2", "USB_DM")], stub=40)
+    s.text(1000, 278, "flow-through: J5 -> U9 pin 1/3 -> pin 6/4 -> STM32 PA12/PA11", cls="note", size=10)
+    s.text(1000, 294, "full speed (12 Mbit/s): short pair, no series resistors", cls="note", size=10)
+    parts_row(s, 1000, 320, [("R", "R35", "100k", "VBUS", "USB_VBUS_SENSE"),
+                             ("R", "R36", "100k", "USB_VBUS_SENSE", "GND")], dx=150)
+    s.text(1000, 410, "USB_VBUS_SENSE -> PA8: 2.5 V when a cable gives 5 V", cls="note", size=10)
 
     ic(s, 300, 320, 160, "U6", "MCP73831T-2ACI/OT",
        [(4, "VDD", "VBUS"), (2, "VSS", "GND"), (5, "PROG", "CHG_PROG")],
@@ -428,7 +440,7 @@ def sheet_power():
     # power tree
     x, y = 140, 860
     section(s, x, y - 10, "Power tree")
-    boxes = [(x, y + 20, "USB-C 5V\n(charge only)"), (x + 220, y + 20, "MCP73831\n500 mA"),
+    boxes = [(x, y + 20, "USB-C 5V\n(+ USB drive)"), (x + 220, y + 20, "MCP73831\n500 mA"),
              (x + 440, y + 20, "LiPo 3.0-4.2V\n1000 mAh"), (x + 660, y + 20, "SW9\npower switch"),
              (x + 880, y - 40, "AP7361C-33\n+3V3 1 A"), (x + 880, y + 80, "VBAT_SW direct")]
     for bx, by, t in boxes:
@@ -561,7 +573,7 @@ def block_diagram():
     blk(100, 350, 250, 100, "Buttons + encoder", ["PLAY PREV NEXT PRACTICE", "MENU BT + EC11 knob"], orange, os_)
     blk(100, 480, 250, 80, "Vibration motor", ["TIM3 PWM -> AO3400"], orange, os_)
     blk(100, 590, 250, 60, "RGB LED", [], orange, os_)
-    blk(100, 690, 250, 150, "Power", ["USB-C 5 V (charge only)", "MCP73831 -> LiPo 1000 mAh",
+    blk(100, 690, 250, 150, "Power + USB", ["USB-C: charge + USB drive", "MCP73831 -> LiPo 1000 mAh",
         "AP7361C 3.3 V LDO", "VBAT/2 -> ADC"], green, gs)
     blk(540, 620, 320, 90, "Debug", ["SWD (ST-LINK / ULINK) + UART console", "BT module test pads (bt bridge)"], grey, gr)
 
@@ -610,6 +622,7 @@ BOT = [
     ("ANT", "antenna", 59, 15, 6, 13, "#c9b3e6"),
     ("J4", "TRRS jack", 0, 7, 12, 6, "#e0e0e0"),
     ("J5", "USB-C", 26, 0, 9, 7.5, "#e0e0e0"),
+    ("U9", "ESD", 22, 3, 3, 3, "#d4f0dc"),
     ("J3", "microSD", 7, 31, 14, 14, "#e0e0e0"),
     ("J6", "BAT JST-PH", 50, 2, 6, 4.5, "#e0e0e0"),
     ("J8", "SPK", 2, 23, 4, 4, "#e0e0e0"),

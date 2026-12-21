@@ -32,7 +32,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | `drawings/block_diagram.svg` | System block diagram. |
 | `drawings/schematic_mcu.svg` | Sheet 1: STM32F407, crystals, reset/boot, SWD, debug UART, decoupling. |
 | `drawings/schematic_audio.svg` | Sheet 2: WM8960 codec, TRRS headset jack, headset-button sense, speaker, onboard mic. |
-| `drawings/schematic_power.svg` | Sheet 3: USB-C (charge only), MCP73831 charger, LiPo, power switch, 3.3 V LDO, battery sense. |
+| `drawings/schematic_power.svg` | Sheet 3: USB-C (charging + USB drive data), USB ESD and cable sense, MCP73831 charger, LiPo, power switch, 3.3 V LDO, battery sense. |
 | `drawings/schematic_bt_ui.svg` | Sheet 4: FSC-BT1036C Bluetooth module, microSD, OLED, buttons, encoder, vibration motor, RGB LED. |
 | `drawings/pcb_top_placement.svg` | Board placement at 10 px/mm, both sides, keep-outs, mounting holes. |
 | `drawings/pcb_stackup.svg` | 2-layer stackup and what each layer carries. |
@@ -53,7 +53,8 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | Display | 1.3" 128×64 SSD1306/SH1106 OLED module | I2C1 (0x3C) |
 | Input | 6 tact buttons + EC11 rotary encoder with push | GPIO + TIM4 encoder mode |
 | Haptics | 10 mm coin ERM motor, AO3400 low-side switch, 1N5819 flyback | TIM3_CH4 PWM |
-| Power | 1000 mAh LiPo (with built-in protection PCM), MCP73831 500 mA charger, USB-C (charge only), AP7361C-33 1 A LDO | ADC (VBAT/2), CHG_STAT |
+| Power | 1000 mAh LiPo (with built-in protection PCM), MCP73831 500 mA charger, USB-C, AP7361C-33 1 A LDO | ADC (VBAT/2), CHG_STAT |
+| USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; VBUS/2 divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. | OTG_FS PA11/PA12, cable sense PA8 |
 
 Current budget (3.3 V rail): STM32 ~60 mA, Bluetooth module about 6 mA while
 streaming A2DP or HFP (datasheet typical; peaks higher, to be measured),
@@ -113,6 +114,7 @@ moved to 4 layers (L2 GND, L3 power) without changing the schematic.
 | Power | 0.50 mm | 0.20 mm | VBUS, VBAT, VBAT_SW, +3V3, VIB_DRAIN |
 | Audio | 0.25 mm | 0.25 mm | HP_L, HP_R, HPL_OUT, HPR_OUT, HS_MIC, MIC_*, SPK_P, SPK_N, VMID, MICBIAS |
 | I2S | 0.20 mm | 0.20 mm | CODEC_*, BT_I2S_* |
+| USB | 0.25 mm | 0.20 mm | USB_DP, USB_DM |
 
 ### Layout rules
 
@@ -155,10 +157,18 @@ moved to 4 layers (L2 GND, L3 power) without changing the schematic.
    from VBAT_SW. Route them as pairs, keep them away from MIC_* traces, and give
    SPKVDD its own 10 µF + 100 nF at the codec.
 9. **ESD**: the TRRS jack and USB-C are user-touchable. Place U8 (TPD4E05U06) on
-   the jack lines and D3 (TVS) on VBUS, right at the connector.
+   the jack lines, D3 (TVS) on VBUS and U9 (USBLC6-2SC6) on D+/D-, each right
+   at its connector.
 10. **Test points**: TP1–TP8 on +3V3, VBAT, GND, CODEC_BCLK, CODEC_LRCK, BT_I2S_BCK,
     BT_UART_TX, BT_UART_RX (1 mm pads on the bottom side). J7 (1×4: GND, module
     TX, module RX, RESET) gives direct access to the module UART.
+11. **USB data pair**: USB_DP / USB_DM run side by side as a pair (0.25 mm, 0.2 mm
+    gap) from J5 through U9 straight to PA12 / PA11, on one layer, over unbroken
+    GND, with no vias and no stubs if possible. J5's A6/B6 and A7/B7 are joined
+    right at the connector (the two plug orientations). Full speed (12 Mbit/s)
+    does not need a 90-ohm controlled impedance at these lengths (< 3 cm), and
+    the STM32 PHY needs no series resistors. U9 sits between J5 and SW9
+    (placement zone in the KiCad starter). R35/R36 can sit anywhere near PA8.
 
 ## Prototype without a PCB (STM32F407G-DISC1)
 
@@ -184,7 +194,7 @@ uses the pins below.
 | CS43L22 audio DAC | I2S3: PC7, PC10, PC12, PA4; I2C1: PB6/PB9; RESET: PD4 | PC10/PC12 are our BT I2S lines; PB9 is our I2C SDA | Firmware drives **PD4 low** (DAC held in reset). Its SCK/SD pins are inputs, so sharing PC10/PC12 is safe. In reset it does not answer on I2C. |
 | LIS3DSH accelerometer | SPI1 PA5/PA6/PA7, CS **PE3**, INT1/INT2 **PE0/PE1** | Shares SPI1 with the SD card; PE0–PE3 are buttons on the PCB | Firmware drives **PE3 high** (accelerometer off the bus). Buttons move to PD1–PD7/PE8. SD_CS moves to **PE7**. |
 | MP45DT02 MEMS mic | PB10 (CLK), **PC3** (DOUT) | PC3 is our headset-button ADC input | Headset-button sense moves to **PB0** (ADC12_IN8). |
-| USB OTG power switch | **PC0** (enable), PD5, PA9 (VBUS), PA11/PA12 | PC0 is our BT_RESET, PA9 our debug TX | BT_RESET → **PD8**, debug UART → **USART1 on PB6/PB7**. Do not use the micro-USB OTG port. |
+| USB OTG port CN5 | **PC0** (VBUS switch enable), PD5, PA9 (VBUS), PA11/PA12 | PC0 is our BT_RESET, PA9 our debug TX | BT_RESET → **PD8**, debug UART → **USART1 on PB6/PB7**. The micro-USB socket CN5 **is** the USB drive port: firmware reads VBUS on PA9 and keeps the board's VBUS switch off (**PC0 high**). |
 | User button B1 | **PA0** | PA0 is our USART2 CTS (module flow control) | Discovery build runs the module UART **without** RTS/CTS (`BT_FLOW_CONTROL 0`); leave PA0/PA1 unconnected. Do not press the blue button in tests. |
 | User LEDs LD3–LD6 | **PD12**–**PD15** | PD12/PD13/PD14 are our encoder pins | Encoder moves to **TIM1: PE9/PE11 (AF1), push PE10**. The onboard LEDs become the status LED. |
 
@@ -245,6 +255,8 @@ Buttons (to GND) : PD1 PLAY, PD2 PREV, PD3 NEXT, PD6 PRACTICE, PD7 MENU, PE8 BT
 Encoder KY-040   : PE9 -- CLK (A), PE11 -- DT (B), PE10 -- SW, 3V3 -- +, GND -- GND
 Headset button   : PB0 -- 10k -- headset MIC line (only with a TRRS breakout; optional)
 Debug console    : USB-UART adapter RX -- PB6, TX -- PB7, GND -- GND (115200 8N1)
+USB drive        : micro-USB cable from CN5 (the socket next to the user button,
+                   not the ST-LINK socket CN1) to the computer
 ```
 
 **WM8960 HAT clocking**: the Waveshare HAT has its own crystal on MCLK, which is
@@ -267,8 +279,15 @@ These were written from memory of the datasheets and **must** be checked:
   HP output capacitor values and the DCVDD range there.
 * **AP7361C-33E (SOT-223)**: the IN/GND/OUT pin order depends on the package
   suffix. The netlist uses names (`U2.IN`, `U2.OUT`, `U2.GND`).
-* **USB-C receptacle**: CC1 = A5 and CC2 = B5 are standard, but footprint pad
-  names depend on the part (16-pin GCT USB4105 example).
+* **USB-C receptacle**: CC1 = A5 and CC2 = B5, D+ = A6/B6, D- = A7/B7 are
+  standard, but footprint pad names depend on the part (16-pin GCT USB4105
+  example).
+* **USBLC6-2SC6**: flow-through pinout assumed (1/6 = I/O1, 3/4 = I/O2,
+  5 = VBUS, 2 = GND). Check the datasheet you buy with.
+* **USB current**: the configuration descriptor asks the computer for 500 mA
+  (the charger's maximum). Before the computer has configured the device,
+  USB allows only 100 mA, but the MCP73831 starts charging at once. Laptops
+  tolerate this; if a strict port shuts off, lower the charge current (R5).
 * **OLED**: 4-pin modules come in *GND-VCC-SCL-SDA* and *VCC-GND-SCL-SDA*
   variants. 1.3" modules are usually **SH1106** (132-column RAM, 2-pixel offset),
   not SSD1306.
@@ -285,3 +304,6 @@ These were written from memory of the datasheets and **must** be checked:
   (UM1472). Check it against your board revision. Also check whether the
   32.768 kHz crystal (X3) is fitted. If it is not, the RTC must run from LSI,
   which drifts by several percent, so vibration timers will run slow or fast.
+  For the USB drive on CN5, check that PC0 is the enable of the STMPS2141 VBUS
+  switch (active low): `board_init()` drives it high so the board never puts
+  5 V on the computer's port.

@@ -10,6 +10,8 @@ original.
 
 1. Copy `.mp3` or `.wav` files to a microSD card formatted **FAT32** (or
    FAT16). exFAT is not supported, so reformat 64 GB+ cards as FAT32. Folders are fine.
+   Later you can copy files without taking the card out: connect the device
+   to a computer with a USB cable ([USB drive](#usb-drive)).
 2. Insert the card and hold **PLAY** for 1 s to switch on.
 3. Press **PLAY**: the first file starts.
 4. Turn the **knob** to change the speed (0.50×–2.00×). Press the knob once
@@ -277,6 +279,46 @@ socket's card-detect switch; on the Discovery prototype with a breakout
 without one (the default `SD_HAS_DETECT 0` in `board/board.h`) swap the card
 only while switched off.
 
+### Copy files from a computer (USB drive) {#usb-drive}
+
+The device can act as a USB drive, so you can add, delete or rename files
+without taking the card out.
+
+![USB drive screen](images/screen_usb.svg)
+
+1. Switch the device on and connect it to the computer with a USB data cable
+   (PCB: the USB-C port; Discovery prototype: the micro-USB socket **CN5**,
+   not the ST-LINK socket). Some cheap cables only charge: use another one if
+   nothing happens.
+2. After 1–2 seconds the device stops playback (the position is saved),
+   vibrates briefly and shows **USB drive**. The computer shows a new drive
+   (Windows: in Explorer under *This PC*; macOS: on the desktop / in Finder;
+   Linux: in the file manager). No driver or app is needed.
+3. Copy files as with any USB stick. The screen shows how much was read and
+   written; `*` in the title blinks while the computer works on the card.
+4. **Eject the drive on the computer** (Windows: right-click → *Eject*;
+   macOS: drag to the bin / ⏏; Linux: *Eject* or *Unmount*). The device then
+   gets the card back at once (toast *Ejected*), reopens the last file paused
+   and lists the folder. Unplug the cable whenever you like.
+
+While the computer has the card, the device cannot play, record or practise
+(buttons and the phone/watch answer *USB drive: eject first*); volume, speed
+and timers still work, and the battery charges. Unplugging without ejecting
+also gives the card back, but files the computer was still writing can be
+damaged, the same as pulling a USB stick out too early.
+
+* **Leave USB mode without unplugging**: hold **MENU** (long press). Eject on
+  the computer first. USB stays off until you unplug the cable.
+* **Charge only, no USB drive**: Settings → *USB drive* → off (`usb_drive = 0`).
+  A wall charger never starts USB mode anyway, so playback continues while
+  charging from a charger.
+* The device must be switched on. Switched off, the cable only charges.
+* Speed (estimated, not measured yet): about 0.5–0.9 MB/s reading, less for
+  writing, depending on the card. A 60-minute 128 kbit/s MP3 (≈ 58 MB) takes
+  roughly 1–2 minutes. Copy big collections with a card reader.
+* Settings in `config.ini` edited on the computer are read at the next
+  start, not when USB mode ends.
+
 ## 10. config.ini
 
 Edit it on a PC, or with `set <key> <value>` on the serial console. Unknown
@@ -314,6 +356,7 @@ keys are ignored; values out of range are clamped. Lines starting with `;` or
 | `bt_name` | text | AudioBuddy | Bluetooth / BLE name |
 | `auto_off_min` | 0–120 | 15 | power off after N idle minutes (0 = never) |
 | `contrast` | 1–255 | 143 | display contrast |
+| `usb_drive` | 0/1 | 1 | a computer on the USB cable opens the card as a USB drive (0 = charge only) |
 | `last_file`, `last_pos_ms` | | | state, written by the device |
 
 The exact defaults are in `settings_defaults()` in
@@ -340,7 +383,8 @@ The exact defaults are in `settings_defaults()` in
 
 * The battery is shown in the status bar. At 3.55 V, "Battery low" appears and
   the watch is told. At 3.40 V the device saves its state and switches off.
-* Charge over USB-C (charge only; there is no USB data).
+* Charge over USB-C, from a charger or a computer (with a computer the card
+  also becomes a USB drive, see [USB drive](#usb-drive)).
 * Runtime has not been measured yet. Measure it on your build and note it here.
 
 ## 13. Serial console (for developers and power users) {#serial-console}

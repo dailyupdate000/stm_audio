@@ -5,6 +5,7 @@ U3,1,WM8960 audio codec,QFN-32_5x5mm_P0.5mm_EP,Cirrus Logic WM8960CGEFL/RV,searc
 U4,1,FSC-BT1036C Bluetooth 5.2 module (no Wi-Fi),FSC-BT1036C 13x26.9mm 52-pad stamp hole,Feasycom FSC-BT1036C,search MPN (example - verify),bottom,"Bluetooth Classic (A2DP source, HFP AG, AVRCP) + BLE; AT commands over UART; PCB antenna at the right board edge; docs/bt_module.md"
 U6,1,MCP73831 LiPo charger,SOT-23-5,Microchip MCP73831T-2ACI/OT,search MPN (example - verify),bottom,4.20 V; 500 mA with R5 = 2.0k
 U8,1,TPD4E05U06 ESD array,USON-10_2.5x1mm (DQA),TI TPD4E05U06DQAR,search MPN (example - verify),bottom,ESD on headset jack lines
+U9,1,USBLC6-2SC6 USB ESD,SOT-23-6,ST USBLC6-2SC6,search MPN (example - verify),bottom,ESD on USB D+/D- right at J5 (flow-through: pin 1-6 D+ / 3-4 D-)
 DS1,1,1.3in 128x64 OLED I2C module,4-pin 2.54mm header,generic SH1106/SSD1306 1.3in I2C module,search 'OLED 1.3 I2C 4pin',top,check pin order GND/VCC/SCL/SDA; address 0x3C
 MK1,1,analog MEMS mic,Knowles SPU0410 3.76x2.95mm bottom port,Knowles SPU0410LR5H-QB,search MPN (example - verify),bottom,onboard mic; sound port hole in PCB and enclosure
 Q1,1,AO3400A N-MOSFET,SOT-23,Alpha&Omega AO3400A,LCSC C20917 (example - verify),bottom,vibration motor low-side switch
@@ -18,7 +19,7 @@ J1,1,SWD 2x5 1.27mm,Samtec FTSH-105-01-F-DV-K (or Tag-Connect TC2030-NL pads),Sa
 J2,1,debug UART 1x4 2.54mm,PinHeader_1x04_P2.54mm (pads only),-,-,bottom,1=3V3 2=TX 3=RX 4=GND (115200)
 J3,1,microSD push-push with detect,Hirose DM3AT-SF-PEJM5,Hirose DM3AT-SF-PEJM5,search MPN (example - verify),bottom,bottom board edge
 J4,1,3.5mm TRRS jack with detect switch,CUI SJ-43514-SMT (or equivalent 4-pole + switch),CUI Devices SJ-43514-SMT-TR,search MPN (example - verify),bottom,CTIA headsets: tip L / ring1 R / ring2 GND / sleeve MIC
-J5,1,USB-C receptacle 16p (charge only),GCT USB4105-GF-A,GCT USB4105-GF-A,LCSC C2765186 (example - verify),bottom,top board edge; D+/D- not connected
+J5,1,USB-C receptacle 16p (charge + USB 2.0 data),GCT USB4105-GF-A,GCT USB4105-GF-A,LCSC C2765186 (example - verify),bottom,top board edge; D+/D- to PA12/PA11 through U9
 J6,1,battery JST-PH 2p,JST_PH_S2B-PH-SM4-TB,JST S2B-PH-SM4-TB,search MPN (example - verify),bottom,check battery lead polarity before plugging
 J7,1,BT module test header 1x4,PinHeader_1x04_P2.54mm (pads only),-,-,bottom,"1=GND 2=module TX 3=module RX 4=RESET; normally unused (firmware updates go through the STM32: console ""bt bridge"")"
 J8,1,speaker JST-SH 2p,JST_SH_SM02B-SRSS-TB,JST SM02B-SRSS-TB,search MPN (example - verify),bottom,to LS1
@@ -44,6 +45,7 @@ R21,1,100k,0402,generic 1%,-,bottom,MOSFET gate pull-down
 R22,1,1k,0402,generic 1%,-,bottom,LED red
 R23 R24,2,470R,0402,generic 1%,-,bottom,LED green / blue
 R25 R26,2,10k,0402,generic 1%,-,bottom,encoder A/B pull-ups
+R35 R36,2,100k,0402,generic 1%,-,bottom,USB VBUS sense divider -> PA8
 R30-R34,5,33R,0402,generic 1%,-,bottom,I2S clock source terminations
 C1-C7 C24 C51 C62 C65,11,100nF 16V X7R,0402,generic,-,bottom,decoupling: VDD x6 + VBAT pin + LDO + BT module + SD + OLED
 C30-C33 C36,5,100nF 16V X7R,0402,generic,-,bottom,WM8960 AVDD DCVDD DBVDD HPVDD SPKVDD

@@ -139,11 +139,17 @@ static int tx_block(const uint8_t *buf, uint8_t token)
 
 /* PC4 pull-up is configured in board_init(), so this is valid before sd_init(). */
 /* SD_HAS_DETECT 0 (board.h): no card-detect switch wired, so the card is
- * assumed present; removal is then noticed only through failed accesses. */
+ * assumed present; removal is then noticed only through failed accesses.
+ * Seeing the slot empty clears "ready" for good: a card pushed back in (or
+ * a different one) has lost power and must get the full sd_init() again.
+ * app.c polls this every second and usb_msc.c on every pass, so a swap is
+ * noticed even when nothing reads the card meanwhile. */
 int sd_present(void)
 {
 #if SD_HAS_DETECT
-    return !gpio_read(PIN_SD_DETECT);
+    int p = !gpio_read(PIN_SD_DETECT);
+    if (!p) s_ready = 0;
+    return p;
 #else
     return 1;
 #endif

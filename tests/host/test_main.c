@@ -940,6 +940,8 @@ static void test_phrase_tracker(void)
 
 /* Runs every test. Order does not matter, except feat_global_init() (tables
  * used by features.c) must come first. Returns the failure count. */
+void test_usb(int *pass, int *fail);        /* test_usb.c */
+
 int main(void)
 {
     feat_global_init();
@@ -958,6 +960,7 @@ int main(void)
     test_subtitles();
     test_subtitle_words();
     test_review();
+    test_usb(&g_pass, &g_fail);
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

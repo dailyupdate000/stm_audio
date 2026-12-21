@@ -48,7 +48,8 @@ function Invoke-CC([string[]]$srcs, [string]$target) {
     if ($LASTEXITCODE -ne 0) { throw "compile failed: $target" }
 }
 
-Invoke-CC ($common + @("$fw\src\drv\bt_module.c", "$root\tests\host\test_main.c", "$root\tests\host\synth.c")) (Join-Path $out "unit_tests$exe")
+Invoke-CC ($common + @("$fw\src\drv\bt_module.c", "$fw\src\drv\usb_std.c", "$fw\src\drv\usb_msc.c",
+                       "$root\tests\host\test_main.c", "$root\tests\host\test_usb.c", "$root\tests\host\synth.c")) (Join-Path $out "unit_tests$exe")
 Invoke-CC ($common + @("$root\tools\abtool\abtool.c")) (Join-Path $out "abtool$exe")
 
 if (-not $NoRun) {

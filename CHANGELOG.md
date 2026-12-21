@@ -6,10 +6,25 @@ messages list every file.
 ## Unreleased (after 2.0)
 
 Firmware version is still `2.0` (`FW_VERSION` in `board/board.h`). Nothing
-below has run on hardware yet; all of it passes the PC tests (179) and the
+below has run on hardware yet; all of it passes the PC tests (246) and the
 compile check for both boards.
 
 ### New
+
+* **USB drive.** Connected to a computer, the device shows the microSD card
+  as a USB drive (mass storage; no driver needed). Playback stops and the
+  position is saved while the computer has the card; eject (or unplug, or
+  hold MENU) gives it back. Setting `usb_drive` (Settings → *USB drive*) turns
+  it off for charge-only. → [user_manual.md](docs/user_manual.md#usb-drive),
+  [architecture.md](docs/architecture.md#usb-drive)
+  * firmware: `drv/usb_otg.c` (OTG_FS registers), `drv/usb_std.c`
+    (descriptors, EP0), `drv/usb_msc.c` (Bulk-Only + SCSI); USB screen;
+    console `status` has a `usb` line.
+  * PCB: USB-C D+/D- through a USBLC6-2SC6 (U9) to PA12/PA11, VBUS sense
+    divider R35/R36 to PA8; net class `USB`. Discovery: micro-USB CN5, VBUS
+    on PA9, its VBUS switch held off (PC0 high).
+  * tests: `tests/host/test_usb.c`, 67 checks (fake computer + RAM disk).
+    The register driver is compile-checked only.
 
 * **Practice names the wrong words.** When the practised phrase is one
   subtitle line, the result screen shows the sentence with the wrong words
@@ -26,6 +41,10 @@ compile check for both boards.
 * Console: `timer alarm hh:mm`.
 
 ### Changed
+
+* SD card: seeing the slot empty now always forces a full re-initialisation
+  of the next card (`sd_present()`); before, a swapped card was only
+  re-initialised after a failed read and a mount retry.
 
 * **PCB: 2 layers instead of 4** (same outline and placement). Top copper =
   UI parts + GND plane, bottom = parts and all tracks.

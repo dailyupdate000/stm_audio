@@ -258,6 +258,21 @@
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\drv\sdcard.c</FilePath>
             </File>
+            <File>
+              <FileName>usb_msc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_msc.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_otg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_otg.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_std.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_std.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -712,6 +727,21 @@
               <FileName>sdcard.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\drv\sdcard.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_msc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_msc.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_otg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_otg.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_std.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_std.c</FilePath>
             </File>
           </Files>
         </Group>

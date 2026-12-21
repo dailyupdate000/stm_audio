@@ -406,7 +406,8 @@ is in [ble_gatt.md](ble_gatt.md#r-result-struct-link_result-158-bytes-device--ph
 Measured from the object files after these features
 (`tests/target/compile_check.ps1`, firmware 2.0 with the Bluetooth module
 driver; the final Keil link may differ by a few hundred bytes): SRAM
-126 587 of 131 072 bytes (about 4.4 KB free), CCM 39 100 bytes + 24 576 bytes
+126 587 of 131 072 bytes (about 4.4 KB free; 128 860 after the USB drive was
+added), CCM 39 100 bytes + 24 576 bytes
 of stack of 65 536 (about 1.8 KB free), flash about 191 KB of 1 MB. See [architecture.md](architecture.md#6-memory) for the full
 table and for what to move if you add more.
 
@@ -420,7 +421,7 @@ so it only makes the result appear a little later. Subtitle indexing reads
 
 | What | How |
 |---|---|
-| Pitch, intonation, subtitles, review, result layout | `tests\host\build.ps1`: `test_pitch`, `test_intonation`, `test_subtitles`, `test_subtitle_words`, `test_review`, `test_remote_protocol` (179 checks in the whole suite) |
+| Pitch, intonation, subtitles, review, result layout | `tests\host\build.ps1`: `test_pitch`, `test_intonation`, `test_subtitles`, `test_subtitle_words`, `test_review`, `test_remote_protocol` (246 checks in the whole suite) |
 | Firmware compiles for both boards | `tests\target\compile_check.ps1` and `-Discovery` |
 | Screens | `python tools/docs/gen_pictures.py`, then look at `docs/images/screen_*.svg` |
 | On the device | the checklist in [testing.md](testing.md#3-on-hardware-bring-up-checklist), items 21–26 |

@@ -54,6 +54,8 @@
 #include "vibra.h"
 #include "ff.h"
 #include "subtitle.h"
+#include "usb_otg.h"
+#include "usb_msc.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -88,6 +90,12 @@ static uint8_t  s_sub_warned;           /* "too many lines" shown once per file 
 /* Gap mode state, see gap_process() */
 static int      s_gap;                  /* 1 = pausing so the user can repeat */
 static uint32_t s_gap_until, s_gap_total, s_sub_end, s_sub_len;
+
+/* USB drive (see "USB drive" below) */
+static uint8_t  s_usb_mode;             /* 1 = the computer owns the SD card */
+static uint8_t  s_usb_hold;             /* left by eject / MENU hold: stay off until the cable is unplugged */
+static uint32_t s_usb_seen_ms;          /* last time the computer had us configured */
+static void usb_screen_button(int in, click_event_t e);
 
 /* ---------------------------------------------------------------- helpers */
 /* Short message overlaid on the screen for 1.8 s (ui.c draws it while
@@ -142,6 +150,7 @@ static void save_position(void)
  */
 void app_open_file(const char *path, uint32_t pos_ms, int autoplay)
 {
+    if (s_usb_mode) { app_toast("USB drive: eject first"); return; }   /* the card is the computer's */
     if (practice_state() != PR_IDLE) practice_stop();
     if (engine_open(path) != 0) { app_toast("Cannot play this file"); return; }
     sub_close(&s_sub);
@@ -366,6 +375,12 @@ static void voice_memo_toggle(void)
 void app_remote(uint8_t cmd, int16_t arg)
 {
     g_app.last_input_ms = millis();
+    /* USB drive mode: only commands that do not touch the card */
+    if (s_usb_mode && cmd != RC_VIB_TIMER && cmd != RC_VOLUME_SET && cmd != RC_SPEED_SET &&
+        cmd != RC_SPEED_UP && cmd != RC_SPEED_DOWN) {
+        app_toast("USB drive: eject first");
+        return;
+    }
     int practising = practice_state() != PR_IDLE;
     uint32_t p;
 
@@ -560,6 +575,7 @@ static void on_button(int in, click_event_t e)
     }
     if (g_app.locked) { app_toast("Locked: hold knob to unlock"); return; }
     if (e != CLICK_REPEAT) vibra_play(VIB_TICK);           /* haptic feedback, not on auto-repeat */
+    if (g_app.screen == SCR_USB) { usb_screen_button(in, e); return; }
 
     /* headset buttons (wired or Bluetooth) always use the same simple map */
     if (in == IN_HEADSET || in == IN_BTKEY) {
@@ -875,6 +891,7 @@ static void enter_stop(void)
 void app_power_off(void)
 {
     LOGI("app", "power off");
+    usb_shutdown();                             /* the drive vanishes from the computer */
     practice_stop();
     rec_stop();
     save_position();
@@ -912,6 +929,43 @@ void app_power_off(void)
 
 /* ------------------------------------------------------------ SD card swap */
 /*
+ * Stop everything that has a file open on the card, then unmount it.
+ * save = 1 (card still in the slot, e.g. before USB mode): first store the
+ * play position and settings, while they can still be written.
+ */
+static void release_card(int save)
+{
+    if (practice_state() != PR_IDLE) practice_stop();
+    if (rec_active()) { if (g_app.screen == SCR_RECORD) voice_memo_toggle(); else rec_stop(); }
+    if (save) {
+        save_position();
+        settings_save();
+    }
+    s_gap = 0;
+    sub_close(&s_sub);
+    ui_card_released();                                 /* e.g. the review list reader */
+    engine_close();                                     /* playback reads from the card */
+    g_app.ab_stage = 0;
+    files_unmount();
+    g_app.sd_ok = 0;
+}
+
+/* Show the folder of the last file and reopen it paused at its position
+ * (boot, and after USB mode). Falls back to the root folder. */
+static void open_start_folder(void)
+{
+    files_open_dir("/");
+    if (g_set.resume && g_set.last_file[0]) {
+        /* show the folder of the last file, so NEXT/PREV continue there */
+        char dir[128];
+        strncpy(dir, g_set.last_file, sizeof dir - 1u);
+        dir[sizeof dir - 1u] = 0;
+        char *slash = strrchr(dir, '/');
+        if (slash) { *slash = 0; files_open_dir(dir[0] ? dir : "/"); }
+        app_open_file(g_set.last_file, g_set.last_pos_ms, 0);
+    }
+}
+/*
  * Called every 1 s. files.c mounts the card once; this keeps that state in
  * step with the card-detect switch (sd_present(), drv/sdcard.c).
  *   removed : stop practice / recording / playback (their files are gone),
@@ -925,6 +979,7 @@ void app_power_off(void)
 static void poll_sd_card(void)
 {
     static int s_was_present = -1, s_mount_tries;
+    if (s_usb_mode) return;                             /* the computer owns the card */
     int present = sd_present();
     if (s_was_present < 0) s_was_present = present;     /* first call: boot state */
     if (present && !s_was_present) s_mount_tries = 3;   /* insertion edge */
@@ -932,14 +987,7 @@ static void poll_sd_card(void)
 
     if (!present && g_app.sd_ok) {
         LOGI("app", "SD card removed");
-        if (practice_state() != PR_IDLE) practice_stop();
-        if (rec_active()) { if (g_app.screen == SCR_RECORD) voice_memo_toggle(); else rec_stop(); }
-        s_gap = 0;
-        sub_close(&s_sub);
-        engine_close();                                 /* playback reads from the card */
-        g_app.ab_stage = 0;
-        files_unmount();
-        g_app.sd_ok = 0;
+        release_card(0);                                /* nothing can be written any more */
         if (g_app.screen == SCR_FILES) g_app.screen = SCR_PLAYER;
         app_toast("Card removed");
     } else if (present && !g_app.sd_ok && s_mount_tries) {
@@ -953,6 +1001,77 @@ static void poll_sd_card(void)
             app_toast("Card not readable");
         }
     }
+}
+
+/* ------------------------------------------------------------ USB drive */
+/*
+ * A computer on the USB-C cable opens the microSD card as a USB drive
+ * (drv/usb_otg.c, drv/usb_msc.c). Only one side may use the card at a time:
+ *
+ *   computer configures us (it will mount the drive)
+ *       -> stop practice / recording / playback, save position + settings,
+ *          unmount FatFs, msc_set_medium(1): the card is the computer's.
+ *          Screen "USB drive"; playback commands answer "eject first".
+ *   computer ejects the drive (START STOP UNIT), cable out, MENU held
+ *   for the long-press time, or no configuration for 3 s
+ *       -> msc_set_medium(0), mount the card again, reopen the last file
+ *          (it may have been deleted: then just the folder list).
+ * After an eject or a MENU hold the USB link stays off until the cable is
+ * unplugged (s_usb_hold), so the device does not grab the card back.
+ * A charger without data lines never configures us: playback goes on.
+ */
+int app_usb_mode(void) { return s_usb_mode; }
+
+static void usb_enter(uint32_t now)
+{
+    LOGI("app", "USB drive: card handed to the computer");
+    if (g_app.sd_ok) release_card(1);
+    msc_set_medium(1);
+    s_usb_mode = 1;
+    s_usb_seen_ms = now;
+    g_app.screen = SCR_USB;
+    vibra_play(VIB_SHORT);
+}
+
+static void usb_leave(const char *why)
+{
+    LOGI("app", "USB drive: %s, card back", why);
+    msc_set_medium(0);
+    s_usb_mode = 0;
+    g_app.screen = SCR_PLAYER;
+    g_app.sd_ok = files_mount() == 0;
+    if (g_app.sd_ok) open_start_folder();
+    app_toast(g_app.sd_ok ? "%s" : "Card not readable", why);
+}
+
+/* On the USB screen only a long MENU press does something: leave USB mode
+ * without unplugging (the computer should have ejected the drive first). */
+static void usb_screen_button(int in, click_event_t e)
+{
+    if (in == IN_MENU && e == CLICK_LONG) {
+        s_usb_hold = 1;
+        usb_leave("USB stopped");
+    } else if (e == CLICK_SINGLE) {
+        app_toast("Eject on PC, unplug");
+    }
+}
+
+/* Every main-loop pass (usb_poll is cheap when nothing is connected). */
+static void usb_process(uint32_t now)
+{
+    usb_enable(g_set.usb_drive && !s_usb_hold);
+    usb_poll();
+    if (!usb_vbus()) s_usb_hold = 0;                    /* unplugged: the next cable works again */
+
+    if (!s_usb_mode) {
+        if (usb_configured() && !s_usb_hold) usb_enter(now);
+        return;
+    }
+    if (usb_configured()) s_usb_seen_ms = now;
+    if (msc_ejected())              { s_usb_hold = 1; usb_leave("Ejected"); }
+    else if (!usb_vbus())           usb_leave("USB unplugged");
+    else if (!g_set.usb_drive)      usb_leave("USB drive off");
+    else if (now - s_usb_seen_ms > 3000u) usb_leave("USB stopped");   /* computer gave up on us */
 }
 
 /* ------------------------------------------------------------- init/loop */
@@ -1016,18 +1135,8 @@ void app_init(void)
      * (its countdown starts again from the full duration) */
     if (g_set.vib_mode != VT_OFF) vt_start((vt_mode_t)g_set.vib_mode, g_set.vib_minutes);
 
-    if (g_app.sd_ok) {
-        files_open_dir("/");
-        if (g_set.resume && g_set.last_file[0]) {
-            /* show the folder of the last file, so NEXT/PREV continue there */
-            char dir[128];
-            strncpy(dir, g_set.last_file, sizeof dir - 1u);
-            dir[sizeof dir - 1u] = 0;
-            char *slash = strrchr(dir, '/');
-            if (slash) { *slash = 0; files_open_dir(dir[0] ? dir : "/"); }
-            app_open_file(g_set.last_file, g_set.last_pos_ms, 0);
-        }
-    }
+    if (g_app.sd_ok) open_start_folder();
+    usb_init();                                 /* USB drive: starts when a cable with 5 V appears */
     console_init();
     g_app.screen = SCR_PLAYER;
     g_app.last_input_ms = millis();
@@ -1054,6 +1163,7 @@ void app_loop(void)
     uint32_t now = millis();                            /* note: sampled once, before the work below */
 
     engine_process();                                   /* audio first: keep the FIFO full */
+    usb_process(now);                                   /* USB drive: connect, SCSI commands */
     bt_poll(on_bt_event);
     if (every_ms(&t_in, 2)) poll_inputs();
     if (g_app.jack && every_ms(&t_slow, 10)) poll_headset_button(now);
@@ -1120,7 +1230,7 @@ void app_loop(void)
          * `now` was read at the top of this pass and an input handled later in
          * the same pass sets last_input_ms a little AFTER now. Unsigned, that
          * would wrap to ~4e9 ms and switch the device off right after a press. */
-        if (g_set.auto_off_min && engine_state() != ENG_PLAYING && !rec_active() && practice_state() == PR_IDLE &&
+        if (g_set.auto_off_min && engine_state() != ENG_PLAYING && !rec_active() && practice_state() == PR_IDLE && !s_usb_mode &&
             (int32_t)(now - g_app.last_input_ms) > (int32_t)((uint32_t)g_set.auto_off_min * 60000u)) {
             app_toast("Auto power off");
             app_power_off();

@@ -53,6 +53,8 @@
 #include "subtitle.h"
 #include "review.h"
 #include "intonation.h"
+#include "usb_otg.h"
+#include "usb_msc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -531,6 +533,7 @@ static const set_item_t k_set[] = {
     { "Mic gain dB",   &g_set.mic_gain_db, 0, 0, 29, 1, 0 },
     { "Keep attempts", &g_set.keep_attempts, 0, 0, 1, 1, k_onoff },
     { "Auto off min",  &g_set.auto_off_min, 0, 0, 120, 5, 0 },
+    { "USB drive",     &g_set.usb_drive, 0, 0, 1, 1, k_onoff },
     { "Contrast",      &g_set.contrast, 0, 1, 255, 16, 0 },
     { "Clock hour",    &s_clk_h, 0, 0, 23, 1, 0 },
     { "Clock min",     &s_clk_m, 0, 0, 59, 1, 0 },
@@ -743,6 +746,17 @@ void ui_review_open(int autostart)
     g_app.sel = g_app.top = 0;
 }
 
+/* The card is going away (removed, or lent to a computer over USB): stop
+ * reading stats.csv and forget the due list, which belongs to that card. */
+void ui_card_released(void)
+{
+    if (s_rv.busy) afile_close(&s_rv.f);
+    s_rv.busy = 0;
+    s_rv.n = 0;
+    s_rv.n_due = 0;
+    s_rv_autostart = 0;
+}
+
 /* Every main-loop pass: background work of a screen. Today only the
  * Review list: review_step() reads a bounded chunk of stats.csv per call
  * and returns nonzero while not finished.
@@ -794,6 +808,26 @@ static void draw_about(void)
     oled_text(0, 53, b, 1);
 }
 
+/* USB drive: the computer has the card. Traffic counters show that copying
+ * is going on; "*" blinks on every SCSI command. */
+static void draw_usb(void)
+{
+    char b[32];
+    static uint32_t s_cmds;
+    uint32_t c = msc_commands();
+    title(c != s_cmds ? "USB drive  *" : "USB drive");
+    s_cmds = c;
+    oled_text_center(14, usb_suspended() ? "Computer asleep" : "Copy files on the PC", 1);
+    snprintf(b, sizeof b, "Read  %lu.%lu MB", (unsigned long)(msc_kib_read() / 1024u),
+             (unsigned long)(msc_kib_read() % 1024u * 10u / 1024u));
+    oled_text(16, 25, b, 1);
+    snprintf(b, sizeof b, "Wrote %lu.%lu MB", (unsigned long)(msc_kib_written() / 1024u),
+             (unsigned long)(msc_kib_written() % 1024u * 10u / 1024u));
+    oled_text(16, 35, b, 1);
+    oled_text_center(46, "Eject on PC, unplug", 1);
+    oled_text_center(56, "Hold MENU: stop USB", 1);
+}
+
 static void draw_record(void)
 {
     char b[24];
@@ -837,6 +871,7 @@ void ui_render(void)
     case SCR_ABOUT:     draw_about(); break;
     case SCR_RECORD:    draw_record(); break;
     case SCR_REVIEW:    draw_review(); break;
+    case SCR_USB:       draw_usb(); break;
     default:            draw_player(); break;
     }
     draw_toast();

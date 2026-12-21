@@ -162,3 +162,20 @@ the device says which word sounded different, not which sound in it. A phone
 app could add recognition later; the result message already carries the
 segment times it would need.
 
+## D11. USB drive with the STM32's own USB, card handed over as a whole
+
+*Decision:* the USB-C data lines go to the STM32F407's full-speed USB
+(OTG_FS). The device is a standard USB mass-storage device (Bulk-Only
+Transport + SCSI), written register-level like the other drivers. While a
+computer uses the card, the device's own file system is unmounted.
+
+*Why:* mass storage needs no driver or app on Windows, macOS or Linux, and
+works offline. The F407 already has the USB peripheral and the 48 MHz
+clock, so the hardware cost is one ESD chip and two resistors. Handing the
+whole card over is the only safe way: two FAT drivers writing one card would
+corrupt it. MTP would allow sharing, but needs a much larger stack. Bluetooth
+file transfer would be 20-50 times slower.
+
+*Price:* no playback while the computer has the card (volume, speed and
+timers still work); ~12 KB flash and 2.3 KB SRAM; full speed over SPI gives
+roughly 0.5-0.9 MB/s, slower than a card reader (estimate, not yet measured).

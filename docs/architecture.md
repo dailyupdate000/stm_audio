@@ -35,6 +35,9 @@ memory, and where to change what. Read it before changing the firmware.
   [design_decisions.md](design_decisions.md).
 * **WM8960** is the wired path: headphones or a 4-pole headset (with mic and
   button), the speaker, and the on-board MEMS mic.
+* **USB (OTG_FS, PA11/PA12)**: with a computer on the cable the microSD card
+  becomes a USB drive (mass storage, Bulk-Only + SCSI). See
+  [USB drive](#usb-drive) below.
 
 ## 2. Source tree
 
@@ -45,7 +48,9 @@ firmware/stm32/src/
   sys/              clock (PLL, PLLI2S table), systime (SysTick ms + DWT us), gpio, debug (UART log, assert)
   drv/              register-level drivers: i2s_audio (full-duplex DMA), sdcard (SPI) + diskio,
                     i2c, bt_module (AT command driver: UART DMA RX / IRQ TX, queue, parser), periph (ADC, encoder,
-                    vibration PWM, LED), rtc (calendar + wake-up)
+                    vibration PWM, LED), rtc (calendar + wake-up),
+                    usb_otg (OTG_FS device registers), usb_std (descriptors, EP0 requests),
+                    usb_msc (Bulk-Only Transport + SCSI over the SD card)
   bsp/              chips: wm8960, oled (SSD1306/SH1106), font5x7, vibra (patterns)
   audio/            wav, mp3_reader (minimp3), source (either), resampler, timestretch (WSOLA),
                     ringbuf, audio_engine (the pipeline), recorder (mic -> WAV + features),
@@ -72,6 +77,7 @@ There is no RTOS. One main loop and a few short interrupts:
 | DMA1 Stream4/7 (I2S TX half/full) | 1 | copy output FIFO → DMA half-buffer, or silence on underrun | a few µs |
 | DMA1 Stream3/2 (I2S RX half/full) | 2 | copy DMA half-buffer → mic FIFO | a few µs |
 | USART2 (Bluetooth module) | 5 | TX: next byte; RX is DMA into a ring buffer | |
+| OTG_FS (USB drive) | 6 | enumeration (EP0), copy bulk packets FIFO ↔ buffer | a few µs per packet |
 | SysTick | 6 | ms counter | |
 | USART1 (debug) | 7 | TX ring buffer | |
 | **main loop** | — | everything else | — |
@@ -80,6 +86,7 @@ The main loop (`app_loop` in `app/app.c`, called forever from `main`):
 
 ```
 engine_process()      decode + stretch until the output FIFO is full   (audio first)
+usb_process()         cable / connect / USB mode; SCSI commands + SD access (msc_poll)
 bt_poll()             module lines -> state / key / phone events; send the next queued AT command
 poll_inputs()         every 2 ms: buttons -> click detector -> actions
 practice_process()    practice state machine (record, analyse, result)
@@ -157,8 +164,8 @@ Measured from the object files with `tests/target/compile_check.ps1` (see
 
 | Region | Used | Main users |
 |---|---|---|
-| Flash | ~191 KiB (195 113 B) | code, minimp3 tables, font |
-| SRAM | 123.6 KiB of 128 (126 587 B; ≈ 4.4 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers) |
+| Flash | ~203 KiB (207 541 B) | code, minimp3 tables, font |
+| SRAM | 125.8 KiB of 128 (128 860 B; ≈ 2.2 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer) |
 | CCM | 38.2 KiB + 24 KiB stack of 64 (≈ 1.8 KiB free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, stack |
 
 (Bytes as measured by the compile check on the object files, v2.0. The Keil
@@ -173,11 +180,42 @@ Rules:
   `dtw_set_workspace()`). On a PC it uses a static array.
 * There is no `malloc`. All memory is static, so the build output shows the
   whole budget.
-* Not much is left. If a new feature needs more than ~4 KB, first look at:
+* Not much is left (≈ 2.2 KB SRAM). If a new feature needs more, first look at:
+  the USB sector buffer (`MSC_BUF_BYTES`, 2 KB; 1 KB still works, a little
+  slower),
   the console `config` print buffer (1.8 KB, could print line by line), the
   subtitle cue limit (`SUB_MAX_CUES`, 8 bytes per cue), or moving `sub_t` to
   CCM (allowed, the SD driver does not use DMA; CCM then needs the stack
   reduced, which is safe only if minimp3's worst case is re-measured).
+
+## 6a. USB drive {#usb-drive}
+
+```
+computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
+                       EP0: usb_std_setup() -> descriptors, SET_ADDRESS, SET_CONFIGURATION, ...
+                       EP1 OUT/IN: packets <-> 2 KB buffer
+                     main loop: msc_poll() (drv/usb_msc.c)
+                       CBW -> SCSI command -> sd_read()/sd_write() 4 sectors at a time -> CSW
+```
+
+* **Cable sense**: VBUS on a GPIO (PCB: PA8 via 100k/100k; Discovery: PA9),
+  debounced 50 ms. The peripheral is powered only with a cable, and its
+  D+ pull-up is on only while `usb_drive = 1`.
+* **One owner for the card.** FatFs and the computer must never use the card
+  at the same time. The app hands it over when the computer configures the
+  device (`usb_enter()` in app.c: stop practice / recording / playback, save
+  position and settings, unmount) and takes it back on eject, unplug, MENU
+  hold, or 3 s without configuration (`usb_leave()`: mount, reopen the last
+  file). A charger never configures the device, so charging alone does not
+  stop playback.
+* **SD access stays in the main loop**: the interrupt only moves 64-byte
+  packets; `msc_poll()` does the slow card reads/writes, a few steps per
+  pass. Enumeration still works while the main loop is busy.
+* **Removal is sticky** in `sd_present()`: if the slot is seen empty, the
+  next access re-initialises the card, and the computer gets a SCSI
+  "medium changed" unit attention.
+* Tested on a PC with a fake host and a RAM disk (`tests/host/test_usb.c`);
+  the register driver is only compile-checked so far.
 
 ## 7. Bluetooth module (STM32 ↔ FSC-BT1036C)
 

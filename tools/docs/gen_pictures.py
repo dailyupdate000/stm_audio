@@ -343,6 +343,18 @@ def screen_review():
     return o
 
 
+def screen_usb():
+    """draw_usb() in ui.c: the computer has the card."""
+    o = Oled()
+    o.title("USB drive  *")
+    o.center(14, "Copy files on the PC")
+    o.text(16, 25, "Read  3.4 MB")
+    o.text(16, 35, "Wrote 57.9 MB")
+    o.center(46, "Eject on PC, unplug")
+    o.center(56, "Hold MENU: stop USB")
+    return o
+
+
 def screen_settings():
     """Settings list with the new entries."""
     o = Oled()
@@ -603,6 +615,7 @@ def main():
         ("screen_melody.svg", screen_melody, "Result: melody view (MENU)"),
         ("screen_review.svg", screen_review, "Review list"),
         ("screen_settings_new.svg", screen_settings, "New settings"),
+        ("screen_usb.svg", screen_usb, "USB drive: the computer has the card"),
     ]
     for name, fn, cap in screens:
         write(name, fn().svg(cap))
