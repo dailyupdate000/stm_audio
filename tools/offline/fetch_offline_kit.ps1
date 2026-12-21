@@ -113,8 +113,8 @@ Write-Host "Offline kit: $Out"
 Write-Host "Not downloaded automatically (get by hand, see docs/offline_setup.md):"
 Write-Host "  - Keil MDK installer (needs a login at keil.arm.com)"
 Write-Host "  - official WM8960 datasheet (cirrus.com blocks scripted downloads; a copy is fetched): https://www.cirrus.com/products/wm8960/"
-Write-Host "  - FSC-BT1036 application guide (Chinese, optional): save as PDF from"
-Write-Host "    https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html"
+Write-Host "  - FSC-BT1036 application guide (Chinese): not downloadable as a file, but"
+Write-Host "    already in docs\datasheets\ (with the other 11 datasheets)"
 if ($failed.Count) {
     Write-Host "`nFAILED (run again to retry):" -ForegroundColor Yellow
     $failed | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }

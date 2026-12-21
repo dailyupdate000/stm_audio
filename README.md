@@ -104,6 +104,7 @@ the path from here to a working device.
 Project code: MIT, see `LICENSE`. Third-party code keeps its own license: FatFs (FatFs
 license, BSD-style), minimp3 (CC0), CMSIS (Apache-2.0); the license files are
 in the folders under `firmware/stm32/third_party/`.
-Vendor datasheet PDFs are not in this repository (they belong to their
-manufacturers). `docs/datasheets/README.md` lists them with links and
-checksums; `tools/offline/fetch_offline_kit.ps1` downloads them.
+The datasheet PDFs in `docs/datasheets/` are the manufacturers' original,
+unmodified documents, included for offline work; their copyright stays with
+the manufacturers and they are not covered by the MIT license
+(`docs/datasheets/README.md` lists the sources and checksums).

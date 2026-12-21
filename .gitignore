@@ -52,6 +52,3 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Vendor datasheets: copyrighted, kept local only (public repo).
-# Re-download with tools/offline/fetch_offline_kit.ps1; see docs/datasheets/README.md
-docs/datasheets/*.pdf

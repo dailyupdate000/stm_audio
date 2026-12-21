@@ -3,10 +3,9 @@
 Everything in this repository builds and tests with no internet connection
 once the tools are installed. Source code, libraries (FatFs, minimp3, CMSIS
 headers), the FatFs manual, all design notes and all generators are already in
-the repository. Two things have to be downloaded once, while online: the
-**tools** and the **vendor datasheets** (the PDFs are not in the public
-repository, because they belong to their manufacturers). The offline kit
-below fetches both. This procedure was last checked on 2026-12-21, see
+the repository, including the **datasheets of every part** (`docs/datasheets/`).
+Only the **tools** have to be downloaded once, while online; the offline kit
+below fetches them (and, optionally, the datasheets again from the makers). This procedure was last checked on 2026-12-21, see
 [section 7](#7-verified).
 
 ## 1. What is already in the repository
@@ -17,7 +16,7 @@ below fetches both. This procedure was last checked on 2026-12-21, see
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
 | CMSIS-Core + STM32F4 device headers (only for the compile check; Keil uses its packs) | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
 | Phone / watch message protocol | `shared/remote_protocol.h` | project |
-| List of the datasheets, with download links and SHA-256 checksums (the PDFs themselves come with the offline kit) | `docs/datasheets/README.md`, `docs/datasheets/SHA256SUMS` | project |
+| Datasheets of every part (12 PDFs: Bluetooth module + AT commands + application guide, MCU, reference manual, codec, ...), with sources and SHA-256 checksums | `docs/datasheets/` (see its README) | manufacturers' |
 | Converter for word-timed subtitles | `tools/subtitles/words_to_lrc.py` (standard Python) | project |
 | Pin map, BOM, netlist, drawings, KiCad files | `hardware/` | project |
 | BLE GATT description, design decisions, algorithms | `docs/` | project |
@@ -36,17 +35,17 @@ network share:
 |---|---|---|
 | `packs\` | `ARM.CMSIS.5.9.0.pack`, `Keil.STM32F4xx_DFP.2.17.1.pack` | 34 MB + 290 MB |
 | `python\` | `ziglang` and `numpy` wheels for your Python version | ~60 MB |
-| `datasheets\` | RM0090 reference manual, STM32F407 datasheet, Discovery manual UM1472, FSC-BT1036 datasheet + AT command set, WM8960, SSD1306, MCP73831, AP7361C, TPD4E05U06, AO3400A: 11 of the 12 files listed in `docs/datasheets/README.md`, byte-identical to the ones the design used | ~35 MB |
+| `datasheets\` | RM0090 reference manual, STM32F407 datasheet, Discovery manual UM1472, FSC-BT1036 datasheet + AT command set, WM8960, SSD1306, MCP73831, AP7361C, TPD4E05U06, AO3400A: a fresh copy of 11 of the 12 files in `docs/datasheets/`, byte-identical to them (`-SkipDocs` skips this) | ~35 MB |
 | `SHA256SUMS.txt` | checksums of all of the above | |
 
 Options: `-SkipPacks` (Keil already has the packs), `-SkipDocs`, `-Out <folder>`.
 
 Download these by hand, because they cannot be scripted:
 
-* **FSC-BT1036 application guide** (Chinese, the 12th datasheet): it is a web
-  page, https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html.
-  Save it as PDF (browser → Print → Save as PDF). The parts this project uses
-  are summarised in English in [bt_module.md](bt_module.md), so it is optional.
+* Nothing for the datasheets: all 12 are in `docs/datasheets/`. (The kit
+  cannot re-download the 12th, the Chinese FSC-BT1036 application guide,
+  because Feasycom publishes it as a web page:
+  https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html.)
 
 * **Keil MDK installer** (`MDK5xx.exe`): keil.arm.com, login needed.
 * Optional: the **official WM8960 datasheet** from https://www.cirrus.com/products/wm8960/
@@ -102,11 +101,11 @@ No output means every file is intact.
 
 | Question | Look in |
 |---|---|
-| Register details (DMA, I2S, RCC...) | `offline_kit\datasheets\RM0090...pdf`. The code comments quote the section numbers. |
+| Register details (DMA, I2S, RCC...) | `docs/datasheets/RM0090_STM32F407_reference_manual.pdf`. The code comments quote the section numbers. |
 | Pin alternate functions | STM32F407 datasheet, table "Alternate function mapping"; our choice is in `hardware/pinout.csv` |
 | FatFs API | `docs/vendor/fatfs/00index_e.html` |
 | Codec registers | WM8960 datasheet; the register use is commented in `firmware/stm32/src/bsp/wm8960.c` |
-| Bluetooth module commands and events | `offline_kit\datasheets\FSC-BT1036_AT_command_set_r6.2.pdf`; English summary of what we use in [bt_module.md](bt_module.md) |
+| Bluetooth module commands and events | `docs/datasheets/FSC-BT1036_AT_command_set_r6.2.pdf`; English summary of what we use in [bt_module.md](bt_module.md) |
 | Word-timed subtitles | [practice_features.md](practice_features.md#which-word-was-wrong) |
 | How the firmware fits together | [architecture.md](architecture.md) |
 | Time-stretch and comparison maths | [algorithms.md](algorithms.md) |

@@ -42,8 +42,9 @@ compile check for both boards.
 * Speaker amplifier gain 1.0× (was 1.52×, which clipped on a 3.3–4.2 V battery).
 * `FF_USE_FASTSEEK` off (it was on but never used).
 * Code: rich comments and `HINT:` notes in every firmware source file.
-* Datasheet PDFs are no longer in the public repository; the offline kit
-  downloads them. → [offline_setup.md](docs/offline_setup.md)
+* All 12 datasheet PDFs are in the repository (`docs/datasheets/`, original
+  files with sources and checksums), so a fresh clone works offline.
+  → [offline_setup.md](docs/offline_setup.md)
 
 ### Fixed
 
