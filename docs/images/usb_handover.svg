@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="470" viewBox="0 0 940 470">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="940" height="470" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">One owner for the SD card: the player or the computer, never both</text>
+<text x="20" y="54" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">app.c: usb_enter() / usb_leave(). Two file systems writing the same FAT would corrupt it.</text>
+<rect x="20" y="100" width="210" height="220" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="125.0" y="122" font-size="14" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Player mode</text>
+<text x="125.0" y="142" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">FatFs owns the card</text>
+<text x="125.0" y="158" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">play, record, practise</text>
+<text x="125.0" y="174" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"></text>
+<text x="125.0" y="190" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">drive answers</text>
+<text x="125.0" y="206" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">"no medium" (02/3A/00)</text>
+<text x="125.0" y="222" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">if a computer asks</text>
+<rect x="710" y="100" width="210" height="220" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="815.0" y="122" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB mode</text>
+<text x="815.0" y="142" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the computer owns the card</text>
+<text x="815.0" y="158" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">screen "USB drive"</text>
+<text x="815.0" y="174" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"></text>
+<text x="815.0" y="190" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">volume, speed, timers,</text>
+<text x="815.0" y="206" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">charging still work</text>
+<text x="815.0" y="222" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"></text>
+<text x="815.0" y="238" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">play / record / open file</text>
+<text x="815.0" y="254" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">-&gt; "USB drive: eject first"</text>
+<line x1="232" y1="118" x2="706" y2="118" stroke="#1a7f37" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="470" y="110" font-size="13" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">usb_enter(): the computer configured the device</text>
+<text x="260" y="142" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">1  stop playback / practice / recording</text>
+<text x="260" y="159" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">2  save position and settings, unmount FatFs (release_card)</text>
+<text x="260" y="176" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">3  msc_set_medium(1): computer gets 06/28/00 once, then the card</text>
+<text x="260" y="193" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">4  short vibration, USB screen</text>
+<line x1="706" y1="238" x2="232" y2="238" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="470" y="230" font-size="13" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">usb_leave(why)</text>
+<text x="260" y="262" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">1  msc_set_medium(0): computer gets 02/3A/00 from now on</text>
+<text x="260" y="279" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">2  mount FatFs, open the start folder</text>
+<text x="260" y="296" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">3  reopen the last file at its position, paused</text>
+<text x="260" y="313" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">4  toast with the reason</text>
+<text x="20" y="360" font-size="14" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Reasons for usb_leave():</text>
+<text x="36" y="384" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Ejected</text>
+<text x="150" y="384" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">eject on the computer (START STOP UNIT), after its CSW was sent   [USB stays off until the cable is unplugged]</text>
+<text x="36" y="401" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB unplugged</text>
+<text x="150" y="401" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VBUS gone for 50 ms</text>
+<text x="36" y="418" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB drive off</text>
+<text x="150" y="418" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">setting usb_drive = 0</text>
+<text x="36" y="435" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB stopped</text>
+<text x="150" y="435" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">configuration lost for 3 s (the computer gave up)</text>
+<text x="36" y="452" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">MENU hold</text>
+<text x="150" y="452" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">long press on the device   [USB stays off until the cable is unplugged]</text>
+</svg>

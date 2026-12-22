@@ -29,7 +29,10 @@ compile check for both boards.
     user's steps down to the OTG_FS registers (enumeration, FIFOs, BOT and
     the 13 cases, SCSI commands and sense codes, card hand-over, PCB and
     Discovery wiring, debugging). Every statement points to a section and
-    page of a source document in `docs/datasheets/`.
+    page of a source document in `docs/datasheets/`. Five pictures
+    (`docs/images/usb_*.svg`, drawn by `tools/docs/gen_pictures.py`): who does
+    what, connection states, one SCSI command, card hand-over, PCB and
+    Discovery wiring.
   * **Sources in the repository** (`docs/datasheets/`, now 23 files): USB 2.0
     specification, USB OTG & Embedded Host supplement, MSC Bulk-Only
     Transport 1.0, MSC overview 1.4, MSC UFI 1.0, Seagate SCSI commands

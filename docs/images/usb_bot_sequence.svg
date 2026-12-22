@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="900" height="520" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">One SCSI command over Bulk-Only Transport: READ(10) of 8 sectors</text>
+<text x="20" y="54" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Every command has the same three phases: command (CBW), data, status (CSW).</text>
+<rect x="90" y="70" width="160" height="40" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="170.0" y="92" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Computer</text>
+<rect x="520" y="70" width="160" height="40" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="600.0" y="92" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Audio Buddy</text>
+<line x1="170" y1="110" x2="170" y2="470" stroke="#5b6470" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="600" y1="110" x2="600" y2="470" stroke="#5b6470" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="20" y="128" width="60" height="34" rx="6" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="50" y="150" font-size="11" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">command</text>
+<line x1="172" y1="150" x2="596" y2="150" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="385.0" y="142" font-size="13" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">CBW, 31 bytes, EP1 OUT</text>
+<text x="385.0" y="167" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">"USBC", tag 7, 4096 bytes IN, READ(10) LBA 2048, 8 blocks</text>
+<rect x="614" y="134" width="250" height="48" rx="6" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="624" y="150" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">check size + signature,</text>
+<text x="624" y="168" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">H = 4096 in, D = 4096 in</text>
+<rect x="20" y="210" width="60" height="150" rx="6" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="50" y="290" font-size="11" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">data</text>
+<rect x="614" y="189" width="250" height="48" rx="6" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="624" y="205" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">sd_read(2048, 4 sectors)</text>
+<text x="624" y="223" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">into the 2 KB buffer</text>
+<line x1="598" y1="250" x2="174" y2="250" stroke="#1a7f37" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="385.0" y="242" font-size="13" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">data, 2048 bytes, EP1 IN</text>
+<text x="385.0" y="267" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">32 packets of 64 bytes, refilled by the interrupt</text>
+<rect x="614" y="274" width="250" height="30" rx="6" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="624" y="290" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">sd_read(2052, 4 sectors)</text>
+<line x1="598" y1="330" x2="174" y2="330" stroke="#1a7f37" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="385.0" y="322" font-size="13" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">data, 2048 bytes, EP1 IN</text>
+<text x="385.0" y="347" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">32 packets of 64 bytes</text>
+<rect x="20" y="380" width="60" height="34" rx="6" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="50" y="402" font-size="11" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">status</text>
+<line x1="598" y1="400" x2="174" y2="400" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="385.0" y="392" font-size="13" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">CSW, 13 bytes, EP1 IN</text>
+<text x="385.0" y="417" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">"USBS", tag 7, residue 0, status 0 = passed</text>
+<text x="20" y="488" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Errors: status 1 = failed -&gt; the computer sends REQUEST SENSE and gets key / ASC / ASCQ (e.g. 03/11/00 read error).</text>
+<text x="20" y="506" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Length mismatch (BOT 6.7): host wants more -&gt; data, STALL, residue in the CSW; host wants less or other direction -&gt; status 2, reset.</text>
+</svg>

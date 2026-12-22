@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500" viewBox="0 0 1000 500">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="1000" height="500" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB wiring: PCB (left) and STM32F407G-DISC1 prototype (right)</text>
+<text x="20" y="54" font-size="12" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Sources: netlist.csv, GCT USB4105 drawing, USBLC6-2 datasheet, MB997 E01 schematic sheet 6, STMPS2141 datasheet</text>
+<rect x="10" y="68" width="480" height="412" rx="10" fill="#fbfcfd" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="24" y="90" font-size="14" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PCB</text>
+<rect x="30" y="104" width="110" height="250" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="85.0" y="126" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">J5 USB-C</text>
+<rect x="190" y="104" width="120" height="96" rx="8" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="250.0" y="126" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">U9 USBLC6-2</text>
+<text x="250.0" y="146" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">at J5, before vias</text>
+<rect x="370" y="104" width="100" height="250" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="420.0" y="126" font-size="14" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">STM32</text>
+<text x="38" y="150" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">A6/B6 D+</text>
+<line x1="140" y1="146" x2="190" y2="146" stroke="#1f6feb" stroke-width="2"/>
+<line x1="310" y1="146" x2="370" y2="146" stroke="#1f6feb" stroke-width="2"/>
+<text x="378" y="150" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA12</text>
+<text x="38" y="184" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">A7/B7 D-</text>
+<line x1="140" y1="180" x2="190" y2="180" stroke="#1f6feb" stroke-width="2"/>
+<line x1="310" y1="180" x2="370" y2="180" stroke="#1f6feb" stroke-width="2"/>
+<text x="378" y="184" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA11</text>
+<text x="250" y="164" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">1 -&gt; 6</text>
+<text x="250" y="196" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">3 -&gt; 4</text>
+<text x="38" y="254" font-size="11" fill="#9a6700" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">A4/B4/A9/B9</text>
+<text x="38" y="268" font-size="12" fill="#9a6700" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VBUS</text>
+<line x1="140" y1="262" x2="180" y2="262" stroke="#9a6700" stroke-width="2"/>
+<rect x="180" y="249" width="80" height="26" rx="4" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="220" y="267" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">R35 33k</text>
+<line x1="260" y1="262" x2="370" y2="262" stroke="#9a6700" stroke-width="2"/>
+<circle cx="300" cy="262" r="4" fill="#9a6700"/>
+<text x="378" y="266" font-size="12" fill="#9a6700" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA8</text>
+<line x1="300" y1="262" x2="300" y2="296" stroke="#9a6700" stroke-width="2"/>
+<rect x="260" y="296" width="80" height="26" rx="4" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="300" y="314" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">R36 82k</text>
+<line x1="300" y1="322" x2="300" y2="340" stroke="#1b1f24" stroke-width="2"/>
+<text x="300" y="352" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">GND</text>
+<text x="38" y="316" font-size="12" fill="#5b6470" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">A5/B5 CC</text>
+<text x="38" y="332" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">R6/R7 5.1k</text>
+<text x="38" y="346" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">to GND</text>
+<text x="30" y="384" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">D+ / D-: net class USB, side by side, one layer, over GND</text>
+<text x="30" y="402" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA8 = VBUS x 82/115: 3.6 V at 5 V, 3.1 V at 4.4 V</text>
+<text x="30" y="420" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">(tested input-high level 2.31 V; PA8 is 5 V tolerant)</text>
+<text x="30" y="438" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VBUS also feeds the charger (MCP73831) and D3 TVS</text>
+<rect x="510" y="68" width="480" height="412" rx="10" fill="#fbfcfd" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="524" y="90" font-size="14" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">STM32F407G-DISC1 (MB997)</text>
+<rect x="530" y="104" width="110" height="250" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="585.0" y="126" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">CN5 micro-USB</text>
+<rect x="690" y="104" width="120" height="96" rx="8" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="750.0" y="126" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">U8 EMIF02</text>
+<text x="750.0" y="146" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">+ R58 / R60 22 R</text>
+<rect x="870" y="104" width="100" height="250" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="920.0" y="126" font-size="14" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">STM32</text>
+<text x="538" y="150" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">D+</text>
+<line x1="640" y1="146" x2="690" y2="146" stroke="#1f6feb" stroke-width="2"/>
+<line x1="810" y1="146" x2="870" y2="146" stroke="#1f6feb" stroke-width="2"/>
+<text x="878" y="150" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA12</text>
+<text x="538" y="184" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">D-</text>
+<line x1="640" y1="180" x2="690" y2="180" stroke="#1f6feb" stroke-width="2"/>
+<line x1="810" y1="180" x2="870" y2="180" stroke="#1f6feb" stroke-width="2"/>
+<text x="878" y="184" font-size="12" fill="#1f6feb" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA11</text>
+<text x="538" y="236" font-size="12" fill="#9a6700" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VBUS</text>
+<line x1="640" y1="232" x2="870" y2="232" stroke="#9a6700" stroke-width="2"/>
+<text x="755" y="225" font-size="11" fill="#9a6700" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VBUS_FS (green LD7)</text>
+<text x="878" y="236" font-size="12" fill="#9a6700" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PA9</text>
+<rect x="690" y="270" width="120" height="70" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5" />
+<text x="750.0" y="292" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">U6 STMPS2141</text>
+<text x="750.0" y="312" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">EN active low</text>
+<line x1="870" y1="300" x2="812" y2="300" stroke="#cf222e" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="878" y="304" font-size="12" fill="#cf222e" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PC0 = 1</text>
+<line x1="690" y1="305" x2="642" y2="305" stroke="#cf222e" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="666" y="330" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">OFF</text>
+<text x="538" y="309" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">5 V out</text>
+<text x="530" y="384" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">board_init() drives PC0 high: the board's 5 V switch stays off,</text>
+<text x="530" y="402" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">so it never feeds 5 V into the computer's port and PA9</text>
+<text x="530" y="420" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">really shows the cable. PA9 uses the internal pull-down.</text>
+<text x="530" y="438" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Use CN5, not the ST-LINK socket. PA10 (ID), PD5 not used.</text>
+</svg>

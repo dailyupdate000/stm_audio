@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="400" viewBox="0 0 940 400">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="940" height="400" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB connection: from cable to drive and back</text>
+<text x="20" y="54" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">usb_poll() in usb_otg.c, called on every main loop pass; nothing here blocks the player</text>
+<rect x="20" y="90" width="180" height="92" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="110.0" y="112" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PH_OFF</text>
+<text x="110.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">core + clock off</text>
+<text x="110.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">D+ pull-up off</text>
+<text x="110.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">computer sees nothing</text>
+<line x1="202" y1="136" x2="256" y2="136" stroke="#1b1f24" stroke-width="1.8" marker-end="url(#arrow)"/>
+<circle cx="230.0" cy="118" r="11" fill="#1b1f24"/>
+<text x="230.0" y="122.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">1</text>
+<rect x="260" y="90" width="180" height="92" rx="8" fill="#fff8e6" stroke="#9a6700" stroke-width="1.5" />
+<text x="350.0" y="112" font-size="14" fill="#9a6700" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PH_MODE_WAIT</text>
+<text x="350.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">core_start(): reset,</text>
+<text x="350.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">force device mode,</text>
+<text x="350.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">wait 30 ms (&gt;= 25)</text>
+<line x1="442" y1="136" x2="496" y2="136" stroke="#1b1f24" stroke-width="1.8" marker-end="url(#arrow)"/>
+<circle cx="470.0" cy="118" r="11" fill="#1b1f24"/>
+<text x="470.0" y="122.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">2</text>
+<rect x="500" y="90" width="180" height="92" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="590.0" y="112" font-size="14" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">PH_ON</text>
+<text x="590.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">core_init(): FIFOs,</text>
+<text x="590.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">interrupts, pull-up on</text>
+<text x="590.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">computer enumerates</text>
+<line x1="682" y1="136" x2="736" y2="136" stroke="#1b1f24" stroke-width="1.8" marker-end="url(#arrow)"/>
+<circle cx="710.0" cy="118" r="11" fill="#1b1f24"/>
+<text x="710.0" y="122.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">3</text>
+<rect x="740" y="90" width="180" height="92" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="830.0" y="112" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Configured</text>
+<text x="830.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">SET_CONFIGURATION 1</text>
+<text x="830.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">app: usb_enter()</text>
+<text x="830.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">card -&gt; computer</text>
+<path d="M830.0,182 L830.0,228 L110.0,228 L110.0,186" stroke="#cf222e" stroke-width="2" fill="none" stroke-dasharray="6 4" marker-end="url(#arrow)" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="470.0" cy="228" r="11" fill="#cf222e"/>
+<text x="470.0" y="232.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">4</text>
+<text x="20" y="272" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">1  VBUS high for 50 ms, and usb_drive = 1, and not held off  -&gt;  core_start()</text>
+<text x="20" y="294" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">2  30 ms later (RM0090: wait at least 25 ms after FDMOD)  -&gt;  core_init(), D+ pull-up on</text>
+<text x="20" y="316" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">3  the computer resets the bus, reads the descriptors, sets the address and configuration 1</text>
+<text x="20" y="338" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">4  core_stop(), pull-up off, the drive vanishes: VBUS low for 50 ms, usb_drive = 0, MENU hold,</text>
+<text x="20" y="360" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">    eject (both hold USB off until the cable is unplugged), or power off (usb_shutdown())</text>
+</svg>

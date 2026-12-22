@@ -54,7 +54,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | Input | 6 tact buttons + EC11 rotary encoder with push | GPIO + TIM4 encoder mode |
 | Haptics | 10 mm coin ERM motor, AO3400 low-side switch, 1N5819 flyback | TIM3_CH4 PWM |
 | Power | 1000 mAh LiPo (with built-in protection PCM), MCP73831 500 mA charger, USB-C, AP7361C-33 1 A LDO | ADC (VBAT/2), CHG_STAT |
-| USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; 33k/82k VBUS divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. Design and sources: [`docs/usb_drive.md`](../docs/usb_drive.md#10-hardware). | OTG_FS PA11/PA12, cable sense PA8 |
+| USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; 33k/82k VBUS divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. Design and sources: [`docs/usb_drive.md`](../docs/usb_drive.md#10-hardware); wiring picture: [`docs/images/usb_wiring.svg`](../docs/images/usb_wiring.svg). | OTG_FS PA11/PA12, cable sense PA8 |
 
 Current budget (3.3 V rail): STM32 ~60 mA, Bluetooth module about 6 mA while
 streaming A2DP or HFP (datasheet typical; peaks higher, to be measured),

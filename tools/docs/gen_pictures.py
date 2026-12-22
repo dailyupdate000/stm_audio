@@ -14,7 +14,8 @@ Two kinds of pictures:
    matching function here and run the script again.
 
 2. Diagrams that explain an idea (gap mode, phrase choice, intonation,
-   Leitner review, subtitle index, phone result page). Plain SVG drawn by
+   Leitner review, subtitle index, phone result page, the USB drive
+   pictures usb_*.svg). Plain SVG drawn by
    hand-written helpers below.
 
 Only the Python standard library is used, so this runs offline anywhere.
@@ -597,6 +598,233 @@ def diagram_phone_result():
     s.save("phone_result.svg")
 
 
+# ================================================================ USB drive ==
+# Pictures for docs/usb_drive.md. Names of functions, files and pins are the
+# real ones in the firmware; if you rename something there, rename it here.
+BLUE_BG = "#ddeafe"
+GREEN_BG = "#eef8f0"
+GREY_BG = "#f6f7f9"
+YELLOW_BG = "#fff8e6"
+RED_BG = "#ffebe9"
+
+
+def diagram_usb_system():
+    """Where each part of the USB drive runs (docs/usb_drive.md section 3)."""
+    s = Svg(960, 450)
+    s.text(20, 32, "USB drive: who does what", 18, INK, weight="600")
+    s.text(20, 54, "The interrupt only moves 64-byte packets; the SD card is used only by the main loop.", 13, MUTED)
+    # computer
+    s.box(20, 90, 160, 190, "Computer (host)", ["Windows / macOS /", "Linux / Android", "", "built-in USB", "mass storage driver", "(no install)"],
+          GREY_BG, LINE)
+    # STM32 frame
+    s.rect(270, 70, 480, 340, "#fbfcfd", MUTED, 10, 1.2, 'stroke-dasharray="6 4"')
+    s.text(284, 92, "STM32F407", 13, MUTED, weight="600")
+    s.box(290, 105, 200, 62, "VBUS sense (GPIO)", ["PA8 (PCB) / PA9 (Discovery)", "debounced 50 ms"], YELLOW_BG, WARN)
+    s.box(290, 185, 200, 78, "OTG_FS core + PHY", ["PA11 = D-, PA12 = D+", "1.25 KB FIFO RAM", "48 MHz from PLLQ"], BLUE_BG, ACCENT)
+    s.box(530, 105, 200, 158, "OTG_FS_IRQHandler", ["usb_otg.c, priority 6", "", "EP0: usb_std_setup()", "descriptors, address,", "configuration", "", "EP1: 64-byte packets", "<-> 2 KB buffer"],
+          BLUE_BG, ACCENT)
+    s.box(290, 285, 440, 110, "Main loop: usb_process()  (app.c)", [
+        "usb_poll(): switch the core on / off with VBUS (usb_otg.c)",
+        "msc_poll(): up to 8 steps per pass (usb_msc.c)",
+        "CBW -> SCSI command -> sd_read / sd_write 4 sectors -> CSW",
+        "usb_enter() / usb_leave(): hand the card over and back"], GREEN_BG, OK)
+    # right side
+    s.box(790, 105, 150, 110, "FatFs + player", ["unmounted while", "the computer", "has the card"], GREY_BG, LINE)
+    s.box(790, 285, 150, 110, "microSD card", ["SPI1, sdcard.c", "512-byte sectors"], YELLOW_BG, WARN)
+    # cable
+    s.line(180, 136, 288, 136, WARN, 2, arrow=True)
+    s.text(234, 128, "VBUS 5 V", 12, WARN, "middle", "600")
+    s.line(180, 214, 288, 214, ACCENT, 2, arrow=True)
+    s.line(288, 234, 180, 234, ACCENT, 2, arrow=True)
+    s.text(234, 206, "D+ / D-", 12, ACCENT, "middle", "600")
+    s.text(234, 252, "12 Mbit/s", 11, MUTED, "middle")
+    # inside
+    s.line(490, 214, 528, 214, ACCENT, 1.8, arrow=True)
+    s.line(630, 263, 630, 283, INK, 1.8, arrow=True)
+    s.line(390, 167, 390, 183, MUTED, 1.2)
+    s.line(730, 340, 788, 340, OK, 2, arrow=True)
+    s.line(865, 215, 865, 283, MUTED, 1.5, dash="5 4")
+    s.text(872, 255, "only when", 11, MUTED)
+    s.text(872, 269, "not in USB mode", 11, MUTED)
+    s.text(20, 436, "Why: an SD write can take milliseconds, but the USB core must answer the computer within microseconds.", 13, INK)
+    s.save("usb_system.svg")
+
+
+def diagram_usb_connect():
+    """Connect / disconnect states in usb_poll() (docs/usb_drive.md section 5)."""
+    s = Svg(940, 400)
+    s.text(20, 32, "USB connection: from cable to drive and back", 18, INK, weight="600")
+    s.text(20, 54, "usb_poll() in usb_otg.c, called on every main loop pass; nothing here blocks the player", 13, MUTED)
+    boxes = [("PH_OFF", ["core + clock off", "D+ pull-up off", "computer sees nothing"], GREY_BG, LINE),
+             ("PH_MODE_WAIT", ["core_start(): reset,", "force device mode,", "wait 30 ms (>= 25)"], YELLOW_BG, WARN),
+             ("PH_ON", ["core_init(): FIFOs,", "interrupts, pull-up on", "computer enumerates"], BLUE_BG, ACCENT),
+             ("Configured", ["SET_CONFIGURATION 1", "app: usb_enter()", "card -> computer"], GREEN_BG, OK)]
+    x0, w, gap = 20, 180, 60
+    for i, (t, rows, f, c) in enumerate(boxes):
+        x = x0 + i * (w + gap)
+        s.box(x, 90, w, 92, t, rows, f, c, c if c != LINE else INK)
+        if i < 3:
+            s.line(x + w + 2, 136, x + w + gap - 4, 136, INK, 1.8, arrow=True)
+            s.add(f'<circle cx="{x + w + gap / 2}" cy="118" r="11" fill="{INK}"/>')
+            s.text(x + w + gap / 2, 122.5, str(i + 1), 12, BG, "middle", "700")
+    # way back
+    last_mid = x0 + 3 * (w + gap) + w / 2
+    s.path(f"M{last_mid},182 L{last_mid},228 L{x0 + w / 2},228 L{x0 + w / 2},186", BAD, 2, dash="6 4", arrow=True)
+    s.add(f'<circle cx="{(last_mid + x0 + w / 2) / 2}" cy="228" r="11" fill="{BAD}"/>')
+    s.text((last_mid + x0 + w / 2) / 2, 232.5, "4", 12, BG, "middle", "700")
+    s.lines(20, 272, [
+        "1  VBUS high for 50 ms, and usb_drive = 1, and not held off  ->  core_start()",
+        "2  30 ms later (RM0090: wait at least 25 ms after FDMOD)  ->  core_init(), D+ pull-up on",
+        "3  the computer resets the bus, reads the descriptors, sets the address and configuration 1",
+        "4  core_stop(), pull-up off, the drive vanishes: VBUS low for 50 ms, usb_drive = 0, MENU hold,",
+        "    eject (both hold USB off until the cable is unplugged), or power off (usb_shutdown())"], 13, INK, gap=22)
+    s.save("usb_connect.svg")
+
+
+def diagram_usb_bot():
+    """One READ(10) over Bulk-Only Transport (docs/usb_drive.md section 7)."""
+    s = Svg(900, 520)
+    s.text(20, 32, "One SCSI command over Bulk-Only Transport: READ(10) of 8 sectors", 18, INK, weight="600")
+    s.text(20, 54, "Every command has the same three phases: command (CBW), data, status (CSW).", 13, MUTED)
+    hx, dx = 170, 600
+    s.box(hx - 80, 70, 160, 40, "Computer", [], GREY_BG, LINE)
+    s.box(dx - 80, 70, 160, 40, "Audio Buddy", [], GREEN_BG, OK)
+    s.line(hx, 110, hx, 470, MUTED, 1.2, dash="4 4")
+    s.line(dx, 110, dx, 470, MUTED, 1.2, dash="4 4")
+
+    def msg(y, right, label, sub, col):
+        if right:
+            s.line(hx + 2, y, dx - 4, y, col, 2.2, arrow=True)
+        else:
+            s.line(dx - 2, y, hx + 4, y, col, 2.2, arrow=True)
+        s.text((hx + dx) / 2, y - 8, label, 13, col, "middle", "600")
+        s.text((hx + dx) / 2, y + 17, sub, 11, MUTED, "middle")
+
+    def note(y, rows, fill=YELLOW_BG, col=WARN):
+        s.rect(dx + 14, y - 16, 250, 18 * len(rows) + 12, fill, col, 6)
+        s.lines(dx + 24, y, rows, 12, INK, gap=18)
+
+    s.rect(20, 128, 60, 34, BLUE_BG, ACCENT, 6)
+    s.text(50, 150, "command", 11, ACCENT, "middle", "600")
+    msg(150, True, "CBW, 31 bytes, EP1 OUT", "\"USBC\", tag 7, 4096 bytes IN, READ(10) LBA 2048, 8 blocks", ACCENT)
+    note(150, ["check size + signature,", "H = 4096 in, D = 4096 in"])
+    s.rect(20, 210, 60, 150, GREEN_BG, OK, 6)
+    s.text(50, 290, "data", 11, OK, "middle", "600")
+    note(205, ["sd_read(2048, 4 sectors)", "into the 2 KB buffer"])
+    msg(250, False, "data, 2048 bytes, EP1 IN", "32 packets of 64 bytes, refilled by the interrupt", OK)
+    note(290, ["sd_read(2052, 4 sectors)"])
+    msg(330, False, "data, 2048 bytes, EP1 IN", "32 packets of 64 bytes", OK)
+    s.rect(20, 380, 60, 34, BLUE_BG, ACCENT, 6)
+    s.text(50, 402, "status", 11, ACCENT, "middle", "600")
+    msg(400, False, "CSW, 13 bytes, EP1 IN", "\"USBS\", tag 7, residue 0, status 0 = passed", ACCENT)
+    s.lines(20, 488, ["Errors: status 1 = failed -> the computer sends REQUEST SENSE and gets key / ASC / ASCQ (e.g. 03/11/00 read error).",
+                      "Length mismatch (BOT 6.7): host wants more -> data, STALL, residue in the CSW; host wants less or other direction -> status 2, reset."],
+            12, INK, gap=18)
+    s.save("usb_bot_sequence.svg")
+
+
+def diagram_usb_handover():
+    """Card ownership between player and computer (docs/usb_drive.md section 9)."""
+    s = Svg(940, 470)
+    s.text(20, 32, "One owner for the SD card: the player or the computer, never both", 18, INK, weight="600")
+    s.text(20, 54, "app.c: usb_enter() / usb_leave(). Two file systems writing the same FAT would corrupt it.", 13, MUTED)
+    s.box(20, 100, 210, 220, "Player mode", ["FatFs owns the card", "play, record, practise", "", "drive answers", "\"no medium\" (02/3A/00)", "if a computer asks"],
+          BLUE_BG, ACCENT, ACCENT)
+    s.box(710, 100, 210, 220, "USB mode", ["the computer owns the card", "screen \"USB drive\"", "", "volume, speed, timers,", "charging still work", "", "play / record / open file", "-> \"USB drive: eject first\""],
+          GREEN_BG, OK, OK)
+    # enter
+    s.line(232, 118, 706, 118, OK, 2.2, arrow=True)
+    s.text(470, 110, "usb_enter(): the computer configured the device", 13, OK, "middle", "600")
+    s.lines(260, 142, ["1  stop playback / practice / recording",
+                       "2  save position and settings, unmount FatFs (release_card)",
+                       "3  msc_set_medium(1): computer gets 06/28/00 once, then the card",
+                       "4  short vibration, USB screen"], 12, INK, gap=17)
+    # leave
+    s.line(706, 238, 232, 238, ACCENT, 2.2, arrow=True)
+    s.text(470, 230, "usb_leave(why)", 13, ACCENT, "middle", "600")
+    s.lines(260, 262, ["1  msc_set_medium(0): computer gets 02/3A/00 from now on",
+                       "2  mount FatFs, open the start folder",
+                       "3  reopen the last file at its position, paused",
+                       "4  toast with the reason"], 12, INK, gap=17)
+    s.text(20, 360, "Reasons for usb_leave():", 14, INK, weight="600")
+    rows = [("Ejected", "eject on the computer (START STOP UNIT), after its CSW was sent", True),
+            ("USB unplugged", "VBUS gone for 50 ms", False),
+            ("USB drive off", "setting usb_drive = 0", False),
+            ("USB stopped", "configuration lost for 3 s (the computer gave up)", False),
+            ("MENU hold", "long press on the device", True)]
+    for i, (k, v, hold) in enumerate(rows):
+        y = 384 + i * 17
+        s.text(36, y, k, 12, ACCENT, weight="600")
+        s.text(150, y, v + ("   [USB stays off until the cable is unplugged]" if hold else ""), 12, INK)
+    s.save("usb_handover.svg")
+
+
+def diagram_usb_wiring():
+    """USB wiring on the PCB and on the Discovery board (docs/usb_drive.md section 10)."""
+    s = Svg(1000, 500)
+    s.text(20, 32, "USB wiring: PCB (left) and STM32F407G-DISC1 prototype (right)", 18, INK, weight="600")
+    s.text(20, 54, "Sources: netlist.csv, GCT USB4105 drawing, USBLC6-2 datasheet, MB997 E01 schematic sheet 6, STMPS2141 datasheet", 12, MUTED)
+    # ---------- PCB
+    s.rect(10, 68, 480, 412, "#fbfcfd", LINE, 10)
+    s.text(24, 90, "PCB", 14, INK, weight="600")
+    s.box(30, 104, 110, 250, "J5 USB-C", [], GREY_BG, LINE)
+    s.box(190, 104, 120, 96, "U9 USBLC6-2", ["at J5, before vias"], YELLOW_BG, WARN)
+    s.box(370, 104, 100, 250, "STM32", [], BLUE_BG, ACCENT, ACCENT)
+    for y, l, pin, col in ((146, "A6/B6 D+", "PA12", ACCENT), (180, "A7/B7 D-", "PA11", ACCENT)):
+        s.text(38, y + 4, l, 12, col, weight="600")
+        s.line(140, y, 190, y, col, 2)
+        s.line(310, y, 370, y, col, 2)
+        s.text(378, y + 4, pin, 12, col, weight="600")
+    s.text(250, 146 + 18, "1 -> 6", 11, MUTED, "middle")
+    s.text(250, 180 + 16, "3 -> 4", 11, MUTED, "middle")
+    s.text(38, 254, "A4/B4/A9/B9", 11, WARN, weight="600")
+    s.text(38, 268, "VBUS", 12, WARN, weight="600")
+    s.line(140, 262, 180, 262, WARN, 2)
+    s.rect(180, 249, 80, 26, YELLOW_BG, WARN, 4)
+    s.text(220, 267, "R35 33k", 12, INK, "middle")
+    s.line(260, 262, 370, 262, WARN, 2)
+    s.add(f'<circle cx="300" cy="262" r="4" fill="{WARN}"/>')
+    s.text(378, 266, "PA8", 12, WARN, weight="600")
+    s.line(300, 262, 300, 296, WARN, 2)
+    s.rect(260, 296, 80, 26, YELLOW_BG, WARN, 4)
+    s.text(300, 314, "R36 82k", 12, INK, "middle")
+    s.line(300, 322, 300, 340, INK, 2)
+    s.text(300, 352, "GND", 11, MUTED, "middle")
+    s.text(38, 316, "A5/B5 CC", 12, MUTED, weight="600")
+    s.text(38, 332, "R6/R7 5.1k", 11, MUTED)
+    s.text(38, 346, "to GND", 11, MUTED)
+    s.lines(30, 384, ["D+ / D-: net class USB, side by side, one layer, over GND",
+                      "PA8 = VBUS x 82/115: 3.6 V at 5 V, 3.1 V at 4.4 V",
+                      "(tested input-high level 2.31 V; PA8 is 5 V tolerant)",
+                      "VBUS also feeds the charger (MCP73831) and D3 TVS"], 12, INK, gap=18)
+    # ---------- Discovery
+    s.rect(510, 68, 480, 412, "#fbfcfd", LINE, 10)
+    s.text(524, 90, "STM32F407G-DISC1 (MB997)", 14, INK, weight="600")
+    s.box(530, 104, 110, 250, "CN5 micro-USB", [], GREY_BG, LINE)
+    s.box(690, 104, 120, 96, "U8 EMIF02", ["+ R58 / R60 22 R"], YELLOW_BG, WARN)
+    s.box(870, 104, 100, 250, "STM32", [], BLUE_BG, ACCENT, ACCENT)
+    for y, l, pin in ((146, "D+", "PA12"), (180, "D-", "PA11")):
+        s.text(538, y + 4, l, 12, ACCENT, weight="600")
+        s.line(640, y, 690, y, ACCENT, 2)
+        s.line(810, y, 870, y, ACCENT, 2)
+        s.text(878, y + 4, pin, 12, ACCENT, weight="600")
+    s.text(538, 236, "VBUS", 12, WARN, weight="600")
+    s.line(640, 232, 870, 232, WARN, 2)
+    s.text(755, 225, "VBUS_FS (green LD7)", 11, WARN, "middle")
+    s.text(878, 236, "PA9", 12, WARN, weight="600")
+    s.box(690, 270, 120, 70, "U6 STMPS2141", ["EN active low"], RED_BG, BAD, BAD)
+    s.line(870, 300, 812, 300, BAD, 2, arrow=True)
+    s.text(878, 304, "PC0 = 1", 12, BAD, weight="600")
+    s.line(690, 305, 642, 305, BAD, 2, dash="5 4", arrow=True)
+    s.text(666, 330, "OFF", 11, BAD, "middle", "600")
+    s.text(538, 309, "5 V out", 11, MUTED)
+    s.lines(530, 384, ["board_init() drives PC0 high: the board's 5 V switch stays off,",
+                       "so it never feeds 5 V into the computer's port and PA9",
+                       "really shows the cable. PA9 uses the internal pull-down.",
+                       "Use CN5, not the ST-LINK socket. PA10 (ID), PD5 not used."], 12, INK, gap=18)
+    s.save("usb_wiring.svg")
+
+
 # ================================================================= output ==
 def write(name, text):
     os.makedirs(OUT, exist_ok=True)
@@ -625,6 +853,11 @@ def main():
     diagram_review()
     diagram_subtitle_index()
     diagram_phone_result()
+    diagram_usb_system()
+    diagram_usb_connect()
+    diagram_usb_bot()
+    diagram_usb_handover()
+    diagram_usb_wiring()
 
 
 if __name__ == "__main__":

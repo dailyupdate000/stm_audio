@@ -66,6 +66,10 @@ playback.
 
 ## 3. The design in one picture
 
+![USB drive: who does what](images/usb_system.svg)
+
+<details><summary>Same picture as text (for a plain-text editor)</summary>
+
 ```
   computer (host)                               Audio Buddy (STM32F407)
   ───────────────                               ──────────────────────────────────────────────
@@ -88,6 +92,8 @@ playback.
                                                    │
                                                    └─ microSD on SPI1 (FatFs unmounted while USB has it)
 ```
+
+</details>
 
 Three files, in three layers:
 
@@ -255,6 +261,10 @@ even if the endpoint was not halted.
 
 ## 5. VBUS, connect, disconnect (`usb_poll()`)
 
+![USB connection states](images/usb_connect.svg)
+
+<details><summary>Same picture as text (for a plain-text editor)</summary>
+
 ```
             cable in (VBUS high 50 ms)      30 ms later          host: SET_CONFIGURATION
   PH_OFF ────────────────────────────> PH_MODE_WAIT ─────────> PH_ON ─────────────────────> configured
@@ -262,6 +272,8 @@ even if the endpoint was not halted.
      |          and not held off                            pull-up on
      └──────────────── VBUS low 50 ms, usb_drive = 0, MENU hold, power off: core_stop() ──────────┘
 ```
+
+</details>
 
 * **50 ms debounce**, because a cable bounces as it slides in.
 * The core is powered **only while a cable is present**. This saves current
@@ -308,6 +320,10 @@ Reference: [`USB_MSC_Bulk_Only_Transport_1.0.pdf`](datasheets/USB_MSC_Bulk_Only_
 
 ### 7.1 One command
 
+![One READ(10) over Bulk-Only Transport](images/usb_bot_sequence.svg)
+
+<details><summary>Same picture as text (for a plain-text editor)</summary>
+
 ```
  host                                   device (msc_poll states)
  ────                                   ─────────────────────────
@@ -317,6 +333,8 @@ Reference: [`USB_MSC_Bulk_Only_Transport_1.0.pdf`](datasheets/USB_MSC_Bulk_Only_
         WRITE ─── EP1 OUT ───────────>  ST_DATA_OUT: receive 2 KB -> sd_write 4 sectors -> repeat
  CSW (13 B) on EP1 IN  <─────────────  ST_CSW: tag copied from the CBW, residue, status
 ```
+
+</details>
 
 The tag is copied from the CBW to its CSW so the host can match them. The
 residue is the number of bytes the host asked for but did not get (or sent
@@ -383,6 +401,10 @@ in the .txt file).
 
 ## 9. Card ownership (app.c)
 
+![Card hand-over between player and computer](images/usb_handover.svg)
+
+<details><summary>Same picture as text (for a plain-text editor)</summary>
+
 ```
                  usb_configured() and not held
    PLAYER  ───────────────────────────────────────>  USB MODE  (screen SCR_USB)
@@ -402,6 +424,8 @@ in the .txt file).
                    (paused), toast <why>
 ```
 
+</details>
+
 * **Hold** (`s_usb_hold`): after an eject or a MENU hold, USB stays off until
   the cable is unplugged. Otherwise the computer would see the device again
   at once and the card would go straight back to it.
@@ -419,6 +443,8 @@ in the .txt file).
   when USB mode ends.
 
 ## 10. Hardware
+
+![USB wiring on the PCB and on the Discovery board](images/usb_wiring.svg)
 
 ### 10.1 PCB (USB-C, J5)
 
