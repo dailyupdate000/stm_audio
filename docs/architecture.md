@@ -198,7 +198,7 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
                        CBW -> SCSI command -> sd_read()/sd_write() 4 sectors at a time -> CSW
 ```
 
-* **Cable sense**: VBUS on a GPIO (PCB: PA8 via 100k/100k; Discovery: PA9),
+* **Cable sense**: VBUS on a GPIO (PCB: PA8 via a 33k/82k divider; Discovery: PA9),
   debounced 50 ms. The peripheral is powered only with a cable, and its
   D+ pull-up is on only while `usb_drive = 1`.
 * **One owner for the card.** FatFs and the computer must never use the card
@@ -214,6 +214,8 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
 * **Removal is sticky** in `sd_present()`: if the slot is seen empty, the
   next access re-initialises the card, and the computer gets a SCSI
   "medium changed" unit attention.
+* Full description, with page references into RM0090 and the USB / SCSI
+  standards in `datasheets/`: [usb_drive.md](usb_drive.md).
 * Tested on a PC with a fake host and a RAM disk (`tests/host/test_usb.c`);
   the register driver is only compile-checked so far.
 

@@ -16,7 +16,7 @@ below fetches them (and, optionally, the datasheets again from the makers). This
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
 | CMSIS-Core + STM32F4 device headers (only for the compile check; Keil uses its packs) | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
 | Phone / watch message protocol | `shared/remote_protocol.h` | project |
-| Datasheets of every part (12 PDFs: Bluetooth module + AT commands + application guide, MCU, reference manual, codec, ...), with sources and SHA-256 checksums | `docs/datasheets/` (see its README) | manufacturers' |
+| Datasheets of every part and the USB standards (23 files: Bluetooth module + AT commands + application guide, MCU, reference manual, codec, ..., USB 2.0, USB mass storage BOT and UFI, SCSI commands and the T10 sense code list, AN4879, USBLC6-2, Discovery schematic), with sources and SHA-256 checksums | `docs/datasheets/` (see its README) | manufacturers' |
 | Converter for word-timed subtitles | `tools/subtitles/words_to_lrc.py` (standard Python) | project |
 | Pin map, BOM, netlist, drawings, KiCad files | `hardware/` | project |
 | BLE GATT description, design decisions, algorithms | `docs/` | project |
@@ -35,15 +35,15 @@ network share:
 |---|---|---|
 | `packs\` | `ARM.CMSIS.5.9.0.pack`, `Keil.STM32F4xx_DFP.2.17.1.pack` | 34 MB + 290 MB |
 | `python\` | `ziglang` and `numpy` wheels for your Python version | ~60 MB |
-| `datasheets\` | RM0090 reference manual, STM32F407 datasheet, Discovery manual UM1472, FSC-BT1036 datasheet + AT command set, WM8960, SSD1306, MCP73831, AP7361C, TPD4E05U06, AO3400A: a fresh copy of 11 of the 12 files in `docs/datasheets/`, byte-identical to them (`-SkipDocs` skips this) | ~35 MB |
+| `datasheets\` | RM0090 reference manual, STM32F407 datasheet, Discovery manual UM1472, FSC-BT1036 datasheet + AT command set, WM8960, SSD1306, MCP73831, AP7361C, TPD4E05U06, AO3400A, and the USB drive sources (USBLC6-2, STMPS2141, Discovery schematic MB997, AN4879, MSC BOT 1.0, MSC overview 1.4, MSC UFI 1.0, Seagate SCSI manual, T10 ASC/ASCQ list, the USB 2.0 zip that holds the USB 2.0 and OTG specifications, the GCT USB4105 drawing): a fresh copy of 20 of the 23 files in `docs/datasheets/`, byte-identical to them, plus the zip and the GCT drawing (`-SkipDocs` skips this) | ~65 MB |
 | `SHA256SUMS.txt` | checksums of all of the above | |
 
 Options: `-SkipPacks` (Keil already has the packs), `-SkipDocs`, `-Out <folder>`.
 
 Download these by hand, because they cannot be scripted:
 
-* Nothing for the datasheets: all 12 are in `docs/datasheets/`. (The kit
-  cannot re-download the 12th, the Chinese FSC-BT1036 application guide,
+* Nothing for the datasheets: all 23 are in `docs/datasheets/`. (The kit
+  cannot re-download one of them, the Chinese FSC-BT1036 application guide,
   because Feasycom publishes it as a web page:
   https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html.)
 
@@ -131,6 +131,7 @@ On 2026-12-21 (Windows 11, Python 3.13), on a clean setup:
 | Step | Result |
 |---|---|
 | `fetch_offline_kit.ps1 -SkipPacks` | 11 datasheets + `ziglang 0.17.1` and `numpy 2.5.5` wheels; all 11 datasheets byte-identical to `docs/datasheets/SHA256SUMS` |
+| Same, again after the USB drive sources were added | 18 PDFs + the USB 2.0 zip + the GCT USB4105 drawing; all 18 PDFs byte-identical to the copies in `docs/datasheets/` (the UFI spec and the T10 list were added afterwards and taken from the same URLs the script uses) |
 | New venv, `pip install --no-index --find-links offline_kit\python ziglang numpy` | installed from the kit only (`--no-index` never uses the network) |
 | `tests\host\build.ps1` with that venv, an empty zig cache, no other compiler on PATH, HTTP(S) proxy pointed at a dead port | 179 passed, 0 failed |
 | `tests\target\compile_check.ps1` and `-Discovery` | 43 files, 0 failed, 0 warnings |

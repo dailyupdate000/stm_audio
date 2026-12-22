@@ -48,9 +48,9 @@ void board_init(void)
     gpio_write(PIN_LIS3DSH_CS, 1);           /* CS high = LIS3DSH ignores SPI1 (SD card bus) */
     /* USB device mode on CN5: the board's own VBUS power switch must stay
      * off, or it would drive 5 V into the computer's port and make VBUS
-     * (PA9) read "cable present" all the time. Check UM1472 if your board
-     * revision differs: PC0 = OTG_FS_PowerSwitchOn, STMPS2141 enable is
-     * active low. */
+     * (PA9) read "cable present" all the time. Sources (docs/datasheets/):
+     * MB997 E01 schematic sheet 6: PC0 = OTG_FS_PowerSwitchOn -> U6 EN;
+     * STMPS2141 datasheet table 1: the STMPS2141 enable is active low. */
     gpio_out(PIN_OTG_VBUS_SW, GPIO_PP);
     gpio_write(PIN_OTG_VBUS_SW, 1);
 #endif

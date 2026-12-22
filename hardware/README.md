@@ -54,7 +54,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | Input | 6 tact buttons + EC11 rotary encoder with push | GPIO + TIM4 encoder mode |
 | Haptics | 10 mm coin ERM motor, AO3400 low-side switch, 1N5819 flyback | TIM3_CH4 PWM |
 | Power | 1000 mAh LiPo (with built-in protection PCM), MCP73831 500 mA charger, USB-C, AP7361C-33 1 A LDO | ADC (VBAT/2), CHG_STAT |
-| USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; VBUS/2 divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. | OTG_FS PA11/PA12, cable sense PA8 |
+| USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; 33k/82k VBUS divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. Design and sources: [`docs/usb_drive.md`](../docs/usb_drive.md#10-hardware). | OTG_FS PA11/PA12, cable sense PA8 |
 
 Current budget (3.3 V rail): STM32 ~60 mA, Bluetooth module about 6 mA while
 streaming A2DP or HFP (datasheet typical; peaks higher, to be measured),
@@ -279,11 +279,20 @@ These were written from memory of the datasheets and **must** be checked:
   HP output capacitor values and the DCVDD range there.
 * **AP7361C-33E (SOT-223)**: the IN/GND/OUT pin order depends on the package
   suffix. The netlist uses names (`U2.IN`, `U2.OUT`, `U2.GND`).
-* **USB-C receptacle**: CC1 = A5 and CC2 = B5, D+ = A6/B6, D- = A7/B7 are
-  standard, but footprint pad names depend on the part (16-pin GCT USB4105
-  example).
-* **USBLC6-2SC6**: flow-through pinout assumed (1/6 = I/O1, 3/4 = I/O2,
-  5 = VBUS, 2 = GND). Check the datasheet you buy with.
+* **USB-C receptacle**: CC1 = A5 and CC2 = B5, D+ = A6/B6, D- = A7/B7, as in
+  the GCT USB4105 drawing (pin table on sheet 1, checked 2026-12-21; the
+  drawing is fetched by the offline kit, see `docs/usb_drive.md`). Another
+  part may name its footprint pads differently.
+* **USBLC6-2SC6**: pinout checked against `docs/datasheets/USBLC6-2_datasheet.pdf`
+  (DS4260 rev 7, functional diagram on page 1: 1/6 = I/O1, 3/4 = I/O2,
+  5 = VBUS, 2 = GND). A second source with a different pinout would need a
+  footprint change.
+* **USB cable sense divider (R35/R36)**: 33k/82k as recommended by ST AN4879
+  section 2.6.1 (page 12). At the lowest VBUS a port may give (4.4 V) PA8 still
+  sees 3.1 V, above the 0.7 x VDD = 2.31 V tested input-high level of the
+  STM32F407 datasheet (I/O static characteristics); at 5.25 V it sees 3.7 V,
+  which a 5 V tolerant (FT) pin such as PA8 accepts. A 100k/100k divider gives
+  only 2.2 V at 4.4 V, so it is not used.
 * **USB current**: the configuration descriptor asks the computer for 500 mA
   (the charger's maximum). Before the computer has configured the device,
   USB allows only 100 mA, but the MCP73831 starts charging at once. Laptops
@@ -301,9 +310,11 @@ These were written from memory of the datasheets and **must** be checked:
   PCM (the usual kind with 2-wire JST-PH). If you use a bare cell, add a DW01A +
   FS8205A protection stage.
 * **STM32F407G-DISC1**: the conflict table is based on the MB997 user manual
-  (UM1472). Check it against your board revision. Also check whether the
+  (UM1472) and the MB997 E01 schematic (both in `docs/datasheets/`). Check it against your board revision. Also check whether the
   32.768 kHz crystal (X3) is fitted. If it is not, the RTC must run from LSI,
   which drifts by several percent, so vibration timers will run slow or fast.
-  For the USB drive on CN5, check that PC0 is the enable of the STMPS2141 VBUS
-  switch (active low): `board_init()` drives it high so the board never puts
-  5 V on the computer's port.
+  For the USB drive on CN5: on the E01 schematic (sheet 6 "USB_OTG_FS"), PC0
+  is the enable of the STMPS2141 VBUS switch U6, and its datasheet (table 1)
+  says the STMPS2141 enable is active low. `board_init()` drives PC0 high so the
+  board never puts 5 V on the computer's port. Older board revisions (B-01,
+  C-01) are not checked.

@@ -406,8 +406,8 @@ def sheet_power():
        [(6, "I/O1", "USB_DP"), (4, "I/O2", "USB_DM")], stub=40)
     s.text(1000, 278, "flow-through: J5 -> U9 pin 1/3 -> pin 6/4 -> STM32 PA12/PA11", cls="note", size=10)
     s.text(1000, 294, "full speed (12 Mbit/s): short pair, no series resistors", cls="note", size=10)
-    parts_row(s, 1000, 320, [("R", "R35", "100k", "VBUS", "USB_VBUS_SENSE"),
-                             ("R", "R36", "100k", "USB_VBUS_SENSE", "GND")], dx=150)
+    parts_row(s, 1000, 320, [("R", "R35", "33k", "VBUS", "USB_VBUS_SENSE"),
+                             ("R", "R36", "82k", "USB_VBUS_SENSE", "GND")], dx=150)
     s.text(1000, 410, "USB_VBUS_SENSE -> PA8: 2.5 V when a cable gives 5 V", cls="note", size=10)
 
     ic(s, 300, 320, 160, "U6", "MCP73831T-2ACI/OT",

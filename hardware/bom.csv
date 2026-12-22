@@ -45,7 +45,8 @@ R21,1,100k,0402,generic 1%,-,bottom,MOSFET gate pull-down
 R22,1,1k,0402,generic 1%,-,bottom,LED red
 R23 R24,2,470R,0402,generic 1%,-,bottom,LED green / blue
 R25 R26,2,10k,0402,generic 1%,-,bottom,encoder A/B pull-ups
-R35 R36,2,100k,0402,generic 1%,-,bottom,USB VBUS sense divider -> PA8
+R35,1,33k,0402,generic 1%,-,bottom,USB VBUS sense divider top (VBUS side) -> PA8; values from ST AN4879 2.6.1
+R36,1,82k,0402,generic 1%,-,bottom,USB VBUS sense divider bottom (GND side)
 R30-R34,5,33R,0402,generic 1%,-,bottom,I2S clock source terminations
 C1-C7 C24 C51 C62 C65,11,100nF 16V X7R,0402,generic,-,bottom,decoupling: VDD x6 + VBAT pin + LDO + BT module + SD + OLED
 C30-C33 C36,5,100nF 16V X7R,0402,generic,-,bottom,WM8960 AVDD DCVDD DBVDD HPVDD SPKVDD

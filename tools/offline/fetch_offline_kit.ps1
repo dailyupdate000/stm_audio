@@ -8,8 +8,11 @@
 #   packs\      ARM.CMSIS (34 MB) + Keil.STM32F4xx_DFP (290 MB) -> Keil Pack Installer: File > Import
 #   python\     ziglang wheel (C compiler for the PC tests and compile check) + numpy
 #   datasheets\ STM32F407 reference manual + datasheet, Discovery manual, FSC-BT1036
-#               datasheet + AT command set, WM8960, SSD1306, power and ESD parts
-#               (the same files are also in docs\datasheets\)
+#               datasheet + AT command set, WM8960, SSD1306, power and ESD parts,
+#               USB drive sources (USB 2.0 zip, MSC BOT + UFI, SCSI + T10 ASC list, AN4879, USBLC6-2,
+#               STMPS2141, Discovery schematic, GCT USB4105 drawing)
+#               (the same files, except the zip and the GCT drawing, are also in
+#               docs\datasheets\)
 #   SHA256SUMS.txt
 #
 # Each download is skipped if the file already exists. A failed download is
@@ -60,7 +63,32 @@ if (-not $SkipDocs) {
         @{ dir = 'datasheets'; name = 'TPD4E05U06_datasheet.pdf'
            url = 'https://www.ti.com/lit/ds/symlink/tpd4e05u06.pdf' },
         @{ dir = 'datasheets'; name = 'AO3400A_datasheet.pdf'
-           url = 'https://www.aosmd.com/res/datasheets/AO3400A.pdf' }
+           url = 'https://www.aosmd.com/res/datasheets/AO3400A.pdf' },
+        # USB drive feature (docs/usb_drive.md). Also already in docs/datasheets/,
+        # except the GCT drawing (its owner forbids copying it) and the zip, which
+        # holds USB_2.0_specification.pdf (usb_20.pdf) and the OTG supplement.
+        @{ dir = 'datasheets'; name = 'USBLC6-2_datasheet.pdf'
+           url = 'https://www.st.com/resource/en/datasheet/usblc6-2.pdf' },
+        @{ dir = 'datasheets'; name = 'STMPS2141_datasheet.pdf'
+           url = 'https://www.st.com/resource/en/datasheet/stmps2141.pdf' },
+        @{ dir = 'datasheets'; name = 'MB997_STM32F407G-DISC1_schematic_E01.pdf'
+           url = 'https://www.st.com/resource/en/schematic_pack/mb997-f407vgt6-e01_schematic.pdf' },
+        @{ dir = 'datasheets'; name = 'AN4879_STM32_USB_hardware_and_PCB_guidelines.pdf'
+           url = 'https://www.st.com/resource/en/application_note/an4879-introduction-to-usb-hardware-and-pcb-guidelines-using-stm32-mcus-stmicroelectronics.pdf' },
+        @{ dir = 'datasheets'; name = 'USB_MSC_Bulk_Only_Transport_1.0.pdf'
+           url = 'https://www.usb.org/sites/default/files/usbmassbulk_10.pdf' },
+        @{ dir = 'datasheets'; name = 'USB_MSC_Specification_Overview_1.4.pdf'
+           url = 'https://www.usb.org/sites/default/files/Mass_Storage_Specification_Overview_v1.4_2-19-2010.pdf' },
+        @{ dir = 'datasheets'; name = 'SCSI_Commands_Reference_Manual_Seagate_RevJ.pdf'
+           url = 'https://www.seagate.com/files/staticfiles/support/docs/manual/Interface%20manuals/100293068j.pdf' },
+        @{ dir = 'datasheets'; name = 'USB_MSC_UFI_Command_Specification_1.0.pdf'
+           url = 'https://www.usb.org/sites/default/files/usbmass-ufi10.pdf' },
+        @{ dir = 'datasheets'; name = 'T10_SCSI_ASC_ASCQ_list.txt'
+           url = 'https://www.t10.org/lists/asc-num.txt' },
+        @{ dir = 'datasheets'; name = 'usb_20_20250603.zip'
+           url = 'https://www.usb.org/sites/default/files/usb_20_20250603.zip' },
+        @{ dir = 'datasheets'; name = 'GCT_USB4105_drawing.pdf'
+           url = 'https://gct.co/files/drawings/usb4105.pdf' }
     )
 }
 
@@ -114,7 +142,7 @@ Write-Host "Not downloaded automatically (get by hand, see docs/offline_setup.md
 Write-Host "  - Keil MDK installer (needs a login at keil.arm.com)"
 Write-Host "  - official WM8960 datasheet (cirrus.com blocks scripted downloads; a copy is fetched): https://www.cirrus.com/products/wm8960/"
 Write-Host "  - FSC-BT1036 application guide (Chinese): not downloadable as a file, but"
-Write-Host "    already in docs\datasheets\ (with the other 11 datasheets)"
+Write-Host "    already in docs\datasheets\ (with the other 22 documents)"
 if ($failed.Count) {
     Write-Host "`nFAILED (run again to retry):" -ForegroundColor Yellow
     $failed | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }

@@ -5,7 +5,7 @@ CC1,Default,"J5.A5 R6.1",5.1k pull-down = UFP sink
 CC2,Default,"J5.B5 R7.1",5.1k pull-down
 USB_DP,USB,"J5.A6 J5.B6 U9.1(IO1) U9.6(IO1) U1.71(PA12)",USB D+ (OTG_FS_DP); pair with USB_DM; A6/B6 joined at the connector; no series resistor
 USB_DM,USB,"J5.A7 J5.B7 U9.3(IO2) U9.4(IO2) U1.70(PA11)",USB D- (OTG_FS_DM); A7/B7 joined at the connector
-USB_VBUS_SENSE,Default,"R35.2 R36.1 U1.67(PA8)",VBUS / 2 = 2.5 V with a cable; firmware reads it as a GPIO (no internal pull)
+USB_VBUS_SENSE,Default,"R35.2 R36.1 U1.67(PA8)",VBUS x 82/115 = 3.6 V with a cable (3.1 V at 4.4 V); firmware reads it as a GPIO (no internal pull)
 VBAT,Power,"J6.1 U6.3(VBAT) C21.1 SW9.2 TP2.1",LiPo + (cell with built-in protection PCM)
 VBAT_SW,Power,"SW9.1 U2.IN C22.1 U3.SPKVDD1 U3.SPKVDD2 C35.1 C36.1 M1.+ D2.K C64.1 R9.1",switched battery rail; SW9.3 not connected
 +3V3,Power,"U2.OUT C23.1 C24.1 FB1.1 U1.6(VBAT) U1.11(VDD) U1.19(VDD) U1.28(VDD) U1.50(VDD) U1.75(VDD) U1.100(VDD) U3.AVDD U3.DCVDD U3.DBVDD U3.HPVDD U4.33(VDD) J1.1(VTref) J2.1 J3.4(VDD) DS1.VCC R3.1 R4.1 R8.1 R14.1 R16.1 R17.1 R18.1 R19.1 R25.1 R26.1 TP1.1 C1.1 C2.1 C3.1 C4.1 C5.1 C6.1 C7.1 C8.1 C30.1 C31.1 C32.1 C33.1 C34.1 C50.1 C51.1 C62.1 C63.1 C65.1",AP7361C-33 output

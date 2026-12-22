@@ -113,7 +113,7 @@
 #define SD_HAS_DETECT       1           /* microSD socket card-detect switch on PC4 */
 #define PIN_DBG_TX          GPIOA, 9    /* USART1 AF7 */
 #define PIN_DBG_RX          GPIOA, 10
-#define PIN_USB_VBUS        GPIOA, 8    /* VBUS / 2 via R35/R36 100k/100k: high = cable */
+#define PIN_USB_VBUS        GPIOA, 8    /* VBUS via R35/R36 33k/82k (3.6 V): high = cable */
 #define USB_VBUS_PULL       0           /* no internal pull: it would load the divider */
 #define PIN_BTN_PLAY        GPIOE, 0
 #define PIN_BTN_PREV        GPIOE, 1

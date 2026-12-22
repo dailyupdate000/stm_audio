@@ -276,14 +276,14 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <line class="wire" x1="1000.0" y1="364.0" x2="1000.0" y2="380.0" />
 <rect x="994.0" y="336.0" width="12.0" height="28.0" rx="0"  style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
 <text x="1014.0" y="348.0" class="ref" style="font-size:12px">R35</text>
-<text x="1014.0" y="362.0" class="val" style="font-size:10px">100k</text>
+<text x="1014.0" y="362.0" class="val" style="font-size:10px">33k</text>
 <text x="1000.0" y="316.0" class="net" text-anchor="middle">VBUS</text>
 <text x="1000.0" y="393.0" class="net" text-anchor="middle">USB_VBUS_SENSE</text>
 <line class="wire" x1="1150.0" y1="320.0" x2="1150.0" y2="336.0" />
 <line class="wire" x1="1150.0" y1="364.0" x2="1150.0" y2="380.0" />
 <rect x="1144.0" y="336.0" width="12.0" height="28.0" rx="0"  style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
 <text x="1164.0" y="348.0" class="ref" style="font-size:12px">R36</text>
-<text x="1164.0" y="362.0" class="val" style="font-size:10px">100k</text>
+<text x="1164.0" y="362.0" class="val" style="font-size:10px">82k</text>
 <text x="1150.0" y="316.0" class="net" text-anchor="middle">USB_VBUS_SENSE</text>
 <text x="1150.0" y="393.0" class="net" text-anchor="middle">GND</text>
 <text x="1000.0" y="410.0" class="note" style="font-size:10px">USB_VBUS_SENSE -&gt; PA8: 2.5 V when a cable gives 5 V</text>

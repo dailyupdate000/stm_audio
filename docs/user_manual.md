@@ -318,6 +318,7 @@ damaged, the same as pulling a USB stick out too early.
   roughly 1–2 minutes. Copy big collections with a card reader.
 * Settings in `config.ini` edited on the computer are read at the next
   start, not when USB mode ends.
+* How it works and how to debug it: [usb_drive.md](usb_drive.md).
 
 ## 10. config.ini
 

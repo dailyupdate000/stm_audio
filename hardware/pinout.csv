@@ -31,7 +31,7 @@ PA9,USART1_TX,AF7,out,DBG_TX,J2 debug header,115200 baud console
 PA10,USART1_RX,AF7,in,DBG_RX,J2 debug header,
 PA11,OTG_FS_DM,AF10,io,USB_DM,J5 USB-C A7/B7 via U9 USBLC6,USB drive (mass storage) full speed
 PA12,OTG_FS_DP,AF10,io,USB_DP,J5 USB-C A6/B6 via U9 USBLC6,internal 1.5k pull-up switched by firmware
-PA8,GPIO,-,in,USB_VBUS_SENSE,R35/R36 100k/100k from VBUS,high = USB cable with 5 V (no internal pull)
+PA8,GPIO,-,in,USB_VBUS_SENSE,R35/R36 33k/82k from VBUS,high = USB cable with 5 V (no internal pull)
 PE0,GPIO EXTI0,-,in,BTN_PLAY,SW1 PLAY/PAUSE,active low; click=play/pause double=stop long=power-off
 PE1,GPIO,-,in,BTN_PREV,SW2 PREV,click=prev phrase double=prev file long=rewind
 PE2,GPIO,-,in,BTN_NEXT,SW3 NEXT,click=next phrase double=next file long=fast-fwd

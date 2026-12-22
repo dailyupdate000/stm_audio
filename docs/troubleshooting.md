@@ -32,6 +32,8 @@ Keil defines (0 off, 1 errors, 2 info = default, 3 verbose).
 
 ## USB drive
 
+More detail (console fields, enumeration and SCSI errors, tools): [usb_drive.md section 11](usb_drive.md#11-debugging).
+
 | Symptom | Cause | Fix |
 |---|---|---|
 | Nothing happens when the cable is plugged in | charge-only cable; device switched off; `usb_drive = 0`; VBUS not seen | Try another cable. `status` → `usb: vbus 1 link 1` expected. `vbus 0`: check R35/R36 and PA8 (PCB) or that you use CN5, not the ST-LINK socket (Discovery). |

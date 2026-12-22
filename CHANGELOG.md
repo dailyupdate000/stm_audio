@@ -25,6 +25,21 @@ compile check for both boards.
     on PA9, its VBUS switch held off (PC0 high).
   * tests: `tests/host/test_usb.c`, 67 checks (fake computer + RAM disk).
     The register driver is compile-checked only.
+  * **[docs/usb_drive.md](docs/usb_drive.md)**: the whole feature, from the
+    user's steps down to the OTG_FS registers (enumeration, FIFOs, BOT and
+    the 13 cases, SCSI commands and sense codes, card hand-over, PCB and
+    Discovery wiring, debugging). Every statement points to a section and
+    page of a source document in `docs/datasheets/`.
+  * **Sources in the repository** (`docs/datasheets/`, now 23 files): USB 2.0
+    specification, USB OTG & Embedded Host supplement, MSC Bulk-Only
+    Transport 1.0, MSC overview 1.4, MSC UFI 1.0, Seagate SCSI commands
+    manual, T10 ASC/ASCQ list, ST AN4879, USBLC6-2, STMPS2141, Discovery
+    schematic MB997 E01. The offline kit downloads them too, plus the GCT
+    USB4105 drawing, which may not be copied into the repository.
+  * Checking against those sources changed one part: the VBUS sense divider
+    R35/R36 is now **33k/82k** (ST AN4879 2.6.1) instead of 100k/100k. At the
+    USB minimum of 4.40 V, 100k/100k gave PA8 only 2.2 V, below the STM32's
+    tested input-high level of 2.31 V. With 33k/82k it gets 3.1 V.
 
 * **Practice names the wrong words.** When the practised phrase is one
   subtitle line, the result screen shows the sentence with the wrong words

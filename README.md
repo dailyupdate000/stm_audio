@@ -25,7 +25,9 @@ firmware is one Keil project: the module needs no firmware of its own.
   repetition), and the **full result on the phone**.
 * **USB drive**: connect it to a computer with a USB cable and the microSD
   card appears as a drive: copy audio and subtitles without taking the card
-  out ([user manual](docs/user_manual.md#usb-drive)).
+  out ([user manual](docs/user_manual.md#usb-drive); how it works, down to the
+  registers, with the USB and SCSI standards in the repository:
+  [docs/usb_drive.md](docs/usb_drive.md)).
 * A-B repeat, bookmarks, phrase-by-phrase skipping, voice memos, resume,
   statistics, button lock and auto-off.
 
@@ -61,6 +63,7 @@ firmware is one Keil project: the module needs no firmware of its own.
 | [docs/keil_setup.md](docs/keil_setup.md) | build and flash with Keil (**includes one required step: the stack size**) |
 | [docs/offline_setup.md](docs/offline_setup.md) | prepare a PC with no internet (checked on a clean setup, see its section 7) |
 | [docs/architecture.md](docs/architecture.md) | understand the firmware structure, timing and memory |
+| [docs/usb_drive.md](docs/usb_drive.md) | the USB drive: STM32 OTG_FS registers, enumeration, Bulk-Only / SCSI, card hand-over, PCB and Discovery wiring, debugging; page references into the standards in `docs/datasheets/` |
 | [docs/practice_features.md](docs/practice_features.md) | the learning features (subtitles, gap mode, melody, review, phone results), with pictures |
 | [docs/algorithms.md](docs/algorithms.md) | understand time-stretching, the comparison, pitch, intonation, subtitles and review scheduling |
 | [docs/testing.md](docs/testing.md) | run the tests; hardware bring-up checklist |
