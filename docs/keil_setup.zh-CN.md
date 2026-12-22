@@ -19,6 +19,7 @@
 ## <a id="2-open-and-build"></a>2. 打开并编译
 
 1. 打开 `keil/AudioBuddy.uvprojx`。
+   源代码注释为英文和中文双语，文件编码为 UTF-8。如果中文显示为乱码，请把 *Edit → Configuration → Editor → Encoding*（编辑 → 配置 → 编辑器 → 编码）设为 **Encode in UTF-8 without signature**（UTF-8 无签名），然后重新打开文件。这只影响编辑器的显示方式；无论如何设置，编译器都能正确读取 UTF-8 注释。
 2. 如果 µVision 提示缺少某个软件包版本，打开 *Project → Manage → Select Software Packs*（项目 → 管理 → 选择软件包），取消勾选 "Use latest versions"（使用最新版本），然后选择你已安装的 CMSIS 和 STM32F4xx_DFP 版本。任何 CMSIS 5.x 和任何 STM32F4xx_DFP 2.x 都可以使用。
 3. 在工具栏下拉框中选择目标。两个目标使用 **不同的芯片**，每个目标都已选好正确的器件：
    * **AudioBuddy_PCB**：定制电路板（`hardware/`），MCU 为 **STM32F429VIT6**，`BOARD_DISCOVERY=0`。

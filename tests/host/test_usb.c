@@ -3,21 +3,34 @@
  *   drv/usb_std.c  descriptors and control requests (what EP0 answers)
  *   drv/usb_msc.c  Bulk-Only Transport + SCSI (what the computer's
  *                  mass-storage driver sees), on a RAM disk
+ * test_usb.c —— "U盘"功能的 PC 端测试：
+ *   drv/usb_std.c：描述符与控制请求（EP0 如何应答）
+ *   drv/usb_msc.c：Bulk-Only Transport + SCSI（电脑的大容量存储驱动看到的内容），
+ *                  运行在 RAM 盘上
  *
  * The STM32 register driver (drv/usb_otg.c) is replaced by a fake that
  * behaves like a computer's USB stack: it sends a 31-byte CBW, sends or
  * receives the data, clears a STALLed endpoint the way the BOT spec asks,
  * then reads the 13-byte CSW. sd_*() is a RAM disk with switches for
  * "card removed" and "read/write error".
+ * STM32 寄存器驱动（drv/usb_otg.c）被替换为一个模拟实现，其行为与电脑的 USB 协议栈
+ * 相同：发送 31 字节的 CBW，发送或接收数据，按 BOT 规范要求清除被 STALL 的端点，
+ * 然后读取 13 字节的 CSW。sd_*() 是一个 RAM 盘，带有"卡已拔出"和"读/写错误"开关。
  *
  * Not covered here (needs the board): the OTG_FS registers, FIFOs,
  * interrupts and real enumeration by Windows / macOS / Linux.
+ * 这里不覆盖的内容（需要实际板子）：OTG_FS 寄存器、FIFO、中断，以及 Windows /
+ * macOS / Linux 的真实枚举过程。
  *
  * HINT: to reproduce a problem seen on a real computer, capture the traffic
  *       (Linux: usbmon / Wireshark, Windows: USBPcap), take the CBW bytes of
  *       the failing command and replay them here with cmd(): the CDB is
  *       CBW bytes 15.., H = bytes 8..11, direction = bit 7 of byte 12.
+ * 提示：要复现在真实电脑上遇到的问题，先抓取通信数据（Linux：usbmon / Wireshark，
+ *       Windows：USBPcap），取出失败命令的 CBW 字节，在这里用 cmd() 重放：CDB 是
+ *       CBW 第 15 字节起的内容，H = 第 8..11 字节，方向 = 第 12 字节的 bit 7。
  * Background: docs/usb_drive.md sections 7-8 (BOT, the 13 cases, sense codes).
+ * 背景资料：docs/usb_drive.md 第 7-8 节（BOT、13 种情况、sense 码）。
  */
 #include <stdio.h>
 #include <string.h>
@@ -32,13 +45,15 @@ static int *s_pass, *s_fail;
 
 /* ------------------------------------------------------------ RAM disk (sd_*) */
 /* Replaces drv/sdcard.c. g_present = card in the slot, g_ready = initialised,
- * g_fail_* = make the next read / write fail, g_inits / g_syncs = counters. */
+ * g_fail_* = make the next read / write fail, g_inits / g_syncs = counters.
+ * 替代 drv/sdcard.c。g_present = 卡在卡槽中，g_ready = 已初始化，
+ * g_fail_* = 让下一次读 / 写失败，g_inits / g_syncs = 计数器。 */
 #define DISK_SECTORS 300u
 static uint8_t  g_disk[DISK_SECTORS * 512u];
 static int      g_present = 1, g_ready = 1, g_fail_read, g_fail_write, g_inits, g_syncs;
 
 int      sd_init(void)            { g_inits++; g_ready = g_present; return g_present ? 0 : -1; }
-int      sd_present(void)         { if (!g_present) g_ready = 0; return g_present; }   /* sticky, like sdcard.c */
+int      sd_present(void)         { if (!g_present) g_ready = 0; return g_present; }   /* sticky, like sdcard.c / 粘滞状态，与 sdcard.c 一致 */
 int      sd_is_ready(void)        { if (!g_present) g_ready = 0; return g_ready; }
 uint32_t sd_sector_count(void)    { return DISK_SECTORS; }
 int      sd_sync(void)            { g_syncs++; return 0; }
@@ -59,7 +74,10 @@ int sd_write(const uint8_t *buf, uint32_t sector, uint32_t count)
 /* Replaces the usbd_*() calls of drv/usb_otg.c. Instead of moving packets,
  * it records what usb_msc.c asked for; the "computer" code below (host_out,
  * host_clear, cmd) plays the other side. stalls_* count STALLs so a test can
- * check that the device stalled exactly when BOT 6.7 says it must. */
+ * check that the device stalled exactly when BOT 6.7 says it must.
+ * 替代 drv/usb_otg.c 中的 usbd_*() 调用。它不真正搬运数据包，而是记录 usb_msc.c
+ * 的请求；下面的"电脑"端代码（host_out、host_clear、cmd）扮演另一方。stalls_* 统计
+ * STALL 次数，以便测试检查设备是否恰好在 BOT 6.7 要求的时候 STALL。 */
 static struct {
     uint8_t       *out_buf;
     uint32_t       out_cap, out_got;
@@ -80,7 +98,9 @@ int  usbd_halted(uint8_t ep) { return ep & 0x80u ? F.halt_in : F.halt_out; }
 void usbd_abort(void) { F.in_pending = 0; F.in_done = 0; F.out_done = 0; F.aborts++; }
 
 /* computer -> device packet(s): delivered as one transfer (n may exceed the
- * armed size: the fake keeps only what fits but reports n, like the driver) */
+ * armed size: the fake keeps only what fits but reports n, like the driver)
+ * 电脑 -> 设备的数据包：作为一次传输交付（n 可以超过预备的大小：模拟实现只保留
+ * 放得下的部分，但像驱动一样报告 n） */
 static void host_out(const uint8_t *d, uint32_t n)
 {
     uint32_t k = n < F.out_cap ? n : F.out_cap;
@@ -90,7 +110,8 @@ static void host_out(const uint8_t *d, uint32_t n)
     F.out_done = 1;
 }
 
-/* the computer clears a halt (CLEAR_FEATURE ENDPOINT_HALT); the device may refuse */
+/* the computer clears a halt (CLEAR_FEATURE ENDPOINT_HALT); the device may refuse
+ * 电脑清除停止状态（CLEAR_FEATURE ENDPOINT_HALT）；设备可以拒绝 */
 static void host_clear(uint8_t ep)
 {
     if (!msc_on_clear_halt(ep)) return;
@@ -101,10 +122,10 @@ static void pump(int n) { for (int i = 0; i < n; i++) msc_poll(); }
 
 /* ------------------------------------------------------------ one SCSI command */
 typedef struct {
-    int      csw;           /* 1 = a valid CSW arrived */
+    int      csw;           /* 1 = a valid CSW arrived / 1 = 收到有效的 CSW */
     uint8_t  status;
     uint32_t residue, tag;
-    uint8_t  data[8192];    /* IN data received */
+    uint8_t  data[8192];    /* IN data received / 收到的 IN 数据 */
     uint32_t got;
     int      stalls_in, stalls_out;
 } xfer_t;
@@ -118,7 +139,14 @@ static uint32_t rd_le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[
  *      collect IN data; feed OUT data (write) in the chunk sizes asked for
  *   3. stop at the 13-byte CSW and decode it into X
  * cdb / cdb_len = SCSI command, hlen = H (bytes the host expects to move),
- * dir_in = 1 for device -> host, out = data for a write. */
+ * dir_in = 1 for device -> host, out = data for a write.
+ * 像电脑的大容量存储驱动那样发送一条命令：
+ *   1. 等待设备为 CBW 预备好 EP1 OUT，然后发送 CBW
+ *   2. 循环：运行 msc_poll()；立即清除任何 STALL（与真实主机一样）；
+ *      收集 IN 数据；按设备要求的块大小送入 OUT 数据（写操作）
+ *   3. 收到 13 字节的 CSW 时停止，并把它解析到 X 中
+ * cdb / cdb_len = SCSI 命令，hlen = H（主机预期传输的字节数），
+ * dir_in = 1 表示设备 -> 主机，out = 写操作的数据。 */
 static void cmd(const uint8_t *cdb, uint8_t cdb_len, uint32_t hlen, int dir_in, const uint8_t *out)
 {
     static uint32_t tag = 0x1000;
@@ -132,17 +160,18 @@ static void cmd(const uint8_t *cdb, uint8_t cdb_len, uint32_t hlen, int dir_in, 
     memcpy(cbw + 15, cdb, cdb_len);
     int si = F.stalls_in, so = F.stalls_out;
 
-    for (int i = 0; i < 50 && !F.out_armed; i++) msc_poll();      /* wait for "ready for CBW" */
+    for (int i = 0; i < 50 && !F.out_armed; i++) msc_poll();      /* wait for "ready for CBW" / 等待"可以接收 CBW" */
     if (!F.out_armed) { printf("  (device not ready for a CBW)\n"); return; }
     host_out(cbw, sizeof cbw);
 
     uint32_t sent = 0;
     for (int it = 0; it < 20000 && !X.csw; it++) {
         msc_poll();
-        /* a real host clears a stalled endpoint as soon as it sees the STALL */
+        /* a real host clears a stalled endpoint as soon as it sees the STALL
+         * 真实主机一看到 STALL 就会清除该端点的停止状态 */
         if (F.halt_in) host_clear(0x81);
         if (F.halt_out) host_clear(0x01);
-        if (F.in_pending) {                                          /* an IN transfer */
+        if (F.in_pending) {                                          /* an IN transfer / 一次 IN 传输 */
             F.in_pending = 0;
             F.in_done = 1;
             if (F.in_len == 13u && rd_le32(F.in_buf) == 0x53425355u) {
@@ -150,8 +179,8 @@ static void cmd(const uint8_t *cdb, uint8_t cdb_len, uint32_t hlen, int dir_in, 
                 X.tag = rd_le32(F.in_buf + 4);
                 X.residue = rd_le32(F.in_buf + 8);
                 X.status = F.in_buf[12];
-                msc_poll();                                          /* device sees the CSW went out */
-                break;                                               /* next CBW belongs to the next command */
+                msc_poll();                                          /* device sees the CSW went out / 让设备看到 CSW 已发出 */
+                break;                                               /* next CBW belongs to the next command / 下一个 CBW 属于下一条命令 */
             } else if (X.got + F.in_len <= sizeof X.data) {
                 memcpy(X.data + X.got, F.in_buf, F.in_len);
                 X.got += F.in_len;
@@ -186,7 +215,11 @@ static void rw(int write, uint32_t lba, uint16_t n, uint32_t hlen, const uint8_t
 /* Build an 8-byte SETUP packet and ask usb_std_setup() what to do.
  * rt = bmRequestType (0x80 = standard, device, IN; 0x02 = standard, endpoint,
  * OUT; 0xA1 / 0x21 = class, interface, IN / OUT), req = bRequest,
- * val = wValue, idx = wIndex, len = wLength. */
+ * val = wValue, idx = wIndex, len = wLength.
+ * 构造一个 8 字节的 SETUP 包，并询问 usb_std_setup() 该怎么做。
+ * rt = bmRequestType（0x80 = 标准、设备、IN；0x02 = 标准、端点、OUT；
+ * 0xA1 / 0x21 = 类、接口、IN / OUT），req = bRequest，
+ * val = wValue，idx = wIndex，len = wLength。 */
 static void setup(usb_ctrl_t *c, const usb_std_state_t *st, uint8_t rt, uint8_t req, uint16_t val, uint16_t idx, uint16_t len)
 {
     uint8_t p[8] = { rt, req, (uint8_t)val, (uint8_t)(val >> 8), (uint8_t)idx, (uint8_t)(idx >> 8), (uint8_t)len, (uint8_t)(len >> 8) };
@@ -200,10 +233,10 @@ static void test_usb_std(void)
     printf("usb control requests\n");
     usb_std_init("0123456789ABCDEF01234567");
 
-    setup(&c, &st, 0x80, 6, 0x0100, 0, 64);                     /* GET_DESCRIPTOR device */
+    setup(&c, &st, 0x80, 6, 0x0100, 0, 64);                     /* GET_DESCRIPTOR device / GET_DESCRIPTOR 设备描述符 */
     CHECK(c.kind == USBC_DATA_IN && c.len == 18 && c.data[0] == 18 && c.data[1] == 1, "device descriptor %d/%u", c.kind, c.len);
     CHECK(c.data[7] == 64 && (c.data[8] | c.data[9] << 8) == USB_VID && (c.data[10] | c.data[11] << 8) == USB_PID, "EP0 size / VID / PID");
-    setup(&c, &st, 0x80, 6, 0x0100, 0, 8);                      /* first request of Windows: 8 bytes */
+    setup(&c, &st, 0x80, 6, 0x0100, 0, 8);                      /* first request of Windows: 8 bytes / Windows 的第一个请求：8 字节 */
     CHECK(c.kind == USBC_DATA_IN && c.len == 8, "clipped to wLength: %u", c.len);
 
     setup(&c, &st, 0x80, 6, 0x0200, 0, 9);
@@ -278,14 +311,16 @@ static void test_usb_msc(void)
     msc_reset();
     msc_set_medium(0);
 
-    /* card not lent yet: "no medium" */
+    /* card not lent yet: "no medium"
+     * 卡尚未借出：报告"无介质" */
     uint8_t tur[6] = { 0 };
     cmd(tur, 6, 0, 0, 0);
     CHECK(X.csw && X.status == 1, "TUR without medium fails: csw %d status %u", X.csw, X.status);
     request_sense(&key, &asc, &ascq);
     CHECK(X.got == 18 && key == 2 && asc == 0x3A, "sense NOT READY / medium not present: %x/%02x", key, asc);
 
-    /* lend the card: first access reports "medium may have changed" once */
+    /* lend the card: first access reports "medium may have changed" once
+     * 借出卡：首次访问时报告一次"介质可能已更换" */
     msc_set_medium(1);
     cmd(tur, 6, 0, 0, 0);
     request_sense(&key, &asc, &ascq);
@@ -312,7 +347,8 @@ static void test_usb_msc(void)
     cmd(ms6, 6, 192, 1, 0);
     CHECK(X.got == 4 && X.data[0] == 3 && (X.data[2] & 0x80) == 0 && X.status == 0, "MODE SENSE(6): not write-protected");
 
-    /* write 10 sectors (3 chunks of up to 4) then read them back */
+    /* write 10 sectors (3 chunks of up to 4) then read them back
+     * 写入 10 个扇区（分 3 块，每块最多 4 个），然后读回 */
     for (uint32_t i = 0; i < sizeof pat; i++) pat[i] = (uint8_t)(i ^ (i >> 9) ^ 0x5Au);
     rw(1, 40, 10, sizeof pat, pat);
     CHECK(X.csw && X.status == 0 && X.residue == 0, "WRITE(10) 10 sectors: status %u residue %u", X.status, (unsigned)X.residue);
@@ -325,7 +361,8 @@ static void test_usb_msc(void)
     CHECK(msc_kib_written() == 5 && msc_kib_read() >= 5, "statistics: wrote %u KiB, read %u KiB",
           (unsigned)msc_kib_written(), (unsigned)msc_kib_read());
 
-    /* last sector ok, one past the end -> LBA out of range, IN stalled */
+    /* last sector ok, one past the end -> LBA out of range, IN stalled
+     * 最后一个扇区正常；越过末尾一个 -> LBA 超出范围，IN 被 STALL */
     rw(0, DISK_SECTORS - 1u, 1, 512, 0);
     CHECK(X.status == 0 && X.got == 512, "read the last sector");
     rw(0, DISK_SECTORS - 1u, 2, 1024, 0);
@@ -334,22 +371,26 @@ static void test_usb_msc(void)
     request_sense(&key, &asc, &ascq);
     CHECK(key == 5 && asc == 0x21, "sense LBA out of range: %x/%02x", key, asc);
 
-    /* case 5 (Hi > Di): computer asks for 8 sectors' worth, command reads 4 */
+    /* case 5 (Hi > Di): computer asks for 8 sectors' worth, command reads 4
+     * 情况 5（Hi > Di）：电脑要求 8 个扇区的数据量，命令只读 4 个 */
     rw(0, 0, 4, 4096, 0);
     CHECK(X.status == 0 && X.got == 2048 && X.residue == 2048 && X.stalls_in == 1, "Hi > Di: data %u residue %u stall %d",
           (unsigned)X.got, (unsigned)X.residue, X.stalls_in);
-    /* case 7 (Hi < Di) and case 10 (wrong direction): phase error */
+    /* case 7 (Hi < Di) and case 10 (wrong direction): phase error
+     * 情况 7（Hi < Di）和情况 10（方向错误）：phase error（阶段错误） */
     rw(0, 0, 4, 1024, 0);
     CHECK(X.status == 2, "Hi < Di: phase error, status %u", X.status);
     uint8_t rd10[10] = { 0x28, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
     cmd(rd10, 10, 512, 0, pat);
     CHECK(X.status == 2 && X.stalls_out == 1, "READ with an OUT data phase: phase error, OUT stalled");
-    /* case 11 (Ho > Do): extra OUT data refused with a stall */
+    /* case 11 (Ho > Do): extra OUT data refused with a stall
+     * 情况 11（Ho > Do）：多余的 OUT 数据以 STALL 拒绝 */
     rw(1, 60, 1, 1024, pat);
     CHECK(X.status == 0 && X.residue == 512 && X.stalls_out == 1 && !memcmp(g_disk + 60 * 512, pat, 512), "Ho > Do: residue %u",
           (unsigned)X.residue);
 
-    /* SD failures */
+    /* SD failures
+     * SD 卡故障 */
     g_fail_read = 1;
     rw(0, 8, 8, 4096, 0);
     g_fail_read = 0;
@@ -363,14 +404,16 @@ static void test_usb_msc(void)
     request_sense(&key, &asc, &ascq);
     CHECK(key == 3 && asc == 0x0C, "sense write error: %x/%02x", key, asc);
 
-    /* unknown command */
+    /* unknown command
+     * 未知命令 */
     uint8_t bad[6] = { 0xE7 };
     cmd(bad, 6, 0, 0, 0);
     CHECK(X.status == 1, "unknown opcode fails");
     request_sense(&key, &asc, &ascq);
     CHECK(key == 5 && asc == 0x20, "sense invalid command: %x/%02x", key, asc);
 
-    /* card pulled out while lent, then back: not ready, then unit attention */
+    /* card pulled out while lent, then back: not ready, then unit attention
+     * 借出期间卡被拔出后又插回：先报告未就绪，然后报告 unit attention */
     g_present = 0;
     cmd(tur, 6, 0, 0, 0);
     CHECK(X.status == 1, "card removed: TUR fails");
@@ -383,7 +426,8 @@ static void test_usb_msc(void)
     cmd(tur, 6, 0, 0, 0);
     CHECK(X.status == 0, "then ready");
 
-    /* invalid CBW: both endpoints stay stalled until the reset recovery */
+    /* invalid CBW: both endpoints stay stalled until the reset recovery
+     * 无效的 CBW：两个端点都保持 STALL，直到复位恢复（reset recovery） */
     for (int i = 0; i < 50 && !F.out_armed; i++) msc_poll();
     uint8_t junk[20] = { 'X', 'Y' };
     host_out(junk, sizeof junk);
@@ -391,13 +435,14 @@ static void test_usb_msc(void)
     CHECK(F.halt_in && F.halt_out, "invalid CBW: IN and OUT stalled");
     host_clear(0x81); host_clear(0x01);
     CHECK(F.halt_in && F.halt_out, "clearing the halt is refused before the reset");
-    msc_reset();                                                    /* class request from EP0 */
+    msc_reset();                                                    /* class request from EP0 / 来自 EP0 的类请求 */
     host_clear(0x81); host_clear(0x01);
     CHECK(!F.halt_in && !F.halt_out, "after Bulk-Only reset the halts clear");
     cmd(tur, 6, 0, 0, 0);
     CHECK(X.csw && X.status == 0, "commands work again after reset recovery");
 
-    /* SYNCHRONIZE CACHE and eject */
+    /* SYNCHRONIZE CACHE and eject
+     * SYNCHRONIZE CACHE 与弹出 */
     uint8_t sync[10] = { 0x35 };
     int syncs = g_syncs;
     cmd(sync, 10, 0, 0, 0);

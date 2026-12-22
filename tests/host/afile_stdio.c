@@ -1,4 +1,5 @@
-/* afile_stdio.c -- afile API on stdio, for PC builds (HOST_BUILD). */
+/* afile_stdio.c -- afile API on stdio, for PC builds (HOST_BUILD).
+ * afile_stdio.c —— 基于 stdio 实现的 afile API，用于 PC 端构建（HOST_BUILD）。 */
 #include "afile.h"
 
 int afile_open(afile_t *f, const char *path, int mode)

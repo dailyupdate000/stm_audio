@@ -3,6 +3,9 @@
  * Role of the USB port, 5 V switching, and the glue between the USB drive
  * (usb_otg.c), the host driver (usb_host.c) and the keyboard / mouse layer
  * (usb_hid.c).
+ * usb_port.c —— 见 usb_port.h
+ * USB 口的角色、5 V 开关，以及U盘（usb_otg.c）、主机驱动（usb_host.c）和
+ * 键盘 / 鼠标层（usb_hid.c）之间的粘合逻辑。
  *
  *            +-------------------------- adapter out, or setting off ---------+
  *            v                                                                |
@@ -12,6 +15,11 @@
  *            ^                                   over-current 10 ms
  *            +------------- adapter out -------- USBP_FAULT <-----+
  *
+ * 上图为状态转换：USBP_DEVICE（usb_enable/usb_poll：像以前一样作为U盘）在检测到
+ * 主机线缆持续 50 ms、设置已开启且U盘协议栈已关闭时进入 USBP_HOST（5 V 打开，
+ * 运行 usbh_*、hid_*）；拔出转接头或关闭设置时回到 USBP_DEVICE；过流持续 10 ms
+ * 时进入 USBP_FAULT，拔出转接头后才回到 USBP_DEVICE。
+ *
  * "Host cable" means:
  *   Discovery  CN5 ID pin (PA10) low for 50 ms: a micro-USB OTG adapter
  *              ties ID to GND (USB OTG 2.0 supplement, ID pin; MB997 E01
@@ -20,6 +28,14 @@
  *              GND) on CC, i.e. a USB-C OTG adapter / keyboard cable, and
  *              attached as source = DFP = host (TUSB320 datasheet ID pin
  *              table 5-1 p. 4, ATTACHED_STATE register 0x09 p. 18)
+ * "主机线缆"的含义：
+ *   Discovery  CN5 ID 引脚（PA10）持续低电平 50 ms：micro-USB OTG 转接头会把
+ *              ID 接到 GND（USB OTG 2.0 supplement，ID pin；MB997 E01
+ *              sheet 6：PA10 = OTG_FS_ID）
+ *   PCB        TUSB320 ID 引脚持续低电平 50 ms：芯片在 CC 上检测到 Rd（5.1k
+ *              接 GND），即 USB-C OTG 转接头 / 键盘线缆，并以 source = DFP =
+ *              主机身份连接（TUSB320 数据手册 ID pin table 5-1 p. 4，
+ *              ATTACHED_STATE 寄存器 0x09 p. 18）
  *
  * TUSB320 (PCB only). Its EN_N pin is pulled up inside the chip: while the
  * MCU does not drive it, the chip is in shutdown and only shows Rd on CC
@@ -33,6 +49,16 @@
  *   so it presents Rp, 7.4.3 p. 14) -> running
  * The chip is enabled only while no VBUS is present, so a computer or
  * charger on the cable is never disturbed.
+ * TUSB320（仅 PCB）。它的 EN_N 引脚在芯片内部上拉：MCU 不驱动它时，芯片处于
+ * 关断状态，只在 CC 上呈现 Rd（数据手册 7.4.4 p. 15），与旧板上的两个 5.1k
+ * 电阻完全相同，因此即使 MCU 断电，充电和U盘功能也能正常工作。打开键盘设置后，
+ * 它被使能为双角色端口（PORT 引脚悬空 = DRP）：此时它也会提供 Rp，可以成为主机。
+ * 启动过程：
+ *   EN_N 拉低 -> 等待 100 ms（tI2C_EN，table 6.6 p. 7）-> 通过 I2C 检查芯片 ID
+ *   （0x00..0x07 = "023BSUT\0"，即倒序的名称，p. 16）
+ *   -> 向 0x45 写入 0x04，等待 30 ms，再写入 0x00（退出 dead-battery 模式，
+ *   使其呈现 Rp，7.4.3 p. 14）-> 运行
+ * 只有在没有 VBUS 时才使能该芯片，因此线缆上的电脑或充电器永远不会受到干扰。
  *
  * 5 V (host role), PCB: CHG_DIS high (charger off, it would charge the
  * battery from its own boost), BOOST_EN high (TPS61023, VBAT -> 5 V, soft
@@ -41,14 +67,24 @@
  * datasheet p. 14). Off: the same steps backwards, at once. Discovery: PC0
  * low switches the board's own STMPS2141 (CN5 VBUS), PD5 low = its
  * over-current flag.
+ * 5 V（主机角色），PCB：CHG_DIS 置高（关闭充电器，否则它会用自己的升压输出给
+ * 电池充电），BOOST_EN 置高（TPS61023，VBAT -> 5 V，软启动 0.7 ms，数据手册
+ * tSS p. 5），5 ms 后（在后续轮次中处理，不使用延时循环）VBUS_OUT_EN 拉低
+ * （STMPS2141：额定 0.5 A，在 0.6-1.0 A 时跳闸，数据手册 p. 14）。关闭：按相反
+ * 顺序立即执行同样的步骤。Discovery：PC0 拉低打开板载的 STMPS2141（CN5 VBUS），
+ * PD5 为低 = 其过流标志。
  *
  * After the 5 V goes off, the VBUS sense pin still sees it for a while
  * (capacitors): the USB drive is held off for 500 ms so it does not start
  * on our own fading 5 V.
+ * 5 V 关闭后，VBUS 检测引脚在一段时间内仍能看到电压（电容放电）：因此U盘功能
+ * 会被禁止 500 ms，以免它因我们自己正在衰减的 5 V 而启动。
  *
  * HINT: the "usbhost:" line of console "status" shows the role, TUSB320
  *       state, port speed, VID:PID, the report counter (grows while you
  *       type) and errors.
+ * 提示：控制台 "status" 命令输出的 "usbhost:" 行显示角色、TUSB320 状态、端口
+ *       速度、VID:PID、报告计数（打字时会增长）以及错误。
  */
 #include "usb_port.h"
 #include "usb_otg.h"
@@ -61,8 +97,8 @@
 #include "debug.h"
 
 #define ID_DEBOUNCE_MS  50u
-#define OC_DEBOUNCE_MS  10u     /* the STMPS2141 already deglitches FAULT; 10 ms more */
-#define OC_BLANK_MS     30u     /* ignore FAULT while the 5 V starts (inrush) */
+#define OC_DEBOUNCE_MS  10u     /* the STMPS2141 already deglitches FAULT; 10 ms more / STMPS2141 已对 FAULT 去毛刺；再加 10 ms */
+#define OC_BLANK_MS     30u     /* ignore FAULT while the 5 V starts (inrush) / 5 V 启动期间（浪涌电流）忽略 FAULT */
 #define DRIVE_HOLD_MS   500u
 
 static usbp_role_t s_role;
@@ -70,21 +106,22 @@ static uint8_t  s_id_raw, s_id, s_5v, s_ext_vbus;
 static uint32_t s_id_t, s_oc_t, s_5v_t, s_drive_hold_until;
 
 /* ------------------------------------------------------------ 5 V */
-/* s_5v: 0 off, 1 boost starting (PCB), 2 on at the connector */
+/* s_5v: 0 off, 1 boost starting (PCB), 2 on at the connector
+ * s_5v：0 关闭，1 升压正在启动（PCB），2 已送到接口 */
 static void power_5v(int on, uint32_t now)
 {
 #if BOARD_DISCOVERY
-    gpio_write(PIN_OTG_VBUS_SW, on ? 0 : 1);        /* STMPS2141 EN active low */
+    gpio_write(PIN_OTG_VBUS_SW, on ? 0 : 1);        /* STMPS2141 EN active low / STMPS2141 EN 低电平有效 */
     s_5v = on ? 2u : 0u;
 #else
     if (on) {
-        gpio_write(PIN_CHG_DIS, 1);                 /* charger off first */
-        gpio_write(PIN_BOOST_EN, 1);                /* VBAT -> 5 V; the switch follows in power_step() */
+        gpio_write(PIN_CHG_DIS, 1);                 /* charger off first / 先关闭充电器 */
+        gpio_write(PIN_BOOST_EN, 1);                /* VBAT -> 5 V; the switch follows in power_step() / VBAT -> 5 V；电源开关随后在 power_step() 中打开 */
         s_5v = 1;
     } else {
         gpio_write(PIN_VBUS_OUT_EN, 1);
         gpio_write(PIN_BOOST_EN, 0);
-        gpio_write(PIN_CHG_DIS, 0);                 /* charger may run again */
+        gpio_write(PIN_CHG_DIS, 0);                 /* charger may run again / 允许充电器重新工作 */
         s_5v = 0;
     }
 #endif
@@ -93,12 +130,14 @@ static void power_5v(int on, uint32_t now)
 }
 
 /* PCB: 5 ms after the boost started (soft start 0.7 ms typ), connect it to
- * the port. Not a delay loop: the audio keeps running meanwhile. */
+ * the port. Not a delay loop: the audio keeps running meanwhile.
+ * PCB：升压启动 5 ms 后（典型软启动时间 0.7 ms），把它接到端口。不是延时循环：
+ * 期间音频照常运行。 */
 static void power_step(uint32_t now)
 {
 #if !BOARD_DISCOVERY
     if (s_5v == 1u && now - s_5v_t >= 5u) {
-        gpio_write(PIN_VBUS_OUT_EN, 0);             /* 5 V to the connector */
+        gpio_write(PIN_VBUS_OUT_EN, 0);             /* 5 V to the connector / 5 V 送到接口 */
         s_5v = 2;
         s_5v_t = now;
     }
@@ -107,7 +146,8 @@ static void power_step(uint32_t now)
 #endif
 }
 
-/* over-current flag (open drain, active low), debounced */
+/* over-current flag (open drain, active low), debounced
+ * 过流标志（开漏，低电平有效），已消抖 */
 static int overcurrent(uint32_t now)
 {
     if (s_5v != 2u || now - s_5v_t < OC_BLANK_MS) return 0;
@@ -124,7 +164,8 @@ static uint32_t s_tc_t;
 
 static int tc_write(uint8_t reg, uint8_t v) { return i2c_write(TUSB320_ADDR, &reg, 1, &v, 1); }
 
-/* 1 = the chip answers with its ID ("TUSB320" stored backwards in 0x00..0x06) */
+/* 1 = the chip answers with its ID ("TUSB320" stored backwards in 0x00..0x06)
+ * 1 = 芯片返回了它的 ID（"TUSB320" 倒序存放在 0x00..0x06） */
 static int tc_present(void)
 {
     uint8_t a = 0, b = 0;
@@ -132,7 +173,8 @@ static int tc_present(void)
     return a == 'T' && b == '0';
 }
 
-/* Runs the TUSB320 start-up; returns 1 while a host cable is attached. */
+/* Runs the TUSB320 start-up; returns 1 while a host cable is attached.
+ * 执行 TUSB320 的启动流程；连接着主机线缆时返回 1。 */
 static int tc_poll(uint32_t now, int want)
 {
     switch (s_tc) {
@@ -140,7 +182,10 @@ static int tc_poll(uint32_t now, int want)
         /* switch on only with no VBUS: never disturb a computer / charger.
          * EN_N must stay high >= 50 ms after VDD is valid (pin table 5-1,
          * p. 4); +3V3 rises before the MCU starts, so 100 ms after our own
-         * reset is safe. */
+         * reset is safe.
+         * 只在没有 VBUS 时打开：绝不干扰电脑 / 充电器。VDD 有效后 EN_N 必须
+         * 保持高电平 >= 50 ms（pin table 5-1，p. 4）；+3V3 在 MCU 启动之前就已
+         * 上升，因此在我们自己复位后 100 ms 是安全的。 */
         if (want && now >= 100u && !gpio_read(PIN_USB_VBUS)) {
             gpio_write(PIN_TC_EN, 0);
             s_tc_t = now;
@@ -150,30 +195,30 @@ static int tc_poll(uint32_t now, int want)
     case TC_WAKE:
         if (now - s_tc_t < 110u) return 0;          /* tI2C_EN = 100 ms */
         if (!tc_present()) {
-            gpio_write(PIN_TC_EN, 1);               /* back to Rd only */
+            gpio_write(PIN_TC_EN, 1);               /* back to Rd only / 回到仅 Rd 状态 */
             s_tc = TC_MISSING;
             LOGE("usbp", "TUSB320 not found at 0x%02X: USB keyboard off", TUSB320_ADDR);
             return 0;
         }
-        tc_write(0x45, 0x04);                       /* DISABLE_RD_RP: leave dead-battery mode */
+        tc_write(0x45, 0x04);                       /* DISABLE_RD_RP: leave dead-battery mode / DISABLE_RD_RP：退出 dead-battery 模式 */
         s_tc_t = now;
         s_tc = TC_DB;
         return 0;
     case TC_DB:
         if (now - s_tc_t < 30u) return 0;
-        tc_write(0x45, 0x00);                       /* normal: DRP toggles Rd / Rp */
-        tc_write(0x09, 0x10);                       /* clear INTERRUPT_STATUS (flags of the steps above) */
+        tc_write(0x45, 0x00);                       /* normal: DRP toggles Rd / Rp / 正常模式：DRP 在 Rd / Rp 之间切换 */
+        tc_write(0x09, 0x10);                       /* clear INTERRUPT_STATUS (flags of the steps above) / 清除 INTERRUPT_STATUS（上述步骤产生的标志） */
         s_tc = TC_ON;
         LOGI("usbp", "TUSB320 on (dual role)");
         return 0;
     case TC_ON:
-        if (!want && s_role != USBP_HOST) {         /* setting off: Rd only again */
+        if (!want && s_role != USBP_HOST) {         /* setting off: Rd only again / 设置关闭：重新回到仅 Rd */
             gpio_write(PIN_TC_EN, 1);
             s_tc = TC_OFF;
             return 0;
         }
-        return !gpio_read(PIN_TC_ID);               /* ID low = attached as DFP (host) */
-    default:                                        /* TC_MISSING: until reboot */
+        return !gpio_read(PIN_TC_ID);               /* ID low = attached as DFP (host) / ID 为低 = 以 DFP（主机）身份连接 */
+    default:                                        /* TC_MISSING: until reboot / TC_MISSING：保持到重启 */
         return 0;
     }
 }
@@ -189,7 +234,8 @@ const char *usb_port_tc_state(void)
 #endif
 }
 
-/* debounced "host cable present" */
+/* debounced "host cable present"
+ * 经消抖的"主机线缆已连接"状态 */
 static int host_cable(uint32_t now, int keys_ok)
 {
 #if BOARD_DISCOVERY
@@ -206,15 +252,15 @@ static int host_cable(uint32_t now, int keys_ok)
 /* ------------------------------------------------------------ public */
 void usb_port_init(void)
 {
-    usb_init();                                     /* USB drive pins, VBUS sense */
+    usb_init();                                     /* USB drive pins, VBUS sense / U盘引脚、VBUS 检测 */
 #if BOARD_DISCOVERY
-    gpio_in(PIN_OTG_ID, GPIO_PULLUP);               /* micro-B cable: ID open -> high */
-    gpio_in(PIN_OTG_OC, 0);                         /* R51 47k on the board */
+    gpio_in(PIN_OTG_ID, GPIO_PULLUP);               /* micro-B cable: ID open -> high / micro-B 线缆：ID 悬空 -> 高 */
+    gpio_in(PIN_OTG_OC, 0);                         /* R51 47k on the board / 板上已有 R51 47k */
 #else
-    gpio_write(PIN_VBUS_OUT_EN, 1); gpio_out(PIN_VBUS_OUT_EN, GPIO_PP);    /* off */
-    gpio_write(PIN_BOOST_EN, 0);    gpio_out(PIN_BOOST_EN, GPIO_PP);       /* off */
-    gpio_write(PIN_CHG_DIS, 0);     gpio_out(PIN_CHG_DIS, GPIO_PP);        /* charger allowed */
-    gpio_write(PIN_TC_EN, 1);       gpio_out(PIN_TC_EN, GPIO_PP);          /* TUSB320 shutdown: Rd only */
+    gpio_write(PIN_VBUS_OUT_EN, 1); gpio_out(PIN_VBUS_OUT_EN, GPIO_PP);    /* off / 关闭 */
+    gpio_write(PIN_BOOST_EN, 0);    gpio_out(PIN_BOOST_EN, GPIO_PP);       /* off / 关闭 */
+    gpio_write(PIN_CHG_DIS, 0);     gpio_out(PIN_CHG_DIS, GPIO_PP);        /* charger allowed / 允许充电 */
+    gpio_write(PIN_TC_EN, 1);       gpio_out(PIN_TC_EN, GPIO_PP);          /* TUSB320 shutdown: Rd only / TUSB320 关断：仅 Rd */
     gpio_in(PIN_OTG_OC, GPIO_PULLUP);
     gpio_in(PIN_TC_ID, GPIO_PULLUP);
     gpio_in(PIN_TC_INT, GPIO_PULLUP);
@@ -239,9 +285,9 @@ void usb_port_poll(uint32_t now, int drive_ok, int keys_ok)
     case USBP_DEVICE: {
         int hold = (int32_t)(now - s_drive_hold_until) < 0;
         usb_enable(drive_ok && !hold && !(cable && keys_ok));
-        usb_poll();                                 /* also stops the drive stack when disabled */
+        usb_poll();                                 /* also stops the drive stack when disabled / 禁用时也会停止U盘协议栈 */
         if (cable && keys_ok && !usb_connected()) {
-            s_ext_vbus = (uint8_t)gpio_read(PIN_USB_VBUS);    /* 5 V already there? then not ours */
+            s_ext_vbus = (uint8_t)gpio_read(PIN_USB_VBUS);    /* 5 V already there? then not ours / 5 V 已经存在？那就不是我们提供的 */
             if (!s_ext_vbus) power_5v(1, now);
             usbh_start();
             s_role = USBP_HOST;
@@ -274,7 +320,7 @@ void usb_port_shutdown(void)
     if (s_role == USBP_HOST) leave_host(millis(), USBP_DEVICE);
     usb_shutdown();
 #if !BOARD_DISCOVERY
-    gpio_write(PIN_TC_EN, 1);                       /* Rd only: charging works while off */
+    gpio_write(PIN_TC_EN, 1);                       /* Rd only: charging works while off / 仅 Rd：关机时仍可充电 */
     s_tc = TC_OFF;
 #endif
 }

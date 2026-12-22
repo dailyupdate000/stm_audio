@@ -15,6 +15,14 @@
  *
  * Nothing here blocks: bt_poll() is called from the main loop every pass.
  *
+ * bt_module.c —— 见 bt_module.h 与 docs/bt_module.md。
+ * 结构：UART 接收（DMA，循环模式）-> rx_byte() -> 行组装器 -> on_line()；遇到
+ * "+GATTDATA=<n>," 时，接下来的 n 个字节是遥控 App 的原始数据，交给遥控解码器。
+ * on_line() 中，"OK" / "ERRnnn" 结束当前正在执行的命令；"+XXX=..." 更新状态并向
+ * 应用发送事件。命令队列 -> 同一时间只有一条命令在执行 -> UART 发送（中断驱动的
+ * 环形缓冲区）。
+ * 这里没有任何阻塞操作：主循环每一轮都会调用 bt_poll()。
+ *
  * Headset keys. The FSC-BT1036 AT manual (release 6.2) documents no event
  * for "the headset pressed play/pause" in transmit (A2DP source) mode. What
  * it does document is the state the key causes:
@@ -26,6 +34,15 @@
  * If a module firmware reports keys with its own event, add the line to
  * k_key_lines[] below; "bt log on" prints every line the module sends.
  * (docs/bt_module.md, "Headset keys", and the bring-up checklist.)
+ * 耳机按键。FSC-BT1036 AT 手册（release 6.2）在发射（A2DP source）模式下没有
+ * 记录"耳机按下了播放/暂停"的事件。它记录的是按键造成的状态：
+ *   音乐：音频流被暂停或恢复（"+PLAYSTAT=2/1"，"+A2DPSTAT=4/5"）
+ *   语音：语音链路被关闭（"+HFPAUDIO=0"）
+ * 因此，不是我们请求的变化（最近 1.5 s 内我们没有发送 AT+AUDROUTE）就被报告为
+ * 一次按键：AVRC_KEY_PLAY/PAUSE 或 HFP_KEY_HANGUP。应用的点击检测器会把两次按键
+ * 识别为双击 = STOP。如果某个模块固件用自己的事件报告按键，请把该行加入下面的
+ * k_key_lines[]；"bt log on" 会打印模块发送的每一行。
+ * （见 docs/bt_module.md 的 "Headset keys" 一节以及调试上电检查清单。）
  *
  * Hardware (pins in board.h):
  *   USART2 115200 8N1: PA2 TX -> module RX, PA3 RX <- module TX (AF7);
@@ -34,15 +51,29 @@
  *   RX: DMA1 Stream5 Channel4 into a 1 KiB circular buffer, no interrupt;
  *       bt_poll() reads up to the DMA write position (from NDTR).
  *   TX: software ring, sent byte by byte by USART2_IRQHandler (TXE, prio 5).
+ * 硬件（引脚见 board.h）：
+ *   USART2 115200 8N1：PA2 TX -> 模块 RX，PA3 RX <- 模块 TX（AF7）；
+ *   RTS/CTS 位于 PA1/PA0，仅 PCB 上使用（BT_FLOW_CONTROL；DISC1 上 PA0 是用户
+ *   按键）。模块 RESET：PC0（PCB）/ PD8（DISC1），低电平 = 复位。
+ *   RX：DMA1 Stream5 Channel4 写入 1 KiB 循环缓冲区，不使用中断；
+ *       bt_poll() 读取到 DMA 写入位置为止（由 NDTR 得出）。
+ *   TX：软件环形缓冲区，由 USART2_IRQHandler 逐字节发送（TXE，优先级 5）。
  *
  * HINT: at 115200 baud the 1 KiB RX ring fills in ~90 ms. If the main loop
  * stalls longer than that (e.g. a long SD operation), unread bytes are
  * overwritten and lines arrive garbled. "bt log on" shows every line.
+ * 提示：115200 波特率下 1 KiB 的接收环形缓冲区约 90 ms 就会填满。如果主循环停顿
+ * 超过这个时间（例如一次很长的 SD 操作），未读字节会被覆盖，收到的行会错乱。
+ * "bt log on" 会显示每一行。
  * HINT: module never answers ("no answer to 'AT+VER'"): check that the reset
  * pin goes high, the baud rate, TX/RX crossing, and with flow control that
  * the module's RTS (our CTS, PA0) is not stuck high.
  * The console command "bt bridge" connects the PC directly to the module
  * UART, e.g. for Feasycom's PC tools.
+ * 提示：模块始终不应答（"no answer to 'AT+VER'"）：检查复位引脚是否变为高电平、
+ * 波特率、TX/RX 是否交叉连接，以及使用流控时模块的 RTS（即我们的 CTS，PA0）是否
+ * 卡在高电平。控制台命令 "bt bridge" 可把 PC 直接连到模块 UART，例如用于
+ * Feasycom 的 PC 工具。
  */
 #include "bt_module.h"
 #include "platform.h"
@@ -66,49 +97,50 @@
 #endif
 
 /* ------------------------------------------------------------- tuning -- */
-#define CMD_TIMEOUT_MS      2000u     /* no OK/ERR within this: give up on the command */
-#define REBOOT_WAIT_MS      2500u     /* after a setting that restarts the module      */
-#define BOOT_WAIT_MS        1200u     /* after the reset pulse                         */
-#define ROUTE_OWN_MS        1500u     /* state changes this soon after our AT+AUDROUTE are ours */
-#define KEY_DEDUP_MS        250u      /* +PLAYSTAT and +A2DPSTAT for the same key press */
+#define CMD_TIMEOUT_MS      2000u     /* no OK/ERR within this: give up on the command / 超过此时间仍无 OK/ERR：放弃该命令 */
+#define REBOOT_WAIT_MS      2500u     /* after a setting that restarts the module      / 在会导致模块重启的设置之后 */
+#define BOOT_WAIT_MS        1200u     /* after the reset pulse                         / 复位脉冲之后 */
+#define ROUTE_OWN_MS        1500u     /* state changes this soon after our AT+AUDROUTE are ours / 在我们发出 AT+AUDROUTE 后这么短时间内的状态变化视为我们自己引起的 */
+#define KEY_DEDUP_MS        250u      /* +PLAYSTAT and +A2DPSTAT for the same key press / 同一次按键产生的 +PLAYSTAT 与 +A2DPSTAT */
 #define SCAN_TIMEOUT_MS     20000u
 #define CONNECT_TIMEOUT_MS  15000u
-#define HFP_CHECK_MS        2500u     /* after A2DP connects: connect HFP if the module did not */
+#define HFP_CHECK_MS        2500u     /* after A2DP connects: connect HFP if the module did not / A2DP 连接后：若模块未自动连接 HFP，则由我们连接 */
 #define PING_MS             10000u
-#define DEAD_MS             25000u    /* nothing received: reset the module            */
+#define DEAD_MS             25000u    /* nothing received: reset the module            / 长时间未收到任何数据：复位模块 */
 #define MAX_CFG_TRIES       3u
 
 /* ------------------------------------------------------------- buffers -- */
-#define RX_SIZE   1024u               /* DMA ring, power of two                         */
-#define TX_SIZE   512u                /* UART TX ring (a full ring just waits briefly)  */
-#define Q_SIZE    1024u               /* command queue (flags byte + text + NUL each)   */
-#define LINE_MAX  128u                /* longest event line we keep (longer: truncated) */
-#define CMD_MAX   (16u + REMOTE_MAX_LINE)   /* "AT+GATTSEND=nnn," + message            */
+#define RX_SIZE   1024u               /* DMA ring, power of two                         / DMA 环形缓冲区，大小为 2 的幂 */
+#define TX_SIZE   512u                /* UART TX ring (a full ring just waits briefly)  / UART 发送环形缓冲区（满时只需短暂等待） */
+#define Q_SIZE    1024u               /* command queue (flags byte + text + NUL each)   / 命令队列（每条：标志字节 + 文本 + NUL） */
+#define LINE_MAX  128u                /* longest event line we keep (longer: truncated) / 保留的最长事件行（更长的会被截断） */
+#define CMD_MAX   (16u + REMOTE_MAX_LINE)   /* "AT+GATTSEND=nnn," + message            / "AT+GATTSEND=nnn," + 消息 */
 
-/* command flags (first byte of each queue record) */
-#define CF_REBOOT   0x01u             /* the module restarts after this command         */
-#define CF_READY    0x02u             /* last configuration command: we are ready       */
-#define CF_REMOTE   0x04u             /* data for the phone: drop if it disconnected    */
-#define CF_ROUTE    0x08u             /* AT+AUDROUTE: remember when it was sent         */
-#define CF_CHECK    0x10u             /* configuration query, see cfg_* below           */
-#define CF_BASE     0x80u             /* always set, so the flags byte is never 0       */
+/* command flags (first byte of each queue record)
+ * 命令标志（每条队列记录的第一个字节） */
+#define CF_REBOOT   0x01u             /* the module restarts after this command         / 该命令执行后模块会重启 */
+#define CF_READY    0x02u             /* last configuration command: we are ready       / 最后一条配置命令：完成后即就绪 */
+#define CF_REMOTE   0x04u             /* data for the phone: drop if it disconnected    / 发给手机的数据：手机已断开则丢弃 */
+#define CF_ROUTE    0x08u             /* AT+AUDROUTE: remember when it was sent         / AT+AUDROUTE：记录发送时间 */
+#define CF_CHECK    0x10u             /* configuration query, see cfg_* below           / 配置查询，见下面的 cfg_* */
+#define CF_BASE     0x80u             /* always set, so the flags byte is never 0       / 始终置位，使标志字节永不为 0 */
 
 /* --------------------------------------------------------------- state -- */
 #if !defined(HOST_BUILD)
 static uint8_t  s_tx[TX_SIZE];
 static volatile uint32_t s_tx_head, s_tx_tail;
 #endif
-static AB_CCM uint8_t s_q[Q_SIZE];              /* CPU only: core-coupled RAM */
+static AB_CCM uint8_t s_q[Q_SIZE];              /* CPU only: core-coupled RAM / 仅 CPU 访问：内核耦合 RAM（CCM） */
 static uint32_t s_q_head, s_q_tail, s_q_drops;
 
-static char     s_cur[CMD_MAX];                 /* command in flight            */
+static char     s_cur[CMD_MAX];                 /* command in flight            / 正在执行的命令 */
 static uint8_t  s_cur_flags;
-static uint8_t  s_busy;                         /* waiting for OK / ERR         */
+static uint8_t  s_busy;                         /* waiting for OK / ERR         / 等待 OK / ERR */
 static uint32_t s_cur_t, s_hold_until;
 
 static char     s_line[LINE_MAX];
 static uint32_t s_line_n;
-static uint32_t s_raw_left;                     /* +GATTDATA payload bytes still to come */
+static uint32_t s_raw_left;                     /* +GATTDATA payload bytes still to come / 尚未收到的 +GATTDATA 负载字节数 */
 static uint8_t  s_raw_gatt;
 static struct remote_decoder s_dec;
 
@@ -117,10 +149,11 @@ static char     s_ver[40];
 static uint8_t  s_ready, s_log;
 static uint32_t s_errors, s_last_rx, s_boot_at, s_last_ping;
 static uint8_t  s_booting, s_cfg_tries;
-static uint8_t  s_check;                        /* index into k_checks during config */
+static uint8_t  s_check;                        /* index into k_checks during config / 配置过程中 k_checks 的索引 */
 static int32_t  s_check_seen;
 
-/* Bluetooth state as reported by the module */
+/* Bluetooth state as reported by the module
+ * 模块报告的蓝牙状态 */
 static uint8_t  s_a2dp, s_hfp, s_hfp_audio, s_avrcp, s_gatt, s_audmode;
 static uint8_t  s_mode_want = LINK_MODE_A2DP;
 static uint8_t  s_scanning, s_connecting;
@@ -139,17 +172,21 @@ static const char *s_last_tx_text = "";
 
 /* Event lines that mean "headset key" on some module firmware. Empty in the
  * documented firmware (see the comment at the top); add entries here after
- * checking with "bt log on". */
+ * checking with "bt log on".
+ * 在某些模块固件上表示"耳机按键"的事件行。文档中描述的固件里此表为空（见文件
+ * 开头的注释）；用 "bt log on" 确认后再在这里添加条目。 */
 static const struct { const char *line; uint8_t is_hfp, key; } k_key_lines[] = {
     { 0, 0, 0 }
 };
 
 /* Persistent module settings checked at start-up: query, expected value, and
  * the command that sets it. If a value differs it is set and the module is
- * restarted, then the whole configuration runs again (at most MAX_CFG_TRIES). */
+ * restarted, then the whole configuration runs again (at most MAX_CFG_TRIES).
+ * 启动时检查的模块持久化设置：查询命令、期望值以及设置它的命令。若值不同，则
+ * 进行设置并重启模块，然后重新执行整个配置流程（最多 MAX_CFG_TRIES 次）。 */
 static const struct { const char *query, *key; int32_t want; const char *set; } k_checks[] = {
-    { "AT+PROFILE", "+PROFILE=", (int32_t)BT_PROFILE, "AT+PROFILE=339" },   /* restarts by itself */
-    { "AT+I2SCFG",  "+I2SCFG=",  3,                   "AT+I2SCFG=3" },      /* I2S slave, 48 kHz, 16 bit */
+    { "AT+PROFILE", "+PROFILE=", (int32_t)BT_PROFILE, "AT+PROFILE=339" },   /* restarts by itself / 会自行重启 */
+    { "AT+I2SCFG",  "+I2SCFG=",  3,                   "AT+I2SCFG=3" },      /* I2S slave, 48 kHz, 16 bit / I2S 从机，48 kHz，16 位 */
 };
 
 #define N_CHECKS ((uint8_t)(sizeof k_checks / sizeof k_checks[0]))
@@ -162,7 +199,8 @@ static void emit(uint8_t type, const void *p, uint8_t len)
 
 static int starts(const char *s, const char *prefix) { return strncmp(s, prefix, strlen(prefix)) == 0; }
 
-/* integer after "KEY=", or -1 */
+/* integer after "KEY=", or -1
+ * "KEY=" 之后的整数，没有则返回 -1 */
 static int32_t value_after(const char *line, const char *key)
 {
     if (!starts(line, key)) return -1;
@@ -171,7 +209,8 @@ static int32_t value_after(const char *line, const char *key)
     return (int32_t)strtol(p, 0, 10);
 }
 
-/* n-th comma separated field after '=' (0-based) into out[cap] */
+/* n-th comma separated field after '=' (0-based) into out[cap]
+ * 把 '=' 之后第 n 个（从 0 开始）逗号分隔的字段复制到 out[cap] */
 static int field(const char *line, int n, char *out, size_t cap)
 {
     const char *p = strchr(line, '=');
@@ -195,18 +234,22 @@ static void mac_to_bda(const char *mac, uint8_t bda[6])
 /* ===================================================== UART (hardware) == */
 #if !defined(HOST_BUILD)
 /* RM0090 30.6.6: CTSE = the USART stops sending while CTS (module RTS) is
- * high; RTSE = our RTS goes high while our receive register is full. */
+ * high; RTSE = our RTS goes high while our receive register is full.
+ * RM0090 30.6.6：CTSE = CTS（模块的 RTS）为高电平时 USART 停止发送；
+ * RTSE = 我们的接收寄存器满时我们的 RTS 变为高电平。 */
 #if BT_FLOW_CONTROL
   #define BT_FLOW_BITS (USART_CR3_CTSE | USART_CR3_RTSE)
 #else
   #define BT_FLOW_BITS 0u
 #endif
 
-static uint8_t s_rx[RX_SIZE];                   /* DMA target: must be in SRAM */
+static uint8_t s_rx[RX_SIZE];                   /* DMA target: must be in SRAM / DMA 目标：必须位于 SRAM */
 static uint32_t s_rx_tail;
 
 /* USART2 + RX DMA setup. USART2 is on APB1 (42 MHz), 16x oversampling, so
- * BRR = PCLK1 / baud, rounded (42e6 / 115200 = 364.6 -> 365: 0.1 % error). */
+ * BRR = PCLK1 / baud, rounded (42e6 / 115200 = 364.6 -> 365: 0.1 % error).
+ * 配置 USART2 + 接收 DMA。USART2 位于 APB1（42 MHz），16 倍过采样，因此
+ * BRR = PCLK1 / 波特率，四舍五入（42e6 / 115200 = 364.6 -> 365：误差 0.1 %）。 */
 static void uart_init(void)
 {
     RCC->APB1ENR |= RCC_APB1ENR_USART2EN;
@@ -221,17 +264,19 @@ static void uart_init(void)
     DMA_Stream_TypeDef *s = DMA1_Stream5;        /* USART2_RX: DMA1 Stream5 Channel4 */
     s->CR &= ~DMA_SxCR_EN;
     while (s->CR & DMA_SxCR_EN) { }
-    DMA1->HIFCR = 0x3Du << 6;                    /* clear the stream 5 flags */
+    DMA1->HIFCR = 0x3Du << 6;                    /* clear the stream 5 flags / 清除 stream 5 的标志 */
     s->PAR = (uint32_t)&USART2->DR;
     s->M0AR = (uint32_t)s_rx;
     s->NDTR = RX_SIZE;
     s->CR = (4u << DMA_SxCR_CHSEL_Pos) | DMA_SxCR_MINC | DMA_SxCR_CIRC | DMA_SxCR_PL_0;
     /* CHSEL = 4, PL = 01 (medium, below the I2S streams), byte-sized transfers,
-     * DIR = 00 peripheral -> memory, circular, no interrupts. */
+     * DIR = 00 peripheral -> memory, circular, no interrupts.
+     * CHSEL = 4，PL = 01（中等，低于 I2S 的 stream），按字节传输，
+     * DIR = 00 外设 -> 内存，循环模式，不使用中断。 */
     s->CR |= DMA_SxCR_EN;
     s_rx_tail = 0;
 #if BT_FLOW_CONTROL
-    gpio_af(PIN_BT_CTS, 7, GPIO_PULLDOWN);       /* pulled low (= "send") if the module does not drive it */
+    gpio_af(PIN_BT_CTS, 7, GPIO_PULLDOWN);       /* pulled low (= "send") if the module does not drive it / 模块不驱动时被下拉为低电平（= "可以发送"） */
     gpio_af(PIN_BT_RTS, 7, GPIO_SPEED_HIGH);
 #endif
     NVIC_SetPriority(USART2_IRQn, 5);
@@ -239,7 +284,9 @@ static void uart_init(void)
 }
 
 /* TX only: send the next byte from the ring; switch TXEIE off when it is
- * empty, otherwise TXE would re-trigger this interrupt forever. */
+ * empty, otherwise TXE would re-trigger this interrupt forever.
+ * 仅处理发送：从环形缓冲区发送下一个字节；缓冲区为空时关闭 TXEIE，否则 TXE 会
+ * 无休止地再次触发此中断。 */
 void USART2_IRQHandler(void)
 {
     if ((USART2->CR1 & USART_CR1_TXEIE) && (USART2->SR & USART_SR_TXE)) {
@@ -256,13 +303,15 @@ static void module_reset_pulse(void)
 {
     gpio_out(PIN_BT_RESET, GPIO_PP);
     gpio_write(PIN_BT_RESET, 0);
-    delay_ms(20);                                /* datasheet: low for more than 15 ms */
+    delay_ms(20);                                /* datasheet: low for more than 15 ms / 数据手册：低电平需超过 15 ms */
     gpio_write(PIN_BT_RESET, 1);
 }
 #endif
 
 /* Copy bytes into the TX ring and start the interrupt. Main loop only:
- * if the ring is full it busy-waits for the ISR (so never call from an ISR). */
+ * if the ring is full it busy-waits for the ISR (so never call from an ISR).
+ * 把字节复制到发送环形缓冲区并启动中断。仅限主循环调用：缓冲区满时会忙等待
+ * 中断服务程序（因此绝不能在中断中调用）。 */
 static void uart_write(const char *s, uint32_t n)
 {
 #if defined(HOST_BUILD)
@@ -270,7 +319,7 @@ static void uart_write(const char *s, uint32_t n)
 #else
     for (uint32_t i = 0; i < n; i++) {
         uint32_t next = (s_tx_head + 1u) % TX_SIZE;
-        while (next == s_tx_tail) { USART2->CR1 |= USART_CR1_TXEIE; }   /* full: wait for the ISR */
+        while (next == s_tx_tail) { USART2->CR1 |= USART_CR1_TXEIE; }   /* full: wait for the ISR / 已满：等待中断服务程序 */
         s_tx[s_tx_head] = (uint8_t)s[i];
         s_tx_head = next;
     }
@@ -281,7 +330,10 @@ static void uart_write(const char *s, uint32_t n)
 /* ======================================================= command queue == */
 /* Command queue: a byte ring of records [flags | CF_BASE][text...][NUL].
  * Commands are sent strictly one at a time: the next one leaves only after
- * "OK"/"ERR..." for the previous one (or CMD_TIMEOUT_MS). */
+ * "OK"/"ERR..." for the previous one (or CMD_TIMEOUT_MS).
+ * 命令队列：由记录组成的字节环形缓冲区，每条记录为 [flags | CF_BASE][text...][NUL]。
+ * 命令严格逐条发送：只有上一条收到 "OK"/"ERR..."（或超过 CMD_TIMEOUT_MS）之后，
+ * 下一条才会发出。 */
 static uint32_t q_free(void) { return Q_SIZE - 1u - (s_q_head + Q_SIZE - s_q_tail) % Q_SIZE; }
 
 static int queue_cmd(uint8_t flags, const char *text)
@@ -290,7 +342,7 @@ static int queue_cmd(uint8_t flags, const char *text)
     if (n == 0 || n >= CMD_MAX || n + 2u > q_free()) { s_q_drops++; return -1; }
     s_q[s_q_head] = (uint8_t)(flags | CF_BASE);
     s_q_head = (s_q_head + 1u) % Q_SIZE;
-    for (uint32_t i = 0; i <= n; i++) {          /* including the NUL */
+    for (uint32_t i = 0; i <= n; i++) {          /* including the NUL / 包括 NUL */
         s_q[s_q_head] = (uint8_t)text[i];
         s_q_head = (s_q_head + 1u) % Q_SIZE;
     }
@@ -300,7 +352,9 @@ static int queue_cmd(uint8_t flags, const char *text)
 static void queue_clear(void) { s_q_head = s_q_tail = 0; s_busy = 0; }
 
 /* Start the next queued command if none is in flight and no reboot hold-off
- * (s_hold_until) is active. Called once per bt_poll(). */
+ * (s_hold_until) is active. Called once per bt_poll().
+ * 若没有命令正在执行且重启等待期（s_hold_until）未生效，则发送队列中的下一条
+ * 命令。每次 bt_poll() 调用一次。 */
 static void send_next(void)
 {
     uint32_t now = now_ms();
@@ -315,7 +369,7 @@ static void send_next(void)
         if (i + 1u < sizeof s_cur) s_cur[i++] = c;
     }
     s_cur[i] = 0;
-    if ((s_cur_flags & CF_REMOTE) && s_gatt != 3u) return;      /* the phone left meanwhile */
+    if ((s_cur_flags & CF_REMOTE) && s_gatt != 3u) return;      /* the phone left meanwhile / 手机在此期间已断开 */
     if (s_cur_flags & CF_ROUTE) s_route_t = now;
     s_busy = 1;
     s_cur_t = now;
@@ -331,13 +385,13 @@ static void cfg_start(void);
 static void cfg_rest(void)
 {
     char b[48];
-    queue_cmd(0, "AT+HFPSR=48000");          /* voice at 48 kHz on I2S too: one clock for everything */
-    queue_cmd(0, "AT+HFPCFG=1");             /* reconnect after a drop; no echo cancel (practice wants the raw mic) */
-    queue_cmd(0, "AT+AUTOCONN=0");           /* the STM32 decides when to connect (setting bt_auto_connect) */
-    queue_cmd(0, "AT+TPMODE=0");             /* keep AT commands working while the phone is connected */
+    queue_cmd(0, "AT+HFPSR=48000");          /* voice at 48 kHz on I2S too: one clock for everything / 语音在 I2S 上也用 48 kHz：所有功能共用一个时钟 */
+    queue_cmd(0, "AT+HFPCFG=1");             /* reconnect after a drop; no echo cancel (practice wants the raw mic) / 断线后重连；不做回声消除（练习功能需要原始麦克风信号） */
+    queue_cmd(0, "AT+AUTOCONN=0");           /* the STM32 decides when to connect (setting bt_auto_connect) / 由 STM32 决定何时连接（设置项 bt_auto_connect） */
+    queue_cmd(0, "AT+TPMODE=0");             /* keep AT commands working while the phone is connected / 手机连接期间仍保持 AT 命令可用 */
     snprintf(b, sizeof b, "AT+NAME=%s,0", s_name);   queue_cmd(0, b);
     snprintf(b, sizeof b, "AT+LENAME=%s,0", s_name); queue_cmd(0, b);
-    queue_cmd(0, "AT+A2DPSTAT");             /* sync our state with the module's */
+    queue_cmd(0, "AT+A2DPSTAT");             /* sync our state with the module's / 把我们的状态与模块同步 */
     queue_cmd(0, "AT+HFPSTAT");
     queue_cmd(CF_READY, "AT+GATTSTAT");
 }
@@ -356,15 +410,16 @@ static void cfg_start(void)
     cfg_next_check();
 }
 
-/* the CF_CHECK query finished: compare and go on */
+/* the CF_CHECK query finished: compare and go on
+ * CF_CHECK 查询完成：比较结果并继续 */
 static void cfg_check_done(void)
 {
     if (s_check_seen != k_checks[s_check].want && s_cfg_tries < MAX_CFG_TRIES) {
         BTLOG("%s is %ld, setting %s", k_checks[s_check].query, (long)s_check_seen, k_checks[s_check].set);
         s_cfg_tries++;
-        if (s_check == 0) queue_cmd(CF_REBOOT, k_checks[s_check].set);        /* PROFILE restarts by itself */
+        if (s_check == 0) queue_cmd(CF_REBOOT, k_checks[s_check].set);        /* PROFILE restarts by itself / PROFILE 会自行重启 */
         else { queue_cmd(0, k_checks[s_check].set); queue_cmd(CF_REBOOT, "AT+REBOOT"); }
-        s_check = 0xFF;                                                     /* config restarts after the reboot */
+        s_check = 0xFF;                                                     /* config restarts after the reboot / 重启后重新开始配置 */
         return;
     }
     s_check++;
@@ -397,16 +452,19 @@ static void report_state(void)
     emit(BT_EVT_STATE, &st, (uint8_t)sizeof st);
 }
 
-/* Ask the module for the audio route that matches the wanted mode. */
+/* Ask the module for the audio route that matches the wanted mode.
+ * 请求模块切换到与期望模式相符的音频路由。 */
 static void apply_route(void)
 {
-    if (s_a2dp < 3u && s_hfp < 3u) return;                  /* nothing connected */
+    if (s_a2dp < 3u && s_hfp < 3u) return;                  /* nothing connected / 没有任何连接 */
     uint8_t want = s_mode_want == LINK_MODE_HFP ? 2u : s_mode_want == LINK_MODE_A2DP ? 1u : 0u;
     if (want == s_audmode) return;
-    if (s_audmode != 0u && want != 0u) queue_cmd(CF_ROUTE, "AT+AUDROUTE=0");   /* the guide always starts from 0 */
+    if (s_audmode != 0u && want != 0u) queue_cmd(CF_ROUTE, "AT+AUDROUTE=0");   /* the guide always starts from 0 / 指南中总是从 0 开始 */
     queue_cmd(CF_ROUTE, want == 2u ? "AT+AUDROUTE=2" : want == 1u ? "AT+AUDROUTE=1" : "AT+AUDROUTE=0");
     /* Remember what we asked for. "+AUDMODE=<n>" (sent by some firmware
-     * versions, not listed in AT manual 6.2) overwrites it when it comes. */
+     * versions, not listed in AT manual 6.2) overwrites it when it comes.
+     * 记住我们请求的路由。"+AUDMODE=<n>"（部分固件版本会发送，AT 手册 6.2 中
+     * 未列出）到来时会覆盖它。 */
     s_audmode = want;
 }
 
@@ -415,10 +473,10 @@ static int route_is_ours(void) { return now_ms() - s_route_t < ROUTE_OWN_MS; }
 static void key(uint8_t is_hfp, uint8_t code)
 {
     uint32_t now = now_ms();
-    if (now - s_key_t < KEY_DEDUP_MS) return;               /* +PLAYSTAT and +A2DPSTAT of one press */
+    if (now - s_key_t < KEY_DEDUP_MS) return;               /* +PLAYSTAT and +A2DPSTAT of one press / 同一次按键的 +PLAYSTAT 与 +A2DPSTAT */
     s_key_t = now;
     if (is_hfp) { emit(BT_EVT_HFP_KEY, &code, 1); }
-    else { uint8_t p[2] = { code, 1 }; emit(BT_EVT_AVRC_KEY, p, 2); }   /* the app ends the press itself */
+    else { uint8_t p[2] = { code, 1 }; emit(BT_EVT_AVRC_KEY, p, 2); }   /* the app ends the press itself / 由应用自行结束这次按键 */
 }
 
 /* ======================================================== line parser == */
@@ -436,25 +494,26 @@ static void on_remote_message(void)
 static void on_scan_line(const char *line)
 {
     char f[24];
-    if (!strcmp(line, "+SCAN=E")) {                         /* scan finished */
+    if (!strcmp(line, "+SCAN=E")) {                         /* scan finished / 扫描结束 */
         s_scanning = 0;
         uint8_t found = s_best_mac[0] != 0;
         if (found) {
             char b[32];
             snprintf(b, sizeof b, "AT+A2DPCONN=%s", s_best_mac);
-            queue_cmd(0, b);                                /* HFP and AVRCP follow automatically */
+            queue_cmd(0, b);                                /* HFP and AVRCP follow automatically / HFP 和 AVRCP 会自动跟随连接 */
             s_connecting = 1;
             s_connect_t = now_ms();
         }
         emit(BT_EVT_SCAN_DONE, &found, 1);
         return;
     }
-    /* +SCAN=<idx>,<rssi>,<addr type>,<MAC>,<name>,<class of device> */
+    /* +SCAN=<idx>,<rssi>,<addr type>,<MAC>,<name>,<class of device>
+     * 格式：序号、信号强度（RSSI）、地址类型、MAC、名称、设备类别（class of device） */
     int rssi = field(line, 1, f, sizeof f) ? atoi(f) : -127;
     char mac[16], cod[12];
     if (!field(line, 3, mac, sizeof mac) || strlen(mac) != 12u || !field(line, 5, cod, sizeof cod)) return;
     uint32_t c = (uint32_t)strtoul(cod, 0, 16);
-    uint32_t major = (c >> 8) & 0x1Fu;                      /* Bluetooth assigned numbers: 4 = Audio/Video */
+    uint32_t major = (c >> 8) & 0x1Fu;                      /* Bluetooth assigned numbers: 4 = Audio/Video / 蓝牙分配号码（assigned numbers）：4 = 音频/视频 */
     if (major == 4u && rssi > s_best_rssi) {
         s_best_rssi = rssi;
         memcpy(s_best_mac, mac, 13);
@@ -467,7 +526,7 @@ static void on_line(const char *line)
     s_last_rx = now_ms();
     if (s_log) BTLOG("< %s", line);
 
-    /* ---- answers to the command in flight ---- */
+    /* ---- answers to the command in flight / 对当前正在执行命令的应答 ---- */
     if (!strcmp(line, "OK") || starts(line, "ERR")) {
         if (!s_busy) return;
         s_busy = 0;
@@ -477,7 +536,7 @@ static void on_line(const char *line)
         if (s_cur_flags & CF_READY) {
             s_ready = 1;
             s_cfg_tries = 0;
-            s_last_ping = now_ms();                         /* the state was just read */
+            s_last_ping = now_ms();                         /* the state was just read / 状态刚刚读取过 */
             BTLOG("module ready: %s", s_ver[0] ? s_ver : "(no version)");
             emit(BT_EVT_READY, s_ver, (uint8_t)strlen(s_ver));
             apply_route();
@@ -485,25 +544,25 @@ static void on_line(const char *line)
         return;
     }
 
-    /* ---- values asked for by the configuration ---- */
+    /* ---- values asked for by the configuration / 配置流程所查询的值 ---- */
     if (s_busy && (s_cur_flags & CF_CHECK) && s_check < N_CHECKS && starts(line, k_checks[s_check].key)) {
         s_check_seen = value_after(line, k_checks[s_check].key);
         return;
     }
     if (starts(line, "+VER=")) { strncpy(s_ver, line + 5, sizeof s_ver - 1u); return; }
-    if (starts(line, "+PWRSTAT=1") && !s_booting) {     /* restarted on its own (brown-out, crash) */
+    if (starts(line, "+PWRSTAT=1") && !s_booting) {     /* restarted on its own (brown-out, crash) / 模块自行重启了（欠压、崩溃） */
         BTERR("module restarted: configuring again");
         queue_clear();
         s_a2dp = s_hfp = s_hfp_audio = s_gatt = s_audmode = 0;
         s_ready = 0;
-        s_booting = 1;                                  /* AT manual 4.1.1: no commands while it boots */
+        s_booting = 1;                                  /* AT manual 4.1.1: no commands while it boots / AT 手册 4.1.1：启动期间不能发送命令 */
         s_boot_at = now_ms() + BOOT_WAIT_MS;
         report_state();
         return;
     }
     if (starts(line, "+SCAN=")) { on_scan_line(line); report_state(); return; }
 
-    /* ---- connection states ---- */
+    /* ---- connection states / 连接状态 ---- */
     int32_t v;
     if ((v = value_after(line, "+A2DPSTAT=")) >= 0) {
         uint8_t was = s_a2dp;
@@ -513,14 +572,14 @@ static void on_line(const char *line)
         if (was == 4u && v == 5 && !route_is_ours()) key(0, AVRC_KEY_PLAY);
         if (v < 3 && was >= 3) s_audmode = s_hfp >= 3u ? s_audmode : 0u;
     } else if ((v = value_after(line, "+HFPSTAT=")) >= 0) {
-        s_hfp = (uint8_t)(v >= 3 ? 3 : v);                  /* 4..10 are call states: still "connected" */
+        s_hfp = (uint8_t)(v >= 3 ? 3 : v);                  /* 4..10 are call states: still "connected" / 4..10 是通话状态：仍算"已连接" */
         if (v >= 3) s_connecting = 0;
     } else if ((v = value_after(line, "+HFPAUDIO=")) >= 0) {
         uint8_t was = s_hfp_audio;
         s_hfp_audio = (uint8_t)(v != 0);
         if (was && !v && s_mode_want == LINK_MODE_HFP && !route_is_ours()) {
-            key(1, HFP_KEY_HANGUP);                         /* headset button ended the "call" */
-            s_reopen_voice = 1;                             /* practice still needs the mic */
+            key(1, HFP_KEY_HANGUP);                         /* headset button ended the "call" / 耳机按键结束了"通话" */
+            s_reopen_voice = 1;                             /* practice still needs the mic / 练习仍需要麦克风 */
             s_reopen_at = now_ms() + 600u;
         }
     } else if ((v = value_after(line, "+AUDMODE=")) >= 0) {
@@ -545,7 +604,7 @@ static void on_line(const char *line)
     } else {
         for (unsigned i = 0; k_key_lines[i].line; i++)
             if (!strcmp(line, k_key_lines[i].line)) { key(k_key_lines[i].is_hfp, k_key_lines[i].key); return; }
-        if (!s_log && line[0] == '+') BTLOG("unhandled: %s", line);   /* for bring-up: see docs/bt_module.md */
+        if (!s_log && line[0] == '+') BTLOG("unhandled: %s", line);   /* for bring-up: see docs/bt_module.md / 用于调试上电：见 docs/bt_module.md */
         return;
     }
     report_state();
@@ -553,10 +612,13 @@ static void on_line(const char *line)
 
 /* Line assembler, fed one received byte at a time. Lines end with "\r\n";
  * after a "+GATTDATA=<n>," / "+SPPDATA=<n>," header the next n bytes are raw
- * payload and are counted down in s_raw_left instead of being parsed. */
+ * payload and are counted down in s_raw_left instead of being parsed.
+ * 行组装器，每次送入一个收到的字节。行以 "\r\n" 结尾；在 "+GATTDATA=<n>," /
+ * "+SPPDATA=<n>," 头之后，接下来的 n 个字节是原始负载，不做解析，而是在
+ * s_raw_left 中递减计数。 */
 static void rx_byte(char c)
 {
-    if (s_raw_left) {                                       /* +GATTDATA payload */
+    if (s_raw_left) {                                       /* +GATTDATA payload / +GATTDATA 负载 */
         s_raw_left--;
         if (s_raw_gatt && remote_decoder_feed(&s_dec, c)) on_remote_message();
         return;
@@ -569,16 +631,18 @@ static void rx_byte(char c)
         return;
     }
     if (s_line_n < LINE_MAX - 1u) s_line[s_line_n++] = c;
-    else s_line_n = LINE_MAX - 1u;                          /* keep the start of an over-long line */
+    else s_line_n = LINE_MAX - 1u;                          /* keep the start of an over-long line / 过长的行保留其开头部分 */
     /* "+GATTDATA=<len>," or "+SPPDATA=<len>,": the next <len> bytes are data,
-     * which may contain any character, so they bypass the line assembler. */
+     * which may contain any character, so they bypass the line assembler.
+     * "+GATTDATA=<len>," 或 "+SPPDATA=<len>,"：接下来的 <len> 个字节是数据，可能
+     * 包含任意字符，因此绕过行组装器。 */
     if (c == ',') {
         s_line[s_line_n] = 0;
         int gatt = starts(s_line, "+GATTDATA="), spp = starts(s_line, "+SPPDATA=");
         if (gatt || spp) {
             const char *num = strchr(s_line, '=') + 1;
             const char *comma = strchr(num, ',');
-            if (comma == s_line + s_line_n - 1) {           /* this ',' ends the length field */
+            if (comma == s_line + s_line_n - 1) {           /* this ',' ends the length field / 这个 ',' 结束了长度字段 */
                 long n = strtol(num, 0, 10);
                 if (n > 0 && n <= 1024) {
                     s_last_rx = now_ms();
@@ -594,7 +658,10 @@ static void rx_byte(char c)
 /* ============================================================== API == */
 /* Reset all state, set up the UART and pulse the module's RESET pin. Blocks
  * ~20 ms (reset pulse); configuration then runs in bt_poll() after BOOT_WAIT_MS.
- * Also called by bt_poll() when the module has been silent for DEAD_MS. */
+ * Also called by bt_poll() when the module has been silent for DEAD_MS.
+ * 复位所有状态，配置 UART，并在模块的 RESET 引脚上输出一个脉冲。阻塞约 20 ms
+ * （复位脉冲）；之后配置流程在 BOOT_WAIT_MS 后于 bt_poll() 中进行。
+ * 当模块静默超过 DEAD_MS 时，bt_poll() 也会调用它。 */
 void bt_init(const char *name)
 {
     strncpy(s_name, name && name[0] ? name : "AudioBuddy", sizeof s_name - 1u);
@@ -616,14 +683,17 @@ void bt_init(const char *name)
 }
 
 /* Main-loop worker: drain the RX DMA ring, run timeouts/keep-alive, send the
- * next command. Never blocks (except a full TX ring). `handler` gets events. */
+ * next command. Never blocks (except a full TX ring). `handler` gets events.
+ * 主循环工作函数：取空接收 DMA 环形缓冲区，处理超时/保活，发送下一条命令。从不
+ * 阻塞（发送环形缓冲区满时除外）。事件交给 `handler`。 */
 void bt_poll(bt_event_fn handler)
 {
     s_handler = handler;
     uint32_t now = now_ms();
 #if !defined(HOST_BUILD)
-    uint32_t head = RX_SIZE - DMA1_Stream5->NDTR;            /* DMA write position */
-    /* NDTR counts down from RX_SIZE; it reloads to RX_SIZE at the wrap, hence the check */
+    uint32_t head = RX_SIZE - DMA1_Stream5->NDTR;            /* DMA write position / DMA 写入位置 */
+    /* NDTR counts down from RX_SIZE; it reloads to RX_SIZE at the wrap, hence the check
+     * NDTR 从 RX_SIZE 开始递减；回绕时重新装载为 RX_SIZE，因此需要这个检查 */
     if (head >= RX_SIZE) head = 0;
     while (s_rx_tail != head) {
         char c = (char)s_rx[s_rx_tail];
@@ -631,10 +701,12 @@ void bt_poll(bt_event_fn handler)
         rx_byte(c);
     }
     /* Overrun (byte lost before the DMA took it): reading SR then DR clears ORE,
-     * the lost byte itself cannot be recovered. */
+     * the lost byte itself cannot be recovered.
+     * 溢出（字节在 DMA 取走之前丢失）：先读 SR 再读 DR 可清除 ORE，丢失的字节本身
+     * 无法恢复。 */
     if (USART2->SR & USART_SR_ORE) (void)USART2->DR;
 #endif
-    if (s_booting && (int32_t)(now - s_boot_at) >= 0) {       /* reset or reboot finished */
+    if (s_booting && (int32_t)(now - s_boot_at) >= 0) {       /* reset or reboot finished / 复位或重启完成 */
         s_booting = 0;
         queue_clear();
         cfg_start();
@@ -646,10 +718,12 @@ void bt_poll(bt_event_fn handler)
         if (s_cur_flags & CF_CHECK) cfg_check_done();
         if (s_cur_flags & CF_READY) { s_ready = 1; emit(BT_EVT_READY, s_ver, (uint8_t)strlen(s_ver)); }
     }
-    /* timeouts of scan / connect */
+    /* timeouts of scan / connect
+     * 扫描 / 连接超时 */
     if (s_scanning && now - s_scan_t > SCAN_TIMEOUT_MS) { queue_cmd(0, "AT+SCAN=0"); s_scanning = 0; uint8_t f = 0; emit(BT_EVT_SCAN_DONE, &f, 1); report_state(); }
     if (s_connecting && now - s_connect_t > CONNECT_TIMEOUT_MS) { s_connecting = 0; report_state(); }
-    /* HFP did not come up with A2DP: connect it ourselves (the headset mic needs it) */
+    /* HFP did not come up with A2DP: connect it ourselves (the headset mic needs it)
+     * HFP 没有随 A2DP 一起连上：由我们自己连接（耳机麦克风需要它） */
     if (!s_hfp_checked && s_a2dp >= 3u && now - s_a2dp_up_t > HFP_CHECK_MS) {
         s_hfp_checked = 1;
         if (s_hfp < 2u && s_peer_mac[0]) { char b[32]; snprintf(b, sizeof b, "AT+HFPCONN=%s", s_peer_mac); queue_cmd(0, b); }
@@ -675,13 +749,13 @@ void bt_pair(void)
     s_peer_name[0] = 0;
     s_scanning = 1;
     s_scan_t = now_ms();
-    queue_cmd(0, "AT+SCAN=1");                              /* 1 = Classic (BR/EDR) devices */
+    queue_cmd(0, "AT+SCAN=1");                              /* 1 = Classic (BR/EDR) devices / 1 = 经典蓝牙（BR/EDR）设备 */
     report_state();
 }
 
 void bt_connect_last(void)
 {
-    queue_cmd(0, "AT+A2DPCONN");                            /* no address: the last device */
+    queue_cmd(0, "AT+A2DPCONN");                            /* no address: the last device / 不带地址：连接上一次的设备 */
     s_connecting = 1;
     s_connect_t = now_ms();
     report_state();
@@ -700,7 +774,7 @@ void bt_set_mode(uint8_t mode)
 void bt_resume_stream(void)
 {
     if (s_mode_want == LINK_MODE_A2DP && s_a2dp >= 3u && s_a2dp != 5u) {
-        queue_cmd(CF_ROUTE, "AT+AUDROUTE=0");           /* re-start the (paused) music route */
+        queue_cmd(CF_ROUTE, "AT+AUDROUTE=0");           /* re-start the (paused) music route / 重新启动（已暂停的）音乐路由 */
         queue_cmd(CF_ROUTE, "AT+AUDROUTE=1");
         s_audmode = 1;
     }
@@ -736,12 +810,13 @@ void        bt_raw(const char *at) { queue_cmd(0, at); }
 void        bt_log_lines(int on)   { s_log = (uint8_t)(on != 0); }
 
 /* Debug pass-through USART1 <-> USART2 with interrupts off. NEVER returns:
- * the board must be reset to leave. */
+ * the board must be reset to leave.
+ * 调试直通 USART1 <-> USART2，期间关闭中断。"永不"返回：必须复位板子才能退出。 */
 void bt_bridge(void)
 {
 #if !defined(HOST_BUILD)
     LOGI("bt", "bridge: debug UART <-> module UART at %u baud. Reset the board to leave.", (unsigned)BT_UART_BAUD);
-    delay_ms(100);                                           /* let the log drain */
+    delay_ms(100);                                           /* let the log drain / 等待日志输出完毕 */
     __disable_irq();
     DMA1_Stream5->CR &= ~DMA_SxCR_EN;
     USART2->CR3 = BT_FLOW_BITS;

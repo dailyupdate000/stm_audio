@@ -19,6 +19,23 @@ Two kinds of pictures:
    hand-written helpers below.
 
 Only the Python standard library is used, so this runs offline anywhere.
+
+gen_pictures.py —— 绘制 docs/images/ 中的图片（SVG，无依赖）。
+
+    python tools/docs/gen_pictures.py            # 写出 docs/images/*.svg
+
+两类图片：
+
+1. OLED 屏幕（screen_*.svg）。一个 128x64 的小帧缓冲区，其绘图调用与
+   firmware/stm32/src/bsp/oled.c 相同（text、hline、rect、invert、progress），
+   并使用从 bsp/font5x7.h 读取的*真实*字体。坐标从 app/ui.c 复制而来，因此
+   图片展示的就是显示屏的真实样子。如果你修改了 ui.c 中的某个界面，请修改
+   这里对应的函数并重新运行本脚本。
+
+2. 解释某个概念的示意图（间隔模式、短语选择、语调、莱特纳复习、字幕索引、
+   手机结果页、U盘相关图片 usb_*.svg）。由下面手写的辅助函数绘制的普通 SVG。
+
+只使用 Python 标准库，因此可以在任何地方离线运行。
 """
 import math
 import os
@@ -39,14 +56,15 @@ OK = "#1a7f37"
 BAD = "#cf222e"
 WARN = "#9a6700"
 PURPLE = "#8250df"
-OLED_ON = "#9be7ff"        # light blue OLED pixels
+OLED_ON = "#9be7ff"        # light blue OLED pixels / 浅蓝色 OLED 像素
 OLED_OFF = "#0b1220"
 FONT = "font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"
 
 
 # ============================================================ OLED model ==
 def load_font():
-    """Parse k_font5x7[95][5] from font5x7.h: column-major, bit 0 = top row."""
+    """Parse k_font5x7[95][5] from font5x7.h: column-major, bit 0 = top row.
+    从 font5x7.h 解析 k_font5x7[95][5]：按列存储，bit 0 = 最上面一行。"""
     src = open(FONT_H, encoding="utf-8").read()
     body = src[src.index("k_font5x7"):]
     groups = re.findall(r"\{\s*(0x[0-9A-Fa-f]{2})\s*,\s*(0x[0-9A-Fa-f]{2})\s*,\s*(0x[0-9A-Fa-f]{2})\s*,"
@@ -61,7 +79,8 @@ W, H = 128, 64
 
 
 class Oled:
-    """Same primitives as bsp/oled.c, on a Python frame buffer."""
+    """Same primitives as bsp/oled.c, on a Python frame buffer.
+    与 bsp/oled.c 相同的绘图原语，作用于 Python 帧缓冲区。"""
 
     def __init__(self):
         self.px = [[0] * W for _ in range(H)]
@@ -134,7 +153,8 @@ class Oled:
         self.hline(0, 9, W)
 
     def wrapped(self, s, y, max_lines, cols=21):
-        """Same algorithm as draw_wrapped() in ui.c."""
+        """Same algorithm as draw_wrapped() in ui.c.
+        与 ui.c 中 draw_wrapped() 相同的算法。"""
         lines = 0
         while s and lines < max_lines:
             s = s.lstrip(" ")
@@ -153,7 +173,8 @@ class Oled:
         return lines
 
     def svg(self, caption=None, scale=4):
-        """The display in a dark bezel. Pixels are merged into runs per row."""
+        """The display in a dark bezel. Pixels are merged into runs per row.
+        带深色边框的显示屏。每行的像素被合并为连续段。"""
         pad = 14
         cap_h = 26 if caption else 0
         sw, sh = W * scale + 2 * pad, H * scale + 2 * pad + cap_h
@@ -186,11 +207,13 @@ def esc(s):
 
 # ================================================================ screens ==
 # Example data shared by the screens: an English listening exercise.
+# 各界面共用的示例数据：一段英语听力练习。
 LINE_TEXT = "Excuse me, is this the right train to the airport?"
 
 
 def screen_player_subtitles():
-    """draw_player_subtitles() in ui.c."""
+    """draw_player_subtitles() in ui.c.
+    对应 ui.c 中的 draw_player_subtitles()。"""
     o = Oled()
     o.status_bar("BT W", "82%")
     o.wrapped(LINE_TEXT, 12, 3)
@@ -201,7 +224,8 @@ def screen_player_subtitles():
 
 
 def screen_gap():
-    """Player with subtitles while gap mode waits for the user (draw_gap)."""
+    """Player with subtitles while gap mode waits for the user (draw_gap).
+    间隔模式等待用户跟读时带字幕的播放器界面（draw_gap）。"""
     o = screen_player_subtitles()
     o.rect(0, 55, W, 9, 1, 0)
     x = o.text(0, 56, "Repeat now") + 4
@@ -210,7 +234,8 @@ def screen_gap():
 
 
 def screen_practice_line():
-    """Practice, LISTEN state, phrase taken from a subtitle line."""
+    """Practice, LISTEN state, phrase taken from a subtitle line.
+    练习，LISTEN（聆听）状态，短语取自一行字幕。"""
     o = Oled()
     o.title("Line 72.4s")
     o.text(W - o.width("0.85x"), 0, "0.85x")
@@ -221,22 +246,24 @@ def screen_practice_line():
 
 
 def example_result():
-    """A plausible result: one wrong word, one missing syllable, question ending."""
+    """A plausible result: one wrong word, one missing syllable, question ending.
+    一个合理的结果：一个错词、一个漏掉的音节、疑问句结尾。"""
     tl = [0] * 64
-    for b in range(0, 4): tl[b] = 4                    # pause before speech
-    for b in range(22, 30): tl[b] = 1                  # wrong word
-    for b in range(44, 48): tl[b] = 2                  # missing syllable
+    for b in range(0, 4): tl[b] = 4                    # pause before speech / 说话前的停顿
+    for b in range(22, 30): tl[b] = 1                  # wrong word / 错词
+    for b in range(44, 48): tl[b] = 2                  # missing syllable / 漏掉的音节
     for b in range(60, 64): tl[b] = 4
     # melody in half-semitones relative to the speaker's median
+    # 旋律，单位为相对于说话人中位音高的半个半音
     ref, usr = [], []
     for k in range(64):
         t = k / 63
         if k < 4 or k >= 60:
             ref.append(None); usr.append(None); continue
-        base = 7 * math.sin(t * 11) + (4 if t < .3 else 0)              # word stress
-        if t > .72:                                                      # the ending
-            ref.append(min(20, base + 22 * (t - .72) / .25))             # question: rises
-            usr.append(max(-20, base * .8 - 14 * (t - .72) / .25))       # spoken as a statement
+        base = 7 * math.sin(t * 11) + (4 if t < .3 else 0)              # word stress / 单词重音
+        if t > .72:                                                      # the ending / 句尾
+            ref.append(min(20, base + 22 * (t - .72) / .25))             # question: rises / 疑问句：上扬
+            usr.append(max(-20, base * .8 - 14 * (t - .72) / .25))       # spoken as a statement / 说成了陈述句
         else:
             ref.append(base)
             usr.append(base * .8 + 1.5)
@@ -244,7 +271,8 @@ def example_result():
 
 
 def screen_practice_result():
-    """draw_practice() RESULT state, words view."""
+    """draw_practice() RESULT state, words view.
+    draw_practice() 的 RESULT（结果）状态，单词视图。"""
     o = Oled()
     o.title("Line 72.4s")
     o.text(W - o.width("0.85x"), 0, "0.85x")
@@ -261,7 +289,7 @@ def screen_practice_result():
         elif k == 2:
             for j in range(0, 9, 2): o.pixel(x + (1 if j & 2 else 0), y + j)
         elif k == 3: o.rect(x, y + 2, 2, 5, 1)
-    o.hline(44, y + 11, 17)                             # selected segment underline
+    o.hline(44, y + 11, 17)                             # selected segment underline / 选中片段的下划线
     o.text(0, 46, "1/2 wrong 0.9s")
     o.text(0, 56, "REC:hear 2x:mine")
     return o
@@ -269,7 +297,9 @@ def screen_practice_result():
 
 def screen_practice_words():
     """draw_practice() RESULT state with subtitle words (draw_result_words()):
-    wrong words inverted, the selected error underlined. Same wrapping as ui.c."""
+    wrong words inverted, the selected error underlined. Same wrapping as ui.c.
+    draw_practice() 带字幕单词的 RESULT（结果）状态（draw_result_words()）：
+    错词反色显示，选中的错误加下划线。换行方式与 ui.c 相同。"""
     o = Oled()
     o.title("Line 72.4s")
     o.text(W - o.width("0.85x"), 0, "0.85x")
@@ -279,7 +309,7 @@ def screen_practice_words():
     o.text(W - o.width("mel 48"), 12, "mel 48")
     t = "Where is the station? It's next to the bank."
     bad, sel = {"station?", "bank."}, "station?"
-    lines, p, cols = [], 0, 21                         # greedy wrap as in ui.c
+    lines, p, cols = [], 0, 21                         # greedy wrap as in ui.c / 与 ui.c 相同的贪心换行
     while p < len(t):
         while p < len(t) and t[p] == " ": p += 1
         if p >= len(t): break
@@ -303,7 +333,8 @@ def screen_practice_words():
 
 
 def screen_melody():
-    """draw_melody() in ui.c."""
+    """draw_melody() in ui.c.
+    对应 ui.c 中的 draw_melody()。"""
     o = Oled()
     o.title("Melody 48")
     o.text(W - o.width("words 74"), 0, "words 74")
@@ -333,19 +364,21 @@ def screen_melody():
 
 
 def screen_review():
-    """draw_review() in ui.c."""
+    """draw_review() in ui.c.
+    对应 ui.c 中的 draw_review()。"""
     o = Oled()
     o.title("Review: 4 due")
     rows = [("unit3.mp3", "1:12", 41, 0), ("unit3.mp3", "2:05", 58, 0),
             ("podcast", "0:44", 66, 1), ("unit1.mp3", "0:12", 83, 3)]
     for i, (n, t, s, b) in enumerate(rows):
-        n = n.rsplit(".", 1)[0]                                  # extension removed
+        n = n.rsplit(".", 1)[0]                                  # extension removed / 去掉扩展名
         o.row(i, f"{n:<7.7} {t:>5.5} {s:>3} B{b}", i == 0)      # "%-7.7s %5.5s %3u B%u"
     return o
 
 
 def screen_usb():
-    """draw_usb() in ui.c: the computer has the card."""
+    """draw_usb() in ui.c: the computer has the card.
+    对应 ui.c 中的 draw_usb()：存储卡由电脑使用。"""
     o = Oled()
     o.title("USB drive  *")
     o.center(14, "Copy files on the PC")
@@ -357,10 +390,11 @@ def screen_usb():
 
 
 def screen_settings():
-    """Settings list with the new entries."""
+    """Settings list with the new entries.
+    包含新条目的设置列表。"""
     o = Oled()
     o.title("Settings")
-    rows = [f"{lab:<13} {val}" for lab, val in            # "%-13s %s" as in ui.c
+    rows = [f"{lab:<13} {val}" for lab, val in            # "%-13s %s" as in ui.c / 与 ui.c 中相同
             [("Beep", "off"), ("Melody check", "on"), ("Gap mode", "on"), ("Gap length %", "120"), ("Subtitles", "on")]]
     for i, r in enumerate(rows):
         o.row(i, r, i == 2)
@@ -416,14 +450,15 @@ class Svg:
 
 
 def diagram_gap_mode():
-    """Listen - pause - repeat, on a time axis."""
+    """Listen - pause - repeat, on a time axis.
+    聆听 - 暂停 - 跟读，画在时间轴上。"""
     s = Svg(860, 300)
     s.text(20, 32, "Gap mode: the player stops after every phrase so you can repeat it", 18, INK, weight="600")
     s.text(20, 56, "pause = phrase length × Gap length % + 0.5 s  (default 120 %, limited to 1…20 s)", 13, MUTED)
     y, x = 110, 30
     seq = [("phrase 1", 2.0, "p"), ("you repeat", 2.9, "g"), ("phrase 2", 1.4, "p"),
            ("you", 2.2, "g"), ("phrase 3", 2.6, "p"), ("you repeat", 3.6, "g")]
-    k = 50                                              # px per second
+    k = 50                                              # px per second / 每秒的像素数
     for label, sec, kind in seq:
         w = sec * k
         if kind == "p":
@@ -445,7 +480,8 @@ def diagram_gap_mode():
 
 
 def diagram_phrase_choice():
-    """Which phrase does PRACTICE take? (practice_start in app/practice.c)"""
+    """Which phrase does PRACTICE take? (practice_start in app/practice.c)
+    PRACTICE 会选取哪个短语？（app/practice.c 中的 practice_start）"""
     s = Svg(860, 330)
     s.text(20, 32, "Which phrase is practised when you press PRACTICE?", 18, INK, weight="600")
     qs = [("A-B range set?", "yes → practise A…B (max. 12 s)", "title “A-B”"),
@@ -470,7 +506,8 @@ def diagram_phrase_choice():
 
 
 def diagram_intonation():
-    """From voice to melody score."""
+    """From voice to melody score.
+    从语音到旋律得分。"""
     s = Svg(900, 480)
     s.text(20, 32, "Intonation (melody) check — practice/intonation.c", 18, INK, weight="600")
     steps = [("1  Pitch", ["YIN per 25 ms frame", "70…400 Hz, 0 = unvoiced", "stored as 1 byte"]),
@@ -485,6 +522,7 @@ def diagram_intonation():
             s.line(x + 160, 102, x + 178, 102, INK, 1.5, arrow=True)
         x += 176
     # example plot
+    # 示例曲线图
     px, py, pw, ph = 60, 190, 780, 200
     s.rect(px, py, pw, ph, BG, LINE, 6)
     mid = py + ph / 2
@@ -514,7 +552,8 @@ def diagram_intonation():
 
 
 def diagram_review():
-    """Leitner boxes."""
+    """Leitner boxes.
+    莱特纳盒。"""
     s = Svg(900, 360)
     s.text(20, 32, "Review list — spaced repetition with Leitner boxes (practice/review.c)", 18, INK, weight="600")
     s.text(20, 56, "Every practised phrase is in the history (stats.csv). Its box = how many times in a row you passed it.", 13, MUTED)
@@ -537,7 +576,8 @@ def diagram_review():
 
 
 def diagram_subtitle_index():
-    """How a subtitle file is indexed in 5 KB of RAM."""
+    """How a subtitle file is indexed in 5 KB of RAM.
+    如何在 5 KB RAM 中为字幕文件建立索引。"""
     s = Svg(900, 330)
     s.text(20, 32, "Subtitles in 5 KB of RAM — audio/subtitle.c", 18, INK, weight="600")
     s.box(20, 60, 230, 150, "unit3.srt / .vtt / .lrc", ["next to unit3.mp3", "any size", "read 256 bytes per", "main-loop pass"], "#f6f7f9")
@@ -553,7 +593,8 @@ def diagram_subtitle_index():
 
 
 def diagram_phone_result():
-    """Mock-up of the results card in tools/ble_remote/index.html."""
+    """Mock-up of the results card in tools/ble_remote/index.html.
+    tools/ble_remote/index.html 中结果卡片的示意图。"""
     s = Svg(460, 560)
     s.rect(10, 10, 440, 540, "#f6f7f9", LINE, 22)
     s.rect(30, 40, 400, 490, BG, LINE, 12)
@@ -601,6 +642,8 @@ def diagram_phone_result():
 # ================================================================ USB drive ==
 # Pictures for docs/usb_drive.md. Names of functions, files and pins are the
 # real ones in the firmware; if you rename something there, rename it here.
+# 用于 docs/usb_drive.md 的图片。函数、文件和引脚的名称与固件中的真实名称
+# 一致；如果你在固件中改了名，这里也要改。
 BLUE_BG = "#ddeafe"
 GREEN_BG = "#eef8f0"
 GREY_BG = "#f6f7f9"
@@ -609,14 +652,17 @@ RED_BG = "#ffebe9"
 
 
 def diagram_usb_system():
-    """Where each part of the USB drive runs (docs/usb_drive.md section 3)."""
+    """Where each part of the USB drive runs (docs/usb_drive.md section 3).
+    U盘功能的各部分分别在哪里运行（docs/usb_drive.md 第 3 节）。"""
     s = Svg(960, 450)
     s.text(20, 32, "USB drive: who does what", 18, INK, weight="600")
     s.text(20, 54, "The interrupt only moves 64-byte packets; the SD card is used only by the main loop.", 13, MUTED)
     # computer
+    # 电脑
     s.box(20, 90, 160, 190, "Computer (host)", ["Windows / macOS /", "Linux / Android", "", "built-in USB", "mass storage driver", "(no install)"],
           GREY_BG, LINE)
     # STM32 frame
+    # STM32 外框
     s.rect(270, 70, 480, 340, "#fbfcfd", MUTED, 10, 1.2, 'stroke-dasharray="6 4"')
     s.text(284, 92, "STM32F429 (PCB) / STM32F407 (Discovery)", 13, MUTED, weight="600")
     s.box(290, 105, 200, 62, "VBUS sense (GPIO)", ["PA8 (PCB) / PA9 (Discovery)", "debounced 50 ms"], YELLOW_BG, WARN)
@@ -629,9 +675,11 @@ def diagram_usb_system():
         "CBW -> SCSI command -> sd_read / sd_write 4 sectors -> CSW",
         "usb_enter() / usb_leave(): hand the card over and back"], GREEN_BG, OK)
     # right side
+    # 右侧
     s.box(790, 105, 150, 110, "FatFs + player", ["unmounted while", "the computer", "has the card"], GREY_BG, LINE)
     s.box(790, 285, 150, 110, "microSD card", ["SPI1, sdcard.c", "512-byte sectors"], YELLOW_BG, WARN)
     # cable
+    # 线缆
     s.line(180, 136, 288, 136, WARN, 2, arrow=True)
     s.text(234, 128, "VBUS 5 V", 12, WARN, "middle", "600")
     s.line(180, 214, 288, 214, ACCENT, 2, arrow=True)
@@ -639,6 +687,7 @@ def diagram_usb_system():
     s.text(234, 206, "D+ / D-", 12, ACCENT, "middle", "600")
     s.text(234, 252, "12 Mbit/s", 11, MUTED, "middle")
     # inside
+    # 内部
     s.line(490, 214, 528, 214, ACCENT, 1.8, arrow=True)
     s.line(630, 263, 630, 283, INK, 1.8, arrow=True)
     s.line(390, 167, 390, 183, MUTED, 1.2)
@@ -651,7 +700,8 @@ def diagram_usb_system():
 
 
 def diagram_usb_connect():
-    """Connect / disconnect states in usb_poll() (docs/usb_drive.md section 5)."""
+    """Connect / disconnect states in usb_poll() (docs/usb_drive.md section 5).
+    usb_poll() 中的连接 / 断开状态（docs/usb_drive.md 第 5 节）。"""
     s = Svg(940, 400)
     s.text(20, 32, "USB connection: from cable to drive and back", 18, INK, weight="600")
     s.text(20, 54, "usb_poll() in usb_otg.c, called on every main loop pass; nothing here blocks the player", 13, MUTED)
@@ -668,6 +718,7 @@ def diagram_usb_connect():
             s.add(f'<circle cx="{x + w + gap / 2}" cy="118" r="11" fill="{INK}"/>')
             s.text(x + w + gap / 2, 122.5, str(i + 1), 12, BG, "middle", "700")
     # way back
+    # 返回路径
     last_mid = x0 + 3 * (w + gap) + w / 2
     s.path(f"M{last_mid},182 L{last_mid},228 L{x0 + w / 2},228 L{x0 + w / 2},186", BAD, 2, dash="6 4", arrow=True)
     s.add(f'<circle cx="{(last_mid + x0 + w / 2) / 2}" cy="228" r="11" fill="{BAD}"/>')
@@ -682,7 +733,8 @@ def diagram_usb_connect():
 
 
 def diagram_usb_bot():
-    """One READ(10) over Bulk-Only Transport (docs/usb_drive.md section 7)."""
+    """One READ(10) over Bulk-Only Transport (docs/usb_drive.md section 7).
+    通过 Bulk-Only Transport 进行的一次 READ(10)（docs/usb_drive.md 第 7 节）。"""
     s = Svg(900, 520)
     s.text(20, 32, "One SCSI command over Bulk-Only Transport: READ(10) of 8 sectors", 18, INK, weight="600")
     s.text(20, 54, "Every command has the same three phases: command (CBW), data, status (CSW).", 13, MUTED)
@@ -724,7 +776,8 @@ def diagram_usb_bot():
 
 
 def diagram_usb_handover():
-    """Card ownership between player and computer (docs/usb_drive.md section 9)."""
+    """Card ownership between player and computer (docs/usb_drive.md section 9).
+    存储卡在播放器和电脑之间的归属（docs/usb_drive.md 第 9 节）。"""
     s = Svg(940, 470)
     s.text(20, 32, "One owner for the SD card: the player or the computer, never both", 18, INK, weight="600")
     s.text(20, 54, "app.c: usb_enter() / usb_leave(). Two file systems writing the same FAT would corrupt it.", 13, MUTED)
@@ -733,6 +786,7 @@ def diagram_usb_handover():
     s.box(710, 100, 210, 220, "USB mode", ["the computer owns the card", "screen \"USB drive\"", "", "volume, speed, timers,", "charging still work", "", "play / record / open file", "-> \"USB drive: eject first\""],
           GREEN_BG, OK, OK)
     # enter
+    # 进入
     s.line(232, 118, 706, 118, OK, 2.2, arrow=True)
     s.text(470, 110, "usb_enter(): the computer configured the device", 13, OK, "middle", "600")
     s.lines(260, 142, ["1  stop playback / practice / recording",
@@ -740,6 +794,7 @@ def diagram_usb_handover():
                        "3  msc_set_medium(1): computer gets 06/28/00 once, then the card",
                        "4  short vibration, USB screen"], 12, INK, gap=17)
     # leave
+    # 离开
     s.line(706, 238, 232, 238, ACCENT, 2.2, arrow=True)
     s.text(470, 230, "usb_leave(why)", 13, ACCENT, "middle", "600")
     s.lines(260, 262, ["1  msc_set_medium(0): computer gets 02/3A/00 from now on",
@@ -760,7 +815,8 @@ def diagram_usb_handover():
 
 
 def diagram_usb_wiring():
-    """USB wiring on the PCB and on the Discovery board (docs/usb_drive.md section 10)."""
+    """USB wiring on the PCB and on the Discovery board (docs/usb_drive.md section 10).
+    PCB 和 Discovery 板上的 USB 接线（docs/usb_drive.md 第 10 节）。"""
     s = Svg(1000, 500)
     s.text(20, 32, "USB wiring: PCB (left) and STM32F407G-DISC1 prototype (right)", 18, INK, weight="600")
     s.text(20, 54, "Sources: netlist.csv, GCT USB4105 drawing, USBLC6-2 datasheet, MB997 E01 schematic sheet 6, STMPS2141 datasheet", 12, MUTED)
@@ -836,8 +892,11 @@ def write(name, text):
 # ====================================================== USB keyboard / mouse ==
 # Pictures for docs/usb_keyboard.md. Function, file, pin and register names
 # are the real ones in the firmware and hardware files.
+# 用于 docs/usb_keyboard.md 的图片。函数、文件、引脚和寄存器的名称与固件
+# 及硬件文件中的真实名称一致。
 def diagram_usbkb_system():
-    """Who does what for a USB keyboard / mouse (docs/usb_keyboard.md section 4)."""
+    """Who does what for a USB keyboard / mouse (docs/usb_keyboard.md section 4).
+    USB 键盘 / 鼠标功能中各部分分别负责什么（docs/usb_keyboard.md 第 4 节）。"""
     s = Svg(980, 470)
     s.text(20, 32, "USB keyboard and mouse: who does what", 18, INK, weight="600")
     s.text(20, 54, "Audio Buddy is the USB host here: it powers the keyboard and asks it for key presses. All polled from the main loop.", 13, MUTED)
@@ -869,7 +928,8 @@ def diagram_usbkb_system():
 
 
 def diagram_usbkb_roles():
-    """Port roles and the 5 V sequence (docs/usb_keyboard.md section 3)."""
+    """Port roles and the 5 V sequence (docs/usb_keyboard.md section 3).
+    端口角色和 5 V 上电时序（docs/usb_keyboard.md 第 3 节）。"""
     s = Svg(980, 520)
     s.text(20, 32, "Port role and 5 V: drv/usb_port.c", 18, INK, weight="600")
     s.text(20, 54, "usb_port_poll() on every main loop pass decides who owns the USB port", 13, MUTED)
@@ -890,6 +950,7 @@ def diagram_usbkb_roles():
         "Host cable:  PCB  = TUSB320 ID pin (PD7) low: it found the adapter's Rd and attached as DFP (host)",
         "             Discovery = CN5 ID pin (PA10) low: a micro-USB OTG adapter ties ID to GND"], 13, INK, gap=20)
     # power timeline
+    # 电源时间线
     s.text(40, 340, "5 V sequence on the PCB (all pins' reset states = off / charging)", 14, INK, weight="600")
     rows = [("CHG_DIS  PD4", "high = charger off", 0, 640, OK), ("BOOST_EN  PD3", "high = TPS61023 on", 0, 640, ACCENT),
             ("VBUS_OUT_EN  PD2", "low = 5 V to the port", 60, 640, WARN)]
@@ -910,7 +971,8 @@ def diagram_usbkb_roles():
 
 
 def diagram_usbkb_enum():
-    """From plug-in to the first key press (docs/usb_keyboard.md section 5)."""
+    """From plug-in to the first key press (docs/usb_keyboard.md section 5).
+    从插入到第一次按键（docs/usb_keyboard.md 第 5 节）。"""
     s = Svg(900, 760)
     s.text(20, 32, "From plug-in to the first key press", 18, INK, weight="600")
     s.text(20, 54, "usb_host.c (port) and usb_hid.c (requests); each line = one control transfer: SETUP, data, status", 13, MUTED)
@@ -954,7 +1016,8 @@ def diagram_usbkb_enum():
 
 
 def diagram_usbkb_reports():
-    """Report bytes (docs/usb_keyboard.md section 6)."""
+    """Report bytes (docs/usb_keyboard.md section 6).
+    报告字节（docs/usb_keyboard.md 第 6 节）。"""
     s = Svg(940, 470)
     s.text(20, 32, "What the reports look like", 18, INK, weight="600")
     s.text(20, 54, "HID 1.11 appendix B: boot keyboard (8 bytes) and boot mouse (3 bytes); other mice describe their own layout", 13, MUTED)
@@ -990,7 +1053,8 @@ def diagram_usbkb_reports():
 
 
 def diagram_usbkb_keymap():
-    """Keyboard and mouse controls (docs/usb_keyboard.md section 7)."""
+    """Keyboard and mouse controls (docs/usb_keyboard.md section 7).
+    键盘和鼠标操作（docs/usb_keyboard.md 第 7 节）。"""
     s = Svg(1000, 520)
     s.text(20, 32, "Keyboard and mouse controls", 18, INK, weight="600")
     s.text(20, 54, "Yellow keys = the device buttons (click, double click, hold work the same).  Blue keys = act at once, repeat while held.", 13, MUTED)
@@ -1000,7 +1064,7 @@ def diagram_usbkb_keymap():
         s.text(x + w / 2, y + 20, cap, 13, INK, "middle", "700")
         s.text(x + w / 2, y + 37, act, 10, MUTED, "middle")
 
-    Y, B = (WARN, YELLOW_BG), (ACCENT, BLUE_BG)          # (border, fill)
+    Y, B = (WARN, YELLOW_BG), (ACCENT, BLUE_BG)          # (border, fill) / （边框, 填充）
     key(20, 80, 60, "Esc", "menu / back", *Y)
     key(90, 80, 60, "1", "speed 1.0x", *B)
     key(160, 80, 60, "- _", "volume -", *B)
@@ -1028,6 +1092,7 @@ def diagram_usbkb_keymap():
     key(650, 248, 60, "Right", "NEXT", *Y)
     s.text(510, 316, "Shift + Left / Right: jump back / forward", 11, MUTED)
     # mouse
+    # 鼠标
     mx, my = 790, 90
     s.path(f"M{mx},{my + 60} Q{mx},{my} {mx + 70},{my} Q{mx + 140},{my} {mx + 140},{my + 60} L{mx + 140},{my + 170} "
            f"Q{mx + 140},{my + 240} {mx + 70},{my + 240} Q{mx},{my + 240} {mx},{my + 170} Z", INK, 2, GREY_BG)

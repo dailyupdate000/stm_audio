@@ -4,6 +4,10 @@
  * It compiles the SAME C files as the STM32 firmware (HOST_BUILD), so what
  * you hear / measure here is what the device does. Use it to tune the speed
  * changer and the practice comparison with your own recordings.
+ * abtool —— 在 PC 上离线运行固件的音频算法。
+ * 它编译的是与 STM32 固件完全相同的 C 文件（HOST_BUILD），因此你在这里听到 /
+ * 测量到的就是设备实际的行为。可用自己的录音来调校变速器（变速不变调）和练习
+ * 比较算法。
  *
  *   abtool info     <file.wav|file.mp3>
  *   abtool decode   <in.mp3|in.wav> <out.wav>
@@ -12,6 +16,10 @@
  *   abtool compare  <reference> <attempt> [sensitivity] [ref_start_ms ref_end_ms]
  *
  * Build: powershell -File tests\host\build.ps1   -> build\host\abtool.exe
+ * 上面的命令依次为：info 显示文件信息，decode 解码为 WAV，stretch 变速（速度
+ * 0.5..2.0），phrases 列出句子边界，compare 比较参考录音与尝试录音（可选灵敏度
+ * 以及参考录音的起止时间 ms）。
+ * 构建：powershell -File tests\host\build.ps1   -> build\host\abtool.exe
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,7 +100,8 @@ static int cmd_stretch(const char *in, const char *out, float speed)
     return 0;
 }
 
-/* decode, mix to mono, resample to 16 kHz, optionally only [start_ms, end_ms) */
+/* decode, mix to mono, resample to 16 kHz, optionally only [start_ms, end_ms)
+ * 解码、混合为单声道、重采样到 16 kHz，可选只处理 [start_ms, end_ms) */
 static uint32_t features_of(const char *path, feat_frame_t *f, uint32_t cap, uint32_t start_ms, uint32_t end_ms)
 {
     if (open_src(path)) return 0;

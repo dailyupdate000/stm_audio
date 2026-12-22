@@ -20,6 +20,13 @@ compile check for both boards.
   → [README.zh-CN.md](README.zh-CN.md)
   * Heading ids written as `{#id}` (not supported by GitHub) are now
     `<a id="id"></a>`, so links such as `user_manual.md#usb-drive` work on GitHub.
+* **Chinese code comments.** Every comment in the firmware, tests and tools
+  (115 files) is now in English followed by Simplified Chinese. Only comments
+  changed: with the comments removed, the code is the same as before. The
+  PowerShell scripts are saved as UTF-8 with BOM so Windows PowerShell 5.1
+  reads them correctly. Keil shows the Chinese once its editor is set to
+  UTF-8 → [keil_setup.md](docs/keil_setup.md#2-open-and-build). The scatter
+  files (`keil/*.sct`) stay ASCII-only.
 * **USB drive.** Connected to a computer, the device shows the microSD card
   as a USB drive (mass storage; no driver needed). Playback stops and the
   position is saved while the computer has the card; eject (or unplug, or

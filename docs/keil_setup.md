@@ -22,6 +22,11 @@ the project (see [offline_setup.md](offline_setup.md)). Then use
 ## 2. Open and build
 
 1. Open `keil/AudioBuddy.uvprojx`.
+   The source comments are in English and Chinese and the files are UTF-8.
+   If the Chinese shows as garbled characters, set *Edit → Configuration →
+   Editor → Encoding* to **Encode in UTF-8 without signature** and reopen
+   the file. This only changes how the editor shows the text; the compiler
+   reads UTF-8 comments either way.
 2. If µVision says that a pack version is missing, open
    *Project → Manage → Select Software Packs*, untick "Use latest versions",
    and pick the CMSIS and STM32F4xx_DFP versions you have installed.

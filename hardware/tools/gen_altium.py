@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Generate the Altium Designer 15 import package for Audio Buddy.
+为 Audio Buddy 生成 Altium Designer 15 导入包。
 
 Reads the sources of truth (hardware/bom.csv, hardware/netlist.csv) plus
 hardware/altium/pin_map.csv (pin name -> pad number, each with its
 datasheet page) and writes into hardware/altium/:
+读取唯一可信来源（hardware/bom.csv、hardware/netlist.csv）以及
+hardware/altium/pin_map.csv（引脚名 -> 焊盘编号，每项都注明其数据手册页码），
+并写入 hardware/altium/：
 
   AudioBuddy.NET          Protel netlist (Protel 1 format, CRLF). Brought into
                           a PcbDoc with Project >> Show Differences (Advanced
@@ -19,15 +23,35 @@ datasheet page) and writes into hardware/altium/:
                           comma-separated, footprint names as in the netlist.
   report.txt              What the generator checked and what it could not map.
 
+各输出文件说明：
+  AudioBuddy.NET：Protel 网表（Protel 1 格式，CRLF）。通过 Project >> Show
+    Differences（高级模式：网表对比 PCB）>> Create Engineering Change Order
+    导入 PcbDoc；参见 hardware/altium/README.md。
+  AudioBuddy_board.dxf：板框、安装孔、天线禁布区和布局指引，AutoCAD R12 DXF，
+    单位为毫米，原点 = 板子左下角，Y 轴向上（顶视图）。
+  footprints.csv：网表用到的每个封装名称：封装类型、在 AD15 中如何制作、
+    网表需要的焊盘。
+  net_classes.csv：每个网络的网络类（来自 netlist.csv）。
+  bom_altium.csv：BOM，bom.csv 的每一行对应一行，位号以逗号分隔，
+    封装名称与网表中一致。
+  report.txt：生成器检查了什么，以及哪些内容无法映射。
+
 Format of the netlist, as written by Altium's own example script
 "ScripterProtelNetlist.pas" (Altium Designer examples, (c) 2004 Altium,
 procedures WriteComponent_Version1 / WriteNet_Version1):
     [ / designator / footprint / part type / 3 empty lines / ]
     ( / net name / DESIGNATOR-PIN lines / )
 and nets with fewer than 2 pins are left out, as that script does.
+网表格式与 Altium 自带示例脚本 "ScripterProtelNetlist.pas"（Altium Designer
+示例，(c) 2004 Altium，过程 WriteComponent_Version1 / WriteNet_Version1）
+所写的一致（格式见上）：元件块依次为位号、封装、器件类型和 3 个空行；
+网络块依次为网络名和若干 DESIGNATOR-PIN 行；与该脚本一样，少于 2 个引脚的
+网络会被省略。
 
 Standard library only; works offline.
 Usage:  py hardware/tools/gen_altium.py
+只使用标准库；可离线运行。
+用法：py hardware/tools/gen_altium.py
 """
 import csv
 import math
@@ -42,15 +66,22 @@ OUT = os.path.join(HW, "altium")
 # Board geometry: the same numbers as gen_kicad.py and hardware/README.md
 # ("PCB specification"). KiCad coordinates have Y down from the top-left
 # corner; the DXF uses Y up from the bottom-left corner: y_dxf = BH - y.
+# 板子几何尺寸：与 gen_kicad.py 和 hardware/README.md（"PCB specification"）
+# 中的数值相同。KiCad 坐标以左上角为原点、Y 轴向下；DXF 以左下角为原点、
+# Y 轴向上：y_dxf = BH - y。
 BW, BH, R = 65.0, 45.0, 3.0
-HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 41.5), (61.5, 41.5)]   # M2, 2.2 mm drill, 4.4 mm pad
-KEEPOUT = (57.0, 11.0, 65.0, 34.0)                              # x0, y0, x1, y1 (KiCad coords)
+HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 41.5), (61.5, 41.5)]   # M2, 2.2 mm drill, 4.4 mm pad / M2，钻孔 2.2 mm，焊盘 4.4 mm
+KEEPOUT = (57.0, 11.0, 65.0, 34.0)                              # x0, y0, x1, y1 (KiCad coords) / x0, y0, x1, y1（KiCad 坐标）
 
 # Footprint name used in the netlist for each "footprint" text of bom.csv,
 # and how to make it in AD15 (IPC Compliant Footprint Wizard families as
 # listed in the AD15.1 help, "IPC Compliant Footprint Wizard" page).
 # Passives get a prefix per kind, because the IPC land patterns for chip
 # resistors and chip capacitors differ.
+# bom.csv 中每个 "footprint" 文本在网表中使用的封装名称，以及在 AD15 中如何
+# 制作它（IPC Compliant Footprint Wizard 的封装系列，见 AD15.1 帮助中的
+# "IPC Compliant Footprint Wizard" 页面）。无源器件按种类加前缀，因为片式电阻
+# 和片式电容的 IPC 焊盘图形不同。
 FOOTPRINTS = {
     "LQFP-100_14x14mm_P0.5mm": ("LQFP100_14X14_P0.5", "IPC wizard: PQFP (14 x 14 mm body, 0.5 mm pitch, 100 leads)"),
     "SOT-223-3": ("SOT223", "IPC wizard: SOT223 (3 leads + tab)"),
@@ -85,8 +116,8 @@ FOOTPRINTS = {
     "Tantalum case B (3528) or 1206 polymer": ("CAP_3528_POL", "IPC wizard: MOLDED, capacitor, 3528 (case B); pad 1 = positive"),
     "TestPoint_Pad_D1.0mm": ("TP_1.0MM", "by hand: one 1.0 mm round SMD pad"),
 }
-CHIP = {"R": "RES", "C": "CAP", "FB": "FB"}          # 0402 / 0603 / 0805 parts
-NOT_ON_BOARD = {"LS1", "BT1", "H1", "H2", "H3", "H4"}  # off-board, or holes drawn in the DXF
+CHIP = {"R": "RES", "C": "CAP", "FB": "FB"}          # 0402 / 0603 / 0805 parts / 0402 / 0603 / 0805 器件
+NOT_ON_BOARD = {"LS1", "BT1", "H1", "H2", "H3", "H4"}  # off-board, or holes drawn in the DXF / 不在板上，或是在 DXF 中绘制的孔
 
 
 def expand(refs):
@@ -151,7 +182,7 @@ def write_netlist(parts, nets, pmap, rep):
             if pads:
                 used_map.add((ref, pin))
             elif not re.fullmatch(r"\d+", pin):
-                pads = [pin]                      # named pad: the footprint must use this designator
+                pads = [pin]                      # named pad: the footprint must use this designator / 命名焊盘：封装必须使用这个焊盘标识
                 if "-" in pin or "+" in pin:
                     raise SystemExit(f"{ref}.{pin}: '+'/'-' pad names clash with the DESIGNATOR-PIN syntax; map it in pin_map.csv")
             else:
@@ -209,7 +240,8 @@ def write_bom(parts):
 
 # ---------------------------------------------------------------- DXF (R12)
 class Dxf:
-    """Minimal AutoCAD R12 (AC1009) ASCII DXF writer: LINE, ARC, CIRCLE, TEXT."""
+    """Minimal AutoCAD R12 (AC1009) ASCII DXF writer: LINE, ARC, CIRCLE, TEXT.
+    最小化的 AutoCAD R12（AC1009）ASCII DXF 写入器：支持 LINE、ARC、CIRCLE、TEXT。"""
     def __init__(self):
         self.layers, self.ents, self.count = {}, [], 0
 
@@ -217,7 +249,7 @@ class Dxf:
         self.layers[name] = color
 
     def _g(self, *pairs):
-        self.count += 1                                     # one entity per call
+        self.count += 1                                     # one entity per call / 每次调用一个图元
         for code, val in pairs:
             self.ents.append(f"{code:>3}\n{val}")
 
@@ -225,7 +257,7 @@ class Dxf:
         self._g((0, "LINE"), (8, layer), (10, f"{x1:.4f}"), (20, f"{y1:.4f}"), (30, "0.0"),
                 (11, f"{x2:.4f}"), (21, f"{y2:.4f}"), (31, "0.0"))
 
-    def arc(self, layer, cx, cy, r, a0, a1):          # degrees, counter-clockwise from a0 to a1
+    def arc(self, layer, cx, cy, r, a0, a1):          # degrees, counter-clockwise from a0 to a1 / 单位为度，从 a0 逆时针到 a1
         self._g((0, "ARC"), (8, layer), (10, f"{cx:.4f}"), (20, f"{cy:.4f}"), (30, "0.0"),
                 (40, f"{r:.4f}"), (50, f"{a0:.4f}"), (51, f"{a1:.4f}"))
 
@@ -258,7 +290,8 @@ class Dxf:
 
 
 def zones():
-    """Placement guide rectangles, taken from gen_kicad.py so both stay equal."""
+    """Placement guide rectangles, taken from gen_kicad.py so both stay equal.
+    布局指引矩形，取自 gen_kicad.py，使两者保持一致。"""
     src = open(os.path.join(HERE, "gen_kicad.py"), encoding="utf-8").read()
     block = src[src.index("ZONES = ["):src.index("]\n", src.index("ZONES = ["))]
     return [(lab, float(x), float(y), float(w), float(h), layer)
@@ -267,7 +300,7 @@ def zones():
 
 def write_dxf():
     d = Dxf()
-    d.layer("0", 7)                                     # the standard layer every DXF has
+    d.layer("0", 7)                                     # the standard layer every DXF has / 每个 DXF 都有的标准图层
     d.layer("BOARD_OUTLINE", 7)
     d.layer("MOUNTING_HOLES", 3)
     d.layer("ANTENNA_KEEPOUT", 1)
@@ -275,6 +308,7 @@ def write_dxf():
     d.layer("PLACE_BOTTOM", 6)
     d.layer("NOTES", 8)
     # outline: 4 lines + 4 corner arcs sharing exact end points, closed
+    # 板框：4 条直线 + 4 段圆角弧，端点精确重合，形成闭合轮廓
     d.line("BOARD_OUTLINE", R, 0, BW - R, 0)
     d.arc("BOARD_OUTLINE", BW - R, R, R, 270, 360)
     d.line("BOARD_OUTLINE", BW, R, BW, BH - R)
@@ -284,8 +318,8 @@ def write_dxf():
     d.line("BOARD_OUTLINE", 0, BH - R, 0, R)
     d.arc("BOARD_OUTLINE", R, R, R, 180, 270)
     for x, y in HOLES:
-        d.circle("MOUNTING_HOLES", x, BH - y, 1.1)        # 2.2 mm drill
-        d.circle("MOUNTING_HOLES", x, BH - y, 2.2)        # 4.4 mm pad
+        d.circle("MOUNTING_HOLES", x, BH - y, 1.1)        # 2.2 mm drill / 钻孔 2.2 mm
+        d.circle("MOUNTING_HOLES", x, BH - y, 2.2)        # 4.4 mm pad / 焊盘 4.4 mm
     x0, y0, x1, y1 = KEEPOUT
     d.rect("ANTENNA_KEEPOUT", x0, BH - y1, x1, BH - y0)
     d.text("ANTENNA_KEEPOUT", x0 + 0.5, BH - y0 - 2.0, 0.8, "BT ANTENNA")

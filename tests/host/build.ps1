@@ -1,12 +1,19 @@
-# build.ps1 -- build and run the PC unit tests and the abtool utility.
+﻿# build.ps1 -- build and run the PC unit tests and the abtool utility.
+# build.ps1 —— 编译并运行 PC 端单元测试和 abtool 工具。
 #
 # Needs any C compiler. Tried in this order:
+# 需要任意一个 C 编译器。按以下顺序尝试：
 #   1. $env:CC (e.g. "gcc", "clang", "zig cc")
+#      $env:CC（例如 "gcc"、"clang"、"zig cc"）
 #   2. gcc / clang on PATH (MSYS2, LLVM, MinGW)
+#      PATH 中的 gcc / clang（MSYS2、LLVM、MinGW）
 #   3. "python -m ziglang cc"  (pip install ziglang  -- a 50 MB self-contained compiler,
 #      works offline once installed; tools/offline/ explains how to keep a copy)
+#      "python -m ziglang cc"（pip install ziglang —— 一个 50 MB 的自包含编译器，
+#      安装后可离线使用；tools/offline/ 说明了如何保留一份副本）
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tests\host\build.ps1 [-NoRun]
+# 用法：  powershell -ExecutionPolicy Bypass -File tests\host\build.ps1 [-NoRun]
 param([switch]$NoRun)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."

@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Generate the INITIAL KiCad 8 starter project for Audio Buddy.
+为 Audio Buddy 生成初始（INITIAL）的 KiCad 8 起步工程。
 
 WARNING: this overwrites hardware/kicad/AudioBuddy.*. Run it only to recreate the
 starter (board outline, stackup, mounting holes, keep-out, placement notes).
 Once you edit the board or schematic in KiCad, do not run it again.
 
+警告：这会覆盖 hardware/kicad/AudioBuddy.*。只在需要重新创建起步工程
+（板框、层叠结构、安装孔、禁布区、布局说明）时运行它。
+一旦你在 KiCad 中编辑过 PCB 或原理图，就不要再运行它。
+
 Usage:  py hardware/tools/gen_kicad.py [--force]
+用法：  py hardware/tools/gen_kicad.py [--force]
 """
 import json
 import os
@@ -16,8 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "kicad"))
 NS = uuid.UUID("7a6d0000-5b3f-4c2a-9a8e-41c2d0a1b000")
 DATE = "2026-12-22"
-OX, OY = 100.0, 80.0          # board origin on the KiCad page (mm)
-BW, BH, R = 65.0, 45.0, 3.0   # board size and corner radius
+OX, OY = 100.0, 80.0          # board origin on the KiCad page (mm) / 电路板在 KiCad 页面上的原点（mm）
+BW, BH, R = 65.0, 45.0, 3.0   # board size and corner radius / 电路板尺寸和圆角半径
 HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 41.5), (61.5, 41.5)]
 KEEPOUT = (57.0, 11.0, 65.0, 34.0)
 
@@ -39,6 +45,7 @@ def P(x, y):
 
 
 # (zone label, x, y, w, h, layer) - placement guide rectangles (mm, board coords)
+# （区域标签, x, y, w, h, 层）—— 布局指引矩形（mm，电路板坐标）
 ZONES = [
     ("DS1 OLED", 7, 3, 34.5, 23, "Dwgs.User"), ("SW7 EC11", 44, 3, 12, 12, "Dwgs.User"),
     ("SW5 MENU", 43, 19, 6, 6, "Dwgs.User"), ("SW6 BT", 50, 19, 6, 6, "Dwgs.User"),
@@ -73,6 +80,7 @@ def gen_pcb():
       ' (comment 2 "Capture schematic from hardware/netlist.csv, then import netlist and route"))')
     a('  (layers')
     # 2-layer board: F.Cu = UI parts + GND plane (mixed), B.Cu = electronics + signals
+    # 双层板：F.Cu = UI 元件 + GND 平面（混合），B.Cu = 电子元件 + 信号
     for ln in ['(0 "F.Cu" mixed)', '(31 "B.Cu" signal)',
                '(32 "B.Adhes" user "B.Adhesive")', '(33 "F.Adhes" user "F.Adhesive")',
                '(34 "B.Paste" user)', '(35 "F.Paste" user)',
@@ -106,6 +114,7 @@ def gen_pcb():
     a('  (net 1 "GND")')
 
     # Mounting holes
+    # 安装孔
     for i, (hx, hy) in enumerate(HOLES, 1):
         a('  (footprint "MountingHole:MountingHole_2.2mm_M2_Pad"')
         a('    (layer "F.Cu")')
@@ -126,6 +135,7 @@ def gen_pcb():
         a('  )')
 
     # Board outline with rounded corners
+    # 带圆角的板框
     def line(x1, y1, x2, y2, layer="Edge.Cuts", w=0.1, typ="default"):
         a(f'  (gr_line (start {P(x1, y1)}) (end {P(x2, y2)}) (stroke (width {w}) (type {typ}))'
           f' (layer {q(layer)}) (uuid {q(uid())}))')
@@ -145,6 +155,7 @@ def gen_pcb():
     arc(R, BH, k, BH - k, 0, BH - R)
 
     # Bluetooth module antenna keep-out rule area (all copper layers)
+    # 蓝牙模块天线禁布规则区（所有铜层）
     x0, y0, x1, y1 = KEEPOUT
     a('  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu")')
     a(f'    (uuid {q(uid())})')
@@ -161,6 +172,9 @@ def gen_pcb():
     # short jumpers cut small holes in it). B.Cu: ground fill between the parts
     # and tracks, priority 0 so tracks always win. Both are left unfilled here:
     # press B in KiCad to fill. The keep-out above removes copper at the antenna.
+    # GND 铺铜。F.Cu：主地平面（整板；UI 焊盘和少量短跳线会在其上开小孔）。
+    # B.Cu：元件和走线之间的地填充，优先级 0，因此走线总是优先。两者在这里
+    # 都保持未填充状态：在 KiCad 中按 B 进行填充。上面的禁布区会去掉天线处的铜。
     for zname, zlayer in (("GND_TOP_PLANE", "F.Cu"), ("GND_BOTTOM_FILL", "B.Cu")):
         a(f'  (zone (net 1) (net_name "GND") (layer {q(zlayer)})')
         a(f'    (uuid {q(uid())})')
@@ -175,6 +189,7 @@ def gen_pcb():
         a('  )')
 
     # Placement guide
+    # 布局指引
     for label, x, y, w, h, layer in ZONES:
         a(f'  (gr_rect (start {P(x, y)}) (end {P(x + w, y + h)}) (stroke (width 0.1) (type dash)) (fill none)'
           f' (layer {q(layer)}) (uuid {q(uid())}))')

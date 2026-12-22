@@ -4,9 +4,17 @@
 Usage:  py hardware/tools/gen_drawings.py
 Writes: hardware/drawings/*.svg
 
+生成 Audio Buddy 硬件图纸（SVG）。
+用法：py hardware/tools/gen_drawings.py
+输出：hardware/drawings/*.svg
+
 Standard library only, so it runs offline. Edit the tables in this file, not the
 SVG output. The drawings are reference documentation. The design of record is
 pinout.csv + netlist.csv (and, later, the KiCad schematic).
+
+只依赖标准库，因此可离线运行。请修改本文件中的表格，而不是直接修改
+SVG 输出。这些图纸只是参考文档。正式设计依据是
+pinout.csv + netlist.csv（以及之后的 KiCad 原理图）。
 """
 import os
 from html import escape
@@ -103,6 +111,7 @@ class Svg:
 
 # ----------------------------------------------------------------------------
 # Schematic primitives
+# 原理图基本图元
 # ----------------------------------------------------------------------------
 def frame(s, title, sheet, nsheets=5):
     s.rect(10, 10, s.w - 20, s.h - 20, cls="frame")
@@ -121,7 +130,9 @@ def frame(s, title, sheet, nsheets=5):
 
 
 def ic(s, x, y, w, ref, name, left, right, pitch=18, stub=26, sub=None):
-    """Box with pins. left/right: list of (pin_no, pin_name, net). net '' = no label."""
+    """Box with pins. left/right: list of (pin_no, pin_name, net). net '' = no label.
+
+    带引脚的方框。left/right：(pin_no, pin_name, net) 列表。net 为 '' 表示不标网络名。"""
     n = max(len(left), len(right))
     h = (n + 1) * pitch
     s.rect(x, y, w, h, cls="box")
@@ -162,7 +173,9 @@ def netlabel(s, x, y, net, side):
 
 
 def part(s, x, y, kind, ref, val, top, bot):
-    """Vertical 2-terminal part, 60 px tall, top-left anchor at (x, y) = top terminal."""
+    """Vertical 2-terminal part, 60 px tall, top-left anchor at (x, y) = top terminal.
+
+    竖直放置的两端元件，高 60 px，锚点 (x, y) = 上端引脚。"""
     s.line(x, y, x, y + 16)
     s.line(x, y + 44, x, y + 60)
     st = "fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"
@@ -181,7 +194,7 @@ def part(s, x, y, kind, ref, val, top, bot):
         s.line(x - 10, y + 27, x + 10, y + 27, extra='style="stroke-width:2.4"')
         s.path(f"M{x-10},{y+36} Q{x},{y+30} {x+10},{y+36}", "fill:none;stroke:#1a1a1a;stroke-width:2.4")
         s.text(x - 16, y + 25, "+", size=11)
-    elif kind == "D":  # anode top, cathode bottom
+    elif kind == "D":  # anode top, cathode bottom / 阳极在上，阴极在下
         s.path(f"M{x-8},{y+20} L{x+8},{y+20} L{x},{y+36} Z", st)
         s.line(x - 8, y + 36, x + 8, y + 36, extra='style="stroke-width:2"')
         s.line(x, y + 36, x, y + 44)
@@ -225,6 +238,7 @@ def section(s, x, y, label):
 
 # ----------------------------------------------------------------------------
 # Sheet 1: MCU
+# 第 1 页：MCU
 # ----------------------------------------------------------------------------
 def sheet_mcu():
     s = Svg(1680, 1188)
@@ -313,12 +327,15 @@ def sheet_mcu():
 
 # ----------------------------------------------------------------------------
 # Sheet 2: audio
+# 第 2 页：音频
 # ----------------------------------------------------------------------------
 def sheet_audio():
     s = Svg(1680, 1188)
     frame(s, "Sheet 2: Wired audio", 2)
     # pin numbers: WM8960 datasheet rev 4.2, "Pin Description", PDF p. 4 (QFN-32; 33 = ground paddle).
     # There is no HPVDD pin: the headphone drivers run from AVDD.
+    # 引脚编号：WM8960 数据手册 rev 4.2，"Pin Description"，PDF p. 4（QFN-32；33 = 接地焊盘）。
+    # 没有 HPVDD 引脚：耳机驱动由 AVDD 供电。
     left = [("32", "AVDD", "+3V3"), ("8", "DCVDD", "+3V3"), ("10", "DBVDD", "+3V3"),
             ("26", "SPKVDD1", "VBAT_SW"), ("21", "SPKVDD2", "VBAT_SW"),
             ("28", "AGND", "GND"), ("9", "DGND", "GND"), ("24", "SPKGND1", "GND"), ("20", "SPKGND2", "GND"),
@@ -393,6 +410,7 @@ def sheet_audio():
 
 # ----------------------------------------------------------------------------
 # Sheet 3: power
+# 第 3 页：电源
 # ----------------------------------------------------------------------------
 def sheet_power():
     s = Svg(1680, 1188)
@@ -445,6 +463,7 @@ def sheet_power():
                             ("R", "TP3", "pad", "GND", "")], dx=110)
 
     # power tree
+    # 电源树
     x, y = 140, 860
     section(s, x, y - 10, "Power tree")
     boxes = [(x, y + 20, "USB-C 5V\n(+ USB drive)"), (x + 220, y + 20, "MCP73831\n500 mA"),
@@ -474,6 +493,7 @@ def sheet_power():
 
 # ----------------------------------------------------------------------------
 # Sheet 5: USB host (keyboard / mouse): USB-C role, 5 V boost, charger off
+# 第 5 页：USB 主机模式（键盘/鼠标）：USB-C 角色、5 V 升压、关闭充电器
 # ----------------------------------------------------------------------------
 def sheet_usb_host():
     s = Svg(1680, 1188)
@@ -535,6 +555,7 @@ def sheet_usb_host():
 
 # ----------------------------------------------------------------------------
 # Sheet 4: Bluetooth + UI
+# 第 4 页：蓝牙 + UI
 # ----------------------------------------------------------------------------
 def sheet_bt_ui():
     s = Svg(1680, 1188)
@@ -604,6 +625,7 @@ def sheet_bt_ui():
 
 # ----------------------------------------------------------------------------
 # Block diagram
+# 系统框图
 # ----------------------------------------------------------------------------
 def block_diagram():
     s = Svg(1400, 900, grid=False, bg="#fbfcfe")
@@ -671,11 +693,12 @@ def block_diagram():
 
 # ----------------------------------------------------------------------------
 # PCB placement (10 px / mm)
+# PCB 布局（10 px / mm）
 # ----------------------------------------------------------------------------
 BW, BH = 65.0, 45.0
 HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 41.5), (61.5, 41.5)]
 KEEPOUT = (57.0, 11.0, 65.0, 34.0)
-TOP = [  # ref, label, x, y, w, h (mm), color
+TOP = [  # ref, label, x, y, w, h (mm), color / 位号、标签、x、y、宽、高（mm）、颜色
     ("DS1", "OLED 1.3in (glass area)", 7, 3, 34.5, 23, "#d7e3fc"),
     ("SW7", "EC11 encoder", 44, 3, 12, 12, "#fde2c8"),
     ("SW5", "MENU", 43, 19, 6, 6, "#fde2c8"),
@@ -737,6 +760,7 @@ def board_panel(s, ox, oy, items, title, sc=10):
         s.circle(ox + hx * sc, oy + hy * sc, 2.2 * sc, "fill:#c9a227;stroke:#6b5300;stroke-width:1")
         s.circle(ox + hx * sc, oy + hy * sc, 1.1 * sc, "fill:#ffffff")
     # dimensions
+    # 尺寸标注
     s.line(ox, oy + BH * sc + 22, ox + BW * sc, oy + BH * sc + 22, extra='marker-end="url(#arr)" marker-start="url(#arr)"')
     s.text(ox + BW * sc / 2, oy + BH * sc + 40, "65.0 mm", anchor="middle", size=12)
     s.line(ox - 22, oy, ox - 22, oy + BH * sc, extra='marker-end="url(#arr)" marker-start="url(#arr)"')
@@ -783,6 +807,7 @@ def pcb_stackup():
 
 # ----------------------------------------------------------------------------
 # Product concept and enclosure
+# 产品概念图与外壳
 # ----------------------------------------------------------------------------
 def product_concept():
     s = Svg(1400, 860, grid=False, bg="#f6f7fb")
@@ -795,9 +820,11 @@ def product_concept():
     s.add(f'<rect x="{ox}" y="{oy}" width="{W}" height="{H}" rx="42" fill="#2b2f3a" stroke="#14161c" stroke-width="3"/>')
     s.add(f'<rect x="{ox+10}" y="{oy+10}" width="{W-20}" height="{H-20}" rx="34" fill="none" stroke="#3d4352" stroke-width="2"/>')
     # lanyard loop
+    # 挂绳环
     s.add(f'<path d="M{ox+W-30},{oy+4} q 30,-40 60,-10" fill="none" stroke="#e37400" stroke-width="5"/>')
     s.text(ox + W + 36, oy - 10, "lanyard loop", size=12)
     # OLED
+    # OLED 屏
     dx, dy, dw, dh = ox + 40, oy + 30, 34.5 * sc * 0.95, 128
     s.add(f'<rect x="{dx-6}" y="{dy-6}" width="{dw+12}" height="{dh+12}" rx="8" fill="#0d0f14"/>')
     s.add(f'<rect x="{dx}" y="{dy}" width="{dw}" height="{dh}" fill="#04121c"/>')
@@ -812,6 +839,7 @@ def product_concept():
     s.text(dx + 8, dy + 97, "Score 78: 3 to fix", cls="mono", size=12, fill="#ffd36b")
     s.text(dx + 8, dy + 116, "BT HFP  bat 82%", cls="mono", size=11, fill=c)
     # encoder
+    # 编码器
     ex, ey = ox + W - 75, oy + 80
     s.circle(ex, ey, 36, "fill:#9aa0ac;stroke:#14161c;stroke-width:3")
     s.circle(ex, ey, 28, "fill:#b9bfcb")
@@ -822,6 +850,7 @@ def product_concept():
                cls="", extra='style="stroke:#5f6368;stroke-width:2"')
     s.text(ex, ey + 5, "SPEED", anchor="middle", size=11, weight="bold")
     # buttons
+    # 按键
     def btn(x, y, label, col="#454b5c"):
         s.add(f'<rect x="{x-20}" y="{y-14}" width="40" height="28" rx="8" fill="{col}" stroke="#101217" stroke-width="2"/>')
         s.text(x, y + 30, label, anchor="middle", size=11, fill="#2b2f3a", weight="bold")
@@ -836,6 +865,7 @@ def product_concept():
     s.text(ox + W - 50, oy + 155, "BT", anchor="middle", size=11, fill="#8ab4f8", weight="bold")
     s.circle(ox + W - 40, oy + 30, 6, "fill:#34a853;stroke:#0b3d1a")
     # callouts
+    # 引出标注
     def call(x1, y1, x2, y2, t):
         s.line(x1, y1, x2, y2, cls="", extra='style="stroke:#5f6368;stroke-width:1.2"')
         s.circle(x1, y1, 3, "fill:#5f6368")
@@ -850,6 +880,7 @@ def product_concept():
     call(ox + W - 105, oy + 162, ox + W + 40, oy + 240, "MENU: timers, settings, files")
 
     # side view
+    # 侧视图
     sx, sy = 820, 640
     s.text(sx, sy - 40, "Bottom edge / left side", cls="h2")
     s.add(f'<rect x="{sx}" y="{sy}" width="{W}" height="{16*sc}" rx="20" fill="#2b2f3a"/>')
@@ -892,6 +923,7 @@ def enclosure_sketch():
     s.text(ox, oy - 30, "TOP VIEW (front shell)", cls="h2")
     s.rect(ox, oy, W * sc, H * sc, style="fill:#f1f3f4;stroke:#1a1a1a;stroke-width:2", rx=6 * sc)
     # cut-outs (board origin offset by 3.5 mm wall/gap)
+    # 开孔（电路板原点因 3.5 mm 壁厚/间隙而偏移）
     bx, by = ox + 3.5 * sc, oy + 3.5 * sc
     s.rect(bx, by, 65 * sc, 45 * sc, style="fill:none;stroke:#888;stroke-dasharray:6 4", rx=3 * sc)
     s.text(bx + 65 * sc - 6, by + 45 * sc - 8, "PCB 65 x 45", anchor="end", size=11, fill="#666")
