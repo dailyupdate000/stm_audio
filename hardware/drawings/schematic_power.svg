@@ -174,9 +174,9 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <line class="wire" x1="1500.0" y1="1114.0" x2="1500.0" y2="1178.0" />
 <text x="1208.0" y="1104.0" style="font-size:14px;font-weight:bold">Audio Buddy - Sheet 3: Power</text>
 <text x="1208.0" y="1136.0" style="font-size:12px">STM32F407 + FSC-BT1036C audio practice player</text>
-<text x="1508.0" y="1136.0" style="font-size:12px">Sheet 3 of 4</text>
+<text x="1508.0" y="1136.0" style="font-size:12px">Sheet 3 of 5</text>
 <text x="1208.0" y="1168.0" style="font-size:11px;fill:#b3261e">Reference drawing - verify vs datasheets before fab</text>
-<text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.1   2026-12-21</text>
+<text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.2   2026-12-21</text>
 <rect x="140.0" y="120.0" width="150.0" height="144.0" rx="0" class="box" />
 <text x="215.0" y="98.0" class="ref" text-anchor="middle">J5</text>
 <text x="215.0" y="112.0" class="val" text-anchor="middle">USB-C 16p (charge + data)</text>
@@ -210,38 +210,26 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="76.0" y="250.0" class="net" text-anchor="end">USB_DM</text>
 <line class="wire" x1="420.0" y1="130.0" x2="420.0" y2="146.0" />
 <line class="wire" x1="420.0" y1="174.0" x2="420.0" y2="190.0" />
-<rect x="414.0" y="146.0" width="12.0" height="28.0" rx="0"  style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
-<text x="434.0" y="158.0" class="ref" style="font-size:12px">R6</text>
-<text x="434.0" y="172.0" class="val" style="font-size:10px">5.1k</text>
-<text x="420.0" y="126.0" class="net" text-anchor="middle">CC1</text>
-<text x="420.0" y="203.0" class="net" text-anchor="middle">GND</text>
+<path d="M412,150 L428,150 L420,166 Z" style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
+<line class="wire" x1="412.0" y1="166.0" x2="428.0" y2="166.0" style="stroke-width:2"/>
+<line class="wire" x1="420.0" y1="166.0" x2="420.0" y2="174.0" />
+<text x="434.0" y="158.0" class="ref" style="font-size:12px">D3</text>
+<text x="434.0" y="172.0" class="val" style="font-size:10px">SMF5.0A</text>
+<text x="420.0" y="126.0" class="net" text-anchor="middle">GND</text>
+<text x="420.0" y="203.0" class="net" text-anchor="middle">VBUS</text>
 <line class="wire" x1="530.0" y1="130.0" x2="530.0" y2="146.0" />
 <line class="wire" x1="530.0" y1="174.0" x2="530.0" y2="190.0" />
-<rect x="524.0" y="146.0" width="12.0" height="28.0" rx="0"  style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
-<text x="544.0" y="158.0" class="ref" style="font-size:12px">R7</text>
-<text x="544.0" y="172.0" class="val" style="font-size:10px">5.1k</text>
-<text x="530.0" y="126.0" class="net" text-anchor="middle">CC2</text>
+<line class="wire" x1="530.0" y1="146.0" x2="530.0" y2="157.0" />
+<line class="wire" x1="530.0" y1="163.0" x2="530.0" y2="174.0" />
+<line class="wire" x1="520.0" y1="157.0" x2="540.0" y2="157.0" style="stroke-width:2.4"/>
+<line class="wire" x1="520.0" y1="163.0" x2="540.0" y2="163.0" style="stroke-width:2.4"/>
+<text x="544.0" y="158.0" class="ref" style="font-size:12px">C20</text>
+<text x="544.0" y="172.0" class="val" style="font-size:10px">4.7u</text>
+<text x="530.0" y="126.0" class="net" text-anchor="middle">VBUS</text>
 <text x="530.0" y="203.0" class="net" text-anchor="middle">GND</text>
-<line class="wire" x1="640.0" y1="130.0" x2="640.0" y2="146.0" />
-<line class="wire" x1="640.0" y1="174.0" x2="640.0" y2="190.0" />
-<path d="M632,150 L648,150 L640,166 Z" style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
-<line class="wire" x1="632.0" y1="166.0" x2="648.0" y2="166.0" style="stroke-width:2"/>
-<line class="wire" x1="640.0" y1="166.0" x2="640.0" y2="174.0" />
-<text x="654.0" y="158.0" class="ref" style="font-size:12px">D3</text>
-<text x="654.0" y="172.0" class="val" style="font-size:10px">SMF5.0A</text>
-<text x="640.0" y="126.0" class="net" text-anchor="middle">GND</text>
-<text x="640.0" y="203.0" class="net" text-anchor="middle">VBUS</text>
-<line class="wire" x1="750.0" y1="130.0" x2="750.0" y2="146.0" />
-<line class="wire" x1="750.0" y1="174.0" x2="750.0" y2="190.0" />
-<line class="wire" x1="750.0" y1="146.0" x2="750.0" y2="157.0" />
-<line class="wire" x1="750.0" y1="163.0" x2="750.0" y2="174.0" />
-<line class="wire" x1="740.0" y1="157.0" x2="760.0" y2="157.0" style="stroke-width:2.4"/>
-<line class="wire" x1="740.0" y1="163.0" x2="760.0" y2="163.0" style="stroke-width:2.4"/>
-<text x="764.0" y="158.0" class="ref" style="font-size:12px">C20</text>
-<text x="764.0" y="172.0" class="val" style="font-size:10px">4.7u</text>
-<text x="750.0" y="126.0" class="net" text-anchor="middle">VBUS</text>
-<text x="750.0" y="203.0" class="net" text-anchor="middle">GND</text>
 <text x="420.0" y="240.0" class="note" style="font-size:10px">D3 drawn anode-top: cathode to VBUS, anode to GND</text>
+<text x="420.0" y="258.0" class="note" style="font-size:10px">CC1 / CC2 -&gt; U10 TUSB320 (sheet 5): Rd like the old 5.1k R6/R7,</text>
+<text x="420.0" y="274.0" class="note" style="font-size:10px">or Rp when a keyboard / mouse is plugged in (host mode)</text>
 <text x="980.0" y="100.0" class="h2" style="fill:#2c4a7a">USB drive: data lines + cable sense</text>
 <rect x="1110.0" y="150.0" width="120.0" height="90.0" rx="0" class="box" />
 <text x="1170.0" y="128.0" class="ref" text-anchor="middle">U9</text>
@@ -316,7 +304,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="634.0" y="338.0" class="ref" style="font-size:12px">R5</text>
 <text x="634.0" y="352.0" class="val" style="font-size:10px">2.0k = 500mA</text>
 <text x="620.0" y="306.0" class="net" text-anchor="middle">CHG_PROG</text>
-<text x="620.0" y="383.0" class="net" text-anchor="middle">GND</text>
+<text x="620.0" y="383.0" class="net" text-anchor="middle">CHG_PROG_LO</text>
 <line class="wire" x1="750.0" y1="310.0" x2="750.0" y2="326.0" />
 <line class="wire" x1="750.0" y1="354.0" x2="750.0" y2="370.0" />
 <rect x="744.0" y="326.0" width="12.0" height="28.0" rx="0"  style="fill:#fffbea;stroke:#1a1a1a;stroke-width:1.5"/>
@@ -334,6 +322,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="894.0" y="352.0" class="val" style="font-size:10px">4.7u</text>
 <text x="880.0" y="306.0" class="net" text-anchor="middle">VBAT</text>
 <text x="880.0" y="383.0" class="net" text-anchor="middle">GND</text>
+<text x="620.0" y="412.0" class="note" style="font-size:10px">CHG_PROG_LO -&gt; GND through Q2 (sheet 5): open = charger off</text>
 <rect x="140.0" y="520.0" width="120.0" height="54.0" rx="0" class="box" />
 <text x="200.0" y="498.0" class="ref" text-anchor="middle">J6</text>
 <text x="200.0" y="512.0" class="val" text-anchor="middle">JST-PH 2p battery</text>
@@ -469,15 +458,21 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="1105.0" y="860.0" text-anchor="middle" style="font-size:13px">+3V3 1 A</text>
 <rect x="1020.0" y="940.0" width="170.0" height="54.0" rx="6"  style="fill:#eef6ee;stroke:#2e7d32;stroke-width:1.5"/>
 <text x="1105.0" y="962.0" text-anchor="middle" style="font-size:13px">VBAT_SW direct</text>
+<rect x="1020.0" y="1020.0" width="170.0" height="54.0" rx="6"  style="fill:#eef6ee;stroke:#2e7d32;stroke-width:1.5"/>
+<text x="1105.0" y="1042.0" text-anchor="middle" style="font-size:13px">TPS61023 5 V</text>
+<text x="1105.0" y="1060.0" text-anchor="middle" style="font-size:13px">host mode only</text>
 <line class="wire" x1="310.0" y1="907.0" x2="360.0" y2="907.0" marker-end="url(#arr)"/>
 <line class="wire" x1="530.0" y1="907.0" x2="580.0" y2="907.0" marker-end="url(#arr)"/>
 <line class="wire" x1="750.0" y1="907.0" x2="800.0" y2="907.0" marker-end="url(#arr)"/>
 <line class="wire" x1="970.0" y1="907.0" x2="1000.0" y2="907.0" />
-<line class="wire" x1="1000.0" y1="847.0" x2="1000.0" y2="967.0" />
+<line class="wire" x1="1000.0" y1="847.0" x2="1000.0" y2="1047.0" />
+<line class="wire" x1="1000.0" y1="1047.0" x2="1020.0" y2="1047.0" marker-end="url(#arr)"/>
 <line class="wire" x1="1000.0" y1="847.0" x2="1020.0" y2="847.0" marker-end="url(#arr)"/>
 <line class="wire" x1="1000.0" y1="967.0" x2="1020.0" y2="967.0" marker-end="url(#arr)"/>
 <text x="1200.0" y="842.0" class="note">STM32 ~60 mA, BT module ~6-15 mA (A2DP / HFP),</text>
 <text x="1200.0" y="860.0" class="note">WM8960 ~10 mA, OLED ~20 mA, SD ~50 mA</text>
 <text x="1200.0" y="962.0" class="note">WM8960 speaker (SPKVDD) up to 300 mA,</text>
 <text x="1200.0" y="980.0" class="note">vibration motor ~80 mA (PWM)</text>
+<text x="1200.0" y="1040.0" class="note">-&gt; U12 0.5 A switch -&gt; USB-C VBUS: keyboard / mouse</text>
+<text x="1200.0" y="1058.0" class="note">(typ. 20-100 mA; charger off meanwhile, sheet 5)</text>
 </svg>

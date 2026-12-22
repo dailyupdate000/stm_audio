@@ -12,6 +12,7 @@ memory, and where to change what. Read it before changing the firmware.
  microSD --SPI1---> | FatFs -> source (WAV / MP3) -> resampler -> time-stretch -> gain  |
                     |                                                      |            |
  buttons, knob ---> | app (state, UI, practice, timer)             output FIFO          |
+ USB (OTG_FS) <---> | USB drive (device) or keyboard / mouse (host)                     |
  OLED <---I2C1----- |                                        I2S2 DMA /   \ I2S3 DMA   |
  vibration <-TIM3-- |                                               v       v           |
                     +-----------------------------------------------|-------|-----------+
@@ -50,7 +51,9 @@ firmware/stm32/src/
                     i2c, bt_module (AT command driver: UART DMA RX / IRQ TX, queue, parser), periph (ADC, encoder,
                     vibration PWM, LED), rtc (calendar + wake-up),
                     usb_otg (OTG_FS device registers), usb_std (descriptors, EP0 requests),
-                    usb_msc (Bulk-Only Transport + SCSI over the SD card)
+                    usb_msc (Bulk-Only Transport + SCSI over the SD card),
+                    usb_port (port role, 5 V, TUSB320), usb_host (OTG_FS host registers),
+                    usb_hid (keyboard / mouse enumeration and reports; portable)
   bsp/              chips: wm8960, oled (SSD1306/SH1106), font5x7, vibra (patterns)
   audio/            wav, mp3_reader (minimp3), source (either), resampler, timestretch (WSOLA),
                     ringbuf, audio_engine (the pipeline), recorder (mic -> WAV + features),
@@ -164,11 +167,12 @@ Measured from the object files with `tests/target/compile_check.ps1` (see
 
 | Region | Used | Main users |
 |---|---|---|
-| Flash | ~203 KiB (207 541 B) | code, minimp3 tables, font |
-| SRAM | 125.8 KiB of 128 (128 860 B; ≈ 2.2 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer) |
-| CCM | 38.2 KiB + 24 KiB stack of 64 (≈ 1.8 KiB free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, stack |
+| Flash | ~220 KiB (225 576 B) | code, minimp3 tables, font |
+| SRAM | 126.5 KiB of 128 (129 537 B; ≈ 1.5 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer), USB keyboard state 0.6 KB |
+| CCM | 38.6 KiB + 24 KiB stack of 64 (≈ 1.4 KiB free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, USB keyboard descriptor and report buffers 0.4 KB, stack |
 
-(Bytes as measured by the compile check on the object files, v2.0. The Keil
+(Bytes as measured by the compile check on the object files, PCB build, v2.0 +
+USB drive + USB keyboard. The Keil
 map file (`keil/Listings/<target>/AudioBuddy.map`) is the final word.)
 
 Rules:
@@ -180,7 +184,7 @@ Rules:
   `dtw_set_workspace()`). On a PC it uses a static array.
 * There is no `malloc`. All memory is static, so the build output shows the
   whole budget.
-* Not much is left (≈ 2.2 KB SRAM). If a new feature needs more, first look at:
+* Not much is left (≈ 1.5 KB SRAM). If a new feature needs more, first look at:
   the USB sector buffer (`MSC_BUF_BYTES`, 2 KB; 1 KB still works, a little
   slower),
   the console `config` print buffer (1.8 KB, could print line by line), the
@@ -218,6 +222,31 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
   standards in `datasheets/`: [usb_drive.md](usb_drive.md).
 * Tested on a PC with a fake host and a RAM disk (`tests/host/test_usb.c`);
   the register driver is only compile-checked so far.
+
+## 6b. USB keyboard and mouse (host mode) {#usb-keyboard}
+
+```
+OTG adapter + keyboard -> usb_port_poll(): host cable? (PCB: TUSB320 ID pin, Discovery: PA10)
+                            -> charger off, boost on, 5 V switch on; usbh_start() (OTG_FS host mode)
+                          usbh_port_poll(): attach, reset, speed            (drv/usb_host.c)
+                          hid_poll(): enumerate, then poll the interrupt IN pipes   (drv/usb_hid.c)
+                          app.c poll_usb_input(): key / button / wheel events -> virtual buttons
+```
+
+* **Same port, two roles**: `usb_port.c` decides between the USB drive
+  (device) and a keyboard (host). Only one runs at a time.
+* **Polled, no interrupt**: the OTG interrupt is disabled in host mode;
+  `usb_port_poll()` runs on every main loop pass, `poll_usb_input()` every
+  2 ms. Nothing in it blocks.
+* **Keys become buttons**: keys that stand for a device button (Space =
+  PLAY, ...) feed their own click detectors, so double click = stop works
+  the same; other keys call the actions directly.
+* **Safe defaults**: every new pin's reset state gives the rev 0.1
+  behaviour (sink only, charging, no 5 V out).
+* `usb_hid.c` has no register access and is tested on a PC
+  (`tests/host/test_hid.c`); `usb_host.c` and `usb_port.c` are only
+  compile-checked so far.
+* Full description: [usb_keyboard.md](usb_keyboard.md).
 
 ## 7. Bluetooth module (STM32 ↔ FSC-BT1036C)
 
@@ -261,3 +290,4 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
 | Comparison tuning | `cmp_default_config()` in `practice/compare.c`; check with `tools/abtool compare` and the PC tests |
 | New Bluetooth module command / event | `drv/bt_module.c` (`on_line()` for events, `queue_cmd()` for commands); test it in `tests/host/test_main.c` `test_bt_module()` |
 | Vibration pattern | `bsp/vibra.c` |
+| Key / mouse button for an action | `hid_key()` / `on_hid_event()` in `app/app.c` ([usb_keyboard.md section 12](usb_keyboard.md#12-changing-the-code)) |

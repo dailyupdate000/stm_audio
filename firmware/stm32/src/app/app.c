@@ -56,6 +56,8 @@
 #include "subtitle.h"
 #include "usb_otg.h"
 #include "usb_msc.h"
+#include "usb_port.h"
+#include "usb_hid.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -613,6 +615,180 @@ static void on_encoder(int32_t d)
     }
 }
 
+/* ------------------------------------------- USB keyboard and mouse */
+/*
+ * A USB keyboard or mouse on an OTG adapter (drv/usb_port.c, usb_hid.c)
+ * controls the player like the buttons and the knob do. Keys and mouse
+ * buttons that stand for a device button run through their own click
+ * detector, so click / double click / hold mean the same as on the device
+ * (double click = stop, hold = power off / seek / record ...):
+ *
+ *   Space, Enter*, left mouse          PLAY      play/pause, double = stop
+ *   Left / Right arrow*, mouse 4 / 5   PREV/NEXT phrase, hold = rewind / forward
+ *   P, middle mouse                    PRACTICE  double = A-B, hold = record
+ *   Esc*, Backspace*, M, right mouse   MENU      menu, double = bookmark
+ *   B                                  BT        connect, hold = pair
+ *   Tab                                knob push speed/volume knob; hold = lock
+ *
+ * Direct keys (act at once, repeat while held):
+ *   Up / Down        speed +/- (player), move (menus), choose (practice result)
+ *   mouse wheel      the knob: speed or volume (player), move / change (menus)
+ *   + / -            volume (also the keypad keys)
+ *   [ / ]            speed -/+          1  normal speed (1.00x)
+ *   Shift+Left/Right rewind / forward skip_s seconds
+ *   PageUp/PageDown  previous / next file      Home  back to the start
+ *   S stop  R record  A A-B repeat  K bookmark  G gap mode
+ * (*) in menus and lists: Enter = OK, Esc / Backspace = back, Left / Right
+ *     = the knob (change a setting's value), so they act at once.
+ * Full table with pictures: docs/usb_keyboard.md section 7.
+ */
+enum { HB_PLAY, HB_PREV, HB_NEXT, HB_PRACTICE, HB_MENU, HB_BT, HB_ENC, HB_COUNT };
+static const uint8_t k_hb_in[HB_COUNT] = { IN_PLAY, IN_PREV, IN_NEXT, IN_PRACTICE, IN_MENU, IN_BT, IN_ENC };
+static click_t  s_hid_click[HB_COUNT];
+static uint8_t  s_hb_held[HB_COUNT];        /* keys / mouse buttons holding each virtual button */
+static struct { uint8_t code, hb; } s_hheld[8];     /* which key (0x80 | n = mouse button n) holds which */
+static hid_state_t s_hid_last;
+static void apply_click_timing(void);
+static usbp_role_t s_port_last;
+
+static void hid_clicks_init(void)
+{
+    for (int i = 0; i < HB_COUNT; i++)
+        click_init(&s_hid_click[i], i == HB_PREV || i == HB_NEXT || i == HB_MENU || i == HB_BT || i == HB_ENC ? 2 : 3);
+    for (unsigned i = 0; i < sizeof s_hheld / sizeof s_hheld[0]; i++) s_hheld[i].code = 0;
+    for (int i = 0; i < HB_COUNT; i++) s_hb_held[i] = 0;
+}
+
+static void hb_press(uint8_t code, int hb)
+{
+    for (unsigned i = 0; i < sizeof s_hheld / sizeof s_hheld[0]; i++) {
+        if (!s_hheld[i].code) { s_hheld[i].code = code; s_hheld[i].hb = (uint8_t)hb; s_hb_held[hb]++; return; }
+    }
+}
+
+static void hb_release(uint8_t code)
+{
+    for (unsigned i = 0; i < sizeof s_hheld / sizeof s_hheld[0]; i++) {
+        if (s_hheld[i].code == code) {
+            if (s_hb_held[s_hheld[i].hb]) s_hb_held[s_hheld[i].hb]--;
+            s_hheld[i].code = 0;
+        }
+    }
+}
+
+/* menus and lists: everything except the player-like screens */
+static int screen_is_list(void)
+{
+    return g_app.screen != SCR_PLAYER && g_app.screen != SCR_PRACTICE && g_app.screen != SCR_RECORD && g_app.screen != SCR_USB;
+}
+
+static void hid_key(uint8_t c, uint8_t mods, int repeat)
+{
+    int list = screen_is_list();
+    int shift = (mods & HID_MOD_SHIFT) != 0;
+    int hb = -1;
+    /* keys that are a device button */
+    switch (c) {
+    case HID_KEY_SPACE:                                         hb = HB_PLAY; break;
+    case HID_KEY_ENTER: case HID_KEY_KP_ENTER:                  hb = list ? -1 : HB_PLAY; break;
+    case HID_KEY_LEFT:                                          hb = list || shift ? -1 : HB_PREV; break;
+    case HID_KEY_RIGHT:                                         hb = list || shift ? -1 : HB_NEXT; break;
+    case HID_KEY_ESC: case HID_KEY_BACKSPACE:                   hb = list ? -1 : HB_MENU; break;
+    case HID_KEY_LETTER('m'):                                   hb = HB_MENU; break;
+    case HID_KEY_LETTER('p'):                                   hb = HB_PRACTICE; break;
+    case HID_KEY_LETTER('b'):                                   hb = HB_BT; break;
+    case HID_KEY_TAB:                                           hb = HB_ENC; break;
+    default: break;
+    }
+    if (hb >= 0) { if (!repeat) hb_press(c, hb); return; }   /* the click detector handles holding */
+
+    /* direct keys */
+    g_app.last_input_ms = millis();
+    if (g_app.locked) { if (!repeat) app_toast("Locked: hold Tab or the knob"); return; }
+    int up = c == HID_KEY_UP;
+    switch (c) {
+    case HID_KEY_UP: case HID_KEY_DOWN:
+        if (list) ui_list_button(up ? UI_KEY_UP : UI_KEY_DOWN, CLICK_SINGLE);
+        else if (g_app.screen == SCR_PRACTICE && practice_state() == PR_RESULT) on_encoder(up ? -1 : 1);
+        else if (g_app.screen == SCR_PLAYER || g_app.screen == SCR_PRACTICE) set_speed(g_set.speed_x100 + (up ? 1 : -1) * g_set.speed_step);
+        break;
+    case HID_KEY_LEFT: case HID_KEY_RIGHT:
+        if (list) on_encoder(c == HID_KEY_LEFT ? -1 : 1);       /* like turning the knob */
+        else if (g_app.screen == SCR_PLAYER) engine_seek_rel((c == HID_KEY_LEFT ? -1 : 1) * (int32_t)g_set.skip_s * 1000);
+        break;
+    case HID_KEY_ENTER: case HID_KEY_KP_ENTER:
+        if (!repeat) ui_list_button(UI_KEY_OK, CLICK_SINGLE);
+        break;
+    case HID_KEY_ESC: case HID_KEY_BACKSPACE:
+        if (!repeat) ui_list_button(UI_KEY_BACK, CLICK_SINGLE);
+        break;
+    case HID_KEY_EQUAL: case HID_KEY_KP_PLUS:   set_volume(g_set.volume + 5); break;
+    case HID_KEY_MINUS: case HID_KEY_KP_MINUS:  set_volume(g_set.volume - 5); break;
+    case HID_KEY_LBRACKET: set_speed(g_set.speed_x100 - g_set.speed_step); break;
+    case HID_KEY_RBRACKET: set_speed(g_set.speed_x100 + g_set.speed_step); break;
+    default:
+        if (repeat || list) break;                              /* the rest: player screens, once */
+        if (c == HID_KEY_1) set_speed(100);
+        else if (c == HID_KEY_PAGEUP) open_neighbour(-1);
+        else if (c == HID_KEY_PAGEDOWN) open_neighbour(+1);
+        else if (c == HID_KEY_HOME) engine_seek_ms(0);
+        else if (c == HID_KEY_LETTER('s')) app_remote(RC_STOP, 0);
+        else if (c == HID_KEY_LETTER('r')) app_remote(RC_RECORD, 0);
+        else if (c == HID_KEY_LETTER('a')) app_remote(RC_AB_REPEAT, 0);
+        else if (c == HID_KEY_LETTER('k')) app_remote(RC_BOOKMARK, 0);
+        else if (c == HID_KEY_LETTER('g')) set_gap_mode(!g_set.gap_mode);
+        break;
+    }
+}
+
+static void on_hid_event(const hid_event_t *e)
+{
+    switch (e->type) {
+    case HID_EV_KEY_DOWN:   hid_key(e->code, e->mods, 0); break;
+    case HID_EV_KEY_REPEAT: hid_key(e->code, e->mods, 1); break;
+    case HID_EV_KEY_UP:     hb_release(e->code); break;
+    case HID_EV_BTN_DOWN: {
+        static const int8_t k_mouse_hb[6] = { -1, HB_PLAY, HB_MENU, HB_PRACTICE, HB_PREV, HB_NEXT };
+        if (e->code <= 5u && k_mouse_hb[e->code] >= 0) hb_press((uint8_t)(0x80u | e->code), k_mouse_hb[e->code]);
+        break;
+    }
+    case HID_EV_BTN_UP:     hb_release((uint8_t)(0x80u | e->code)); break;
+    case HID_EV_WHEEL:
+        /* wheel up = +1: faster / louder on the player, up the list in menus */
+        on_encoder(screen_is_list() ? -e->value : e->value);
+        break;
+    default: break;
+    }
+}
+
+/* Every 2 ms from poll_inputs(): connect / fail messages, events, then the
+ * click detectors of the virtual buttons. */
+static void poll_usb_input(uint32_t now)
+{
+    usbp_role_t role = usb_port_role();
+    if (role != s_port_last) {
+        if (role == USBP_FAULT) app_toast("USB: too much current, 5 V off");
+        s_port_last = role;
+    }
+    hid_state_t st = hid_state();
+    if (st != s_hid_last) {
+        if (st == HID_ST_READY)
+            app_toast(hid_has_keyboard() && hid_has_mouse() ? "Keyboard + mouse ready" : hid_has_keyboard() ? "Keyboard ready" : "Mouse ready");
+        else if (st == HID_ST_FAILED) app_toast("USB: %s", hid_error());
+        else if (s_hid_last == HID_ST_READY) {
+            app_toast("Keyboard / mouse removed");
+            hid_clicks_init();                                  /* release all: no click from a vanished key */
+            apply_click_timing();
+        }
+        LOGI("app", "usb input: state %d kbd %d mouse %d VID:PID %04X:%04X %s", st, hid_has_keyboard(), hid_has_mouse(),
+             hid_vid(), hid_pid(), hid_error());
+        s_hid_last = st;
+    }
+    hid_event_t e;
+    for (int n = 0; n < 16 && hid_get_event(&e); n++) on_hid_event(&e);
+    for (int i = 0; i < HB_COUNT; i++) on_button(k_hb_in[i], click_update(&s_hid_click[i], s_hb_held[i] > 0, now));
+}
+
 /* Wired 4-pole headset: pressing the button shorts the mic line to ground. */
 /* Polled every 10 ms while a plug is inserted. A mic line that stays below
  * 200 mV for 5 s is not a button press but a plug without mic (3-pole) or
@@ -648,6 +824,10 @@ static void apply_click_timing(void)
         s_click[i].long_ms = g_set.long_press_ms;
     }
     s_click[IN_BTKEY].double_ms = (uint16_t)(g_set.double_click_ms + 250u);
+    for (int i = 0; i < HB_COUNT; i++) {
+        s_hid_click[i].double_ms = g_set.double_click_ms;
+        s_hid_click[i].long_ms = g_set.long_press_ms;
+    }
     s_click_dbl_ms = g_set.double_click_ms;
     s_click_long_ms = g_set.long_press_ms;
 }
@@ -667,6 +847,7 @@ static void poll_inputs(void)
     if (s_btkey_down && now - s_btkey_t > 150u) s_btkey_down = 0;    /* headset sent no release */
     on_button(IN_BTKEY, click_update(&s_click[IN_BTKEY], s_btkey_down, now));
     on_encoder(encoder_delta());
+    poll_usb_input(now);
 }
 
 /* ------------------------------------------- Bluetooth module events */
@@ -891,7 +1072,7 @@ static void enter_stop(void)
 void app_power_off(void)
 {
     LOGI("app", "power off");
-    usb_shutdown();                             /* the drive vanishes from the computer */
+    usb_port_shutdown();                        /* the drive vanishes from the computer; keyboard 5 V off */
     practice_stop();
     rec_stop();
     save_position();
@@ -1059,8 +1240,9 @@ static void usb_screen_button(int in, click_event_t e)
 /* Every main-loop pass (usb_poll is cheap when nothing is connected). */
 static void usb_process(uint32_t now)
 {
-    usb_enable(g_set.usb_drive && !s_usb_hold);
-    usb_poll();
+    /* USB drive allowed unless held after an eject; keyboard / mouse per
+     * setting. usb_port.c picks the role from the cable (drv/usb_port.h). */
+    usb_port_poll(now, g_set.usb_drive && !s_usb_hold, g_set.usb_keys);
     if (!usb_vbus()) s_usb_hold = 0;                    /* unplugged: the next cable works again */
 
     if (!s_usb_mode) {
@@ -1121,6 +1303,7 @@ void app_init(void)
     for (int i = 0; i < IN_COUNT; i++) {
         click_init(&s_click[i], i == IN_PREV || i == IN_NEXT || i == IN_MENU || i == IN_BT || i == IN_ENC ? 2 : 3);
     }
+    hid_clicks_init();                          /* USB keyboard / mouse: same click rules as the buttons */
     apply_click_timing();                       /* double-click / long-press times from g_set */
     s_click[IN_BTKEY].debounce_ms = 0;          /* events are already clean, no bounce */
     s_click[IN_HEADSET].debounce_ms = 40;       /* polled every 10 ms; the ADC level is noisier */
@@ -1136,7 +1319,7 @@ void app_init(void)
     if (g_set.vib_mode != VT_OFF) vt_start((vt_mode_t)g_set.vib_mode, g_set.vib_minutes);
 
     if (g_app.sd_ok) open_start_folder();
-    usb_init();                                 /* USB drive: starts when a cable with 5 V appears */
+    usb_port_init();                            /* USB drive (computer) or keyboard / mouse (OTG adapter) */
     console_init();
     g_app.screen = SCR_PLAYER;
     g_app.last_input_ms = millis();

@@ -40,6 +40,9 @@
 #include "subtitle.h"
 #include "usb_otg.h"
 #include "usb_msc.h"
+#include "usb_port.h"
+#include "usb_host.h"
+#include "usb_hid.h"
 #include "ui.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,6 +110,15 @@ static void cmd_status(void)
     debug_printf("usb    : vbus %d link %d conf %d suspended %d drive %d  read %lu KiB  wrote %lu KiB  cmds %lu\r\n",
                  usb_vbus(), usb_connected(), usb_configured(), usb_suspended(), app_usb_mode(),
                  (unsigned long)msc_kib_read(), (unsigned long)msc_kib_written(), (unsigned long)msc_commands());
+    /* usb host (keyboard / mouse): role, TUSB320 (PCB), port, device, reports
+     * (grows while you type), transfer errors, why a device was refused */
+    static const char *const k_role[] = { "device", "HOST", "FAULT (over-current)" };
+    static const char *const k_hid[] = { "none", "enumerating", "ready", "failed" };
+    debug_printf("usbhost: role %s%s  tc %s  port %s %s  dev %04X:%04X %s kbd %d mouse %d  reports %lu  errors %lu  %s\r\n",
+                 k_role[usb_port_role()], usb_port_ext_vbus() ? " (ext 5V)" : "", usb_port_tc_state(),
+                 usbh_device_ready() ? "ready" : usbh_running() ? "waiting" : "off", usbh_low_speed() ? "LS" : "FS",
+                 hid_vid(), hid_pid(), k_hid[hid_state()], hid_has_keyboard(), hid_has_mouse(),
+                 (unsigned long)hid_reports(), (unsigned long)usbh_errors(), hid_error());
 }
 
 /* "ls [dir]": change the browser folder (same state as the Files screen)

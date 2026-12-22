@@ -86,6 +86,7 @@ static const cfg_key_t k_keys[] = {
     K(auto_off_min,      T_U8,  0, 120,   "power off after N idle minutes (0 = never)"),
     K(contrast,          T_U8,  1, 255,   "display contrast"),
     K(usb_drive,         T_U8,  0, 1,     "1 = USB cable to a computer opens the card as a USB drive (0 = charge only)"),
+    K(usb_keys,          T_U8,  0, 1,     "1 = a USB keyboard / mouse on an OTG adapter controls the player"),
     K(last_file,         T_STR, 0, 0,     "(state) last file"),
     K(last_pos_ms,       T_U32, 0, 0x7FFFFFFF, "(state) last position"),
 };
@@ -110,6 +111,7 @@ void settings_defaults(void)
     strcpy(g_set.bt_name, "AudioBuddy");
     g_set.auto_off_min = 15;  g_set.contrast = 0x8F;
     g_set.usb_drive = 1;
+    g_set.usb_keys = 1;
 }
 
 /* WM8960 mic boost steps (LMICBOOST/RMICBOOST): 0, +13, +20, +29 dB. */

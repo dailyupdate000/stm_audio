@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="980" height="520" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Port role and 5 V: drv/usb_port.c</text>
+<text x="20" y="54" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">usb_port_poll() on every main loop pass decides who owns the USB port</text>
+<rect x="40" y="90" width="250" height="110" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="165.0" y="112" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USBP_DEVICE</text>
+<text x="165.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USB drive as before</text>
+<text x="165.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">(usb_enable / usb_poll)</text>
+<text x="165.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">no 5 V out, charger on</text>
+<text x="165.0" y="180" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">also: nothing plugged in</text>
+<rect x="440" y="90" width="250" height="110" rx="8" fill="#ddeafe" stroke="#1f6feb" stroke-width="1.5" />
+<text x="565.0" y="112" font-size="14" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USBP_HOST</text>
+<text x="565.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">5 V on (unless VBUS was</text>
+<text x="565.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">already there), usbh_port_poll,</text>
+<text x="565.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">hid_attach / hid_poll</text>
+<rect x="780" y="90" width="170" height="110" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5" />
+<text x="865.0" y="112" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">USBP_FAULT</text>
+<text x="865.0" y="132" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">5 V off</text>
+<text x="865.0" y="148" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">until the adapter</text>
+<text x="865.0" y="164" font-size="12" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">is unplugged</text>
+<line x1="292" y1="125" x2="436" y2="125" stroke="#1b1f24" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="364" y="112" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">host cable 50 ms</text>
+<text x="364" y="142" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">+ setting 'USB keyboard'</text>
+<line x1="436" y1="175" x2="292" y2="175" stroke="#1b1f24" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="364" y="192" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">unplugged / setting off</text>
+<line x1="692" y1="145" x2="776" y2="145" stroke="#cf222e" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="734" y="135" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">FAULT low</text>
+<text x="734" y="162" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">10 ms</text>
+<path d="M865,200 L865,235 L165,235 L165,204" stroke="#cf222e" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#arrow)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="515" y="230" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">adapter unplugged</text>
+<text x="40" y="275" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Host cable:  PCB  = TUSB320 ID pin (PD7) low: it found the adapter's Rd and attached as DFP (host)</text>
+<text x="40" y="295" font-size="13" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">             Discovery = CN5 ID pin (PA10) low: a micro-USB OTG adapter ties ID to GND</text>
+<text x="40" y="340" font-size="14" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">5 V sequence on the PCB (all pins' reset states = off / charging)</text>
+<text x="40" y="384" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">CHG_DIS  PD4</text>
+<text x="40" y="398" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">high = charger off</text>
+<line x1="230" y1="392" x2="930" y2="392" stroke="#d0d5dc" stroke-width="1"/>
+<rect x="270" y="378" width="640" height="16" rx="3" fill="#1a7f37" stroke="#1a7f37" stroke-width="1" />
+<text x="40" y="420" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">BOOST_EN  PD3</text>
+<text x="40" y="434" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">high = TPS61023 on</text>
+<line x1="230" y1="428" x2="930" y2="428" stroke="#d0d5dc" stroke-width="1"/>
+<rect x="270" y="414" width="640" height="16" rx="3" fill="#1f6feb" stroke="#1f6feb" stroke-width="1" />
+<text x="40" y="456" font-size="12" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VBUS_OUT_EN  PD2</text>
+<text x="40" y="470" font-size="11" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">low = 5 V to the port</text>
+<line x1="230" y1="464" x2="930" y2="464" stroke="#d0d5dc" stroke-width="1"/>
+<rect x="330" y="450" width="580" height="16" rx="3" fill="#9a6700" stroke="#9a6700" stroke-width="1" />
+<line x1="270" y1="478" x2="270" y2="490" stroke="#1b1f24" stroke-width="1"/>
+<text x="270" y="504" font-size="11" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">role HOST</text>
+<line x1="330" y1="478" x2="330" y2="490" stroke="#1b1f24" stroke-width="1"/>
+<text x="330" y="504" font-size="11" fill="#1b1f24" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">+5 ms (soft start 0.7 ms)</text>
+<line x1="870" y1="478" x2="870" y2="490" stroke="#1b1f24" stroke-width="1"/>
+<text x="870" y="504" font-size="11" fill="#1b1f24" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">unplug: all off at once</text>
+</svg>

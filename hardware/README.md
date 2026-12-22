@@ -33,6 +33,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | `drawings/schematic_mcu.svg` | Sheet 1: STM32F407, crystals, reset/boot, SWD, debug UART, decoupling. |
 | `drawings/schematic_audio.svg` | Sheet 2: WM8960 codec, TRRS headset jack, headset-button sense, speaker, onboard mic. |
 | `drawings/schematic_power.svg` | Sheet 3: USB-C (charging + USB drive data), USB ESD and cable sense, MCP73831 charger, LiPo, power switch, 3.3 V LDO, battery sense. |
+| `drawings/schematic_usb_host.svg` | Sheet 5 (rev 0.2): USB-C dual role for a keyboard / mouse: TUSB320 CC controller, TPS61023 5 V boost, STMPS2141 5 V switch, charger enable (Q2/Q3). |
 | `drawings/schematic_bt_ui.svg` | Sheet 4: FSC-BT1036C Bluetooth module, microSD, OLED, buttons, encoder, vibration motor, RGB LED. |
 | `drawings/pcb_top_placement.svg` | Board placement at 10 px/mm, both sides, keep-outs, mounting holes. |
 | `drawings/pcb_stackup.svg` | 2-layer stackup and what each layer carries. |
@@ -55,6 +56,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | Haptics | 10 mm coin ERM motor, AO3400 low-side switch, 1N5819 flyback | TIM3_CH4 PWM |
 | Power | 1000 mAh LiPo (with built-in protection PCM), MCP73831 500 mA charger, USB-C, AP7361C-33 1 A LDO | ADC (VBAT/2), CHG_STAT |
 | USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; 33k/82k VBUS divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. Design and sources: [`docs/usb_drive.md`](../docs/usb_drive.md#10-hardware); wiring picture: [`docs/images/usb_wiring.svg`](../docs/images/usb_wiring.svg). | OTG_FS PA11/PA12, cable sense PA8 |
+| USB keyboard / mouse (rev 0.2) | The same USB-C port as a **host**: TUSB320 (U10) dual-role CC controller instead of R6/R7, TPS61023 (U11) battery → 5 V boost, STMPS2141 (U12) 0.5 A switch to VBUS, charger switched off by Q2/Q3 in host mode. Design, safety rules and sources: [`docs/usb_keyboard.md`](../docs/usb_keyboard.md#3-hardware-and-safety). | I2C1 (0x60), PD1–PD7 |
 
 Current budget (3.3 V rail): STM32 ~60 mA, Bluetooth module about 6 mA while
 streaming A2DP or HFP (datasheet typical; peaks higher, to be measured),
@@ -269,6 +271,32 @@ can slip a sample now and then, because the two clocks are not locked.
 Check the HAT schematic (Waveshare wiki) for the crystal frequency and the MCLK
 pad before you modify the board.
 
+## Revision 0.2: USB keyboard / mouse host
+
+Rev 0.1 could only be a USB device (charging, USB drive). Rev 0.2 lets the
+same USB-C port power and read a USB keyboard or mouse plugged in through an
+OTG adapter. Sheet 5 (`drawings/schematic_usb_host.svg`), the `USB host`
+nets in `netlist.csv` and [`docs/usb_keyboard.md`](../docs/usb_keyboard.md)
+section 3 describe it.
+
+| Change | Parts | Why |
+|---|---|---|
+| R6 / R7 (5.1k Rd on CC1 / CC2) removed | **U10 TUSB320RWBR** on CC1 / CC2, R37 910k (VBUS_DET), R38 / R39 200k (INT_N, ID pull-ups), C66 | dual-role: Rd as before, Rp when a keyboard adapter is found; ID pin low = we are the host |
+| 5 V from the battery | **U11 TPS61023DRLR**, L1 1 µH, R40 732k / R41 100k (4.95 V), C67 10 µF, C68 / C69 22 µF, R44 pull-down | a keyboard needs 5 V on VBUS |
+| 5 V onto VBUS | **U12 STMPS2141STR**, R43 pull-up (off), R45 FAULT pull-up, C70 | current limit (0.6–1.0 A) and fault flag; blocks a computer's VBUS when off |
+| Charger enable | **Q2 AO3400A** (R5 to GND while VBUS is there, R42 gate pull-up from VBUS), **Q3 2N7002** + R46 | the charger must be off while we drive VBUS ourselves |
+| MCU pins | PD1 TC_INT, PD2 VBUS_OUT_EN, PD3 BOOST_EN, PD4 CHG_DIS, PD5 OTG_OC, PD6 TC_EN, PD7 TC_ID (were unused) | control and status |
+
+Every pull resistor is chosen so that with the MCU off or in reset the board
+behaves exactly like rev 0.1: TUSB320 in shutdown (Rd only), boost off,
+switch off, charger on.
+
+Placement (bottom side, near J5, see `drawings/pcb_top_placement.svg`):
+U10 next to J5's CC pins; U12, Q2/Q3 beside it; U11 with L1 and C67–C69 as
+one tight group. Layout rule: keep the boost loop (U11 SW → L1, U11 VOUT →
+C68/C69 → U11 GND) as small as possible, on one layer, with a solid ground
+under it, away from the audio inputs and the BT antenna.
+
 ## Things to verify during schematic capture
 
 These were written from memory of the datasheets and **must** be checked:
@@ -293,6 +321,29 @@ These were written from memory of the datasheets and **must** be checked:
   STM32F407 datasheet (I/O static characteristics); at 5.25 V it sees 3.7 V,
   which a 5 V tolerant (FT) pin such as PA8 accepts. A 100k/100k divider gives
   only 2.2 V at 4.4 V, so it is not used.
+* **TUSB320 (X2QFN-12, 1.6 × 1.6 mm, 0.4 mm pitch)**: pin numbers checked
+  against `docs/datasheets/TUSB320_datasheet.pdf` table 5-1 (PDF p. 4: 1 CC1,
+  2 CC2, 3 PORT, 4 VBUS_DET, 5 ADDR, 6 INT_N, 7 SDA, 8 SCL, 9 ID, 10 GND,
+  11 EN_N, 12 VDD). Use TI's land pattern; this tiny package needs a
+  stencil and a reflow oven (or a hot-air station and practice). Check the
+  DRP schematic, figure 8-7 (PDF p. 21).
+* **TPS61023 (SOT563)**: pins checked against the datasheet (PDF p. 3: 1 FB,
+  2 EN, 3 VIN, 4 GND, 5 SW, 6 VOUT). Follow the datasheet layout example;
+  use 16 V output capacitors if possible (DC-bias derating of 22 µF 0805
+  parts at 5 V). L1's saturation current must stay above the converter's
+  current limit (valley limit up to 3.7 A, PDF p. 5, plus ripple): use one
+  of the table 8-2 parts (7–9.6 A, PDF p. 14) or another with ≥ 5 A.
+* **STMPS2141 (SOT23-5)**: pins checked against the datasheet table 2
+  (PDF p. 8: 1 OUT, 2 GND, 3 FAULT, 4 EN, 5 IN). The 2141 has an
+  **active-low** enable; the 2151 is active high and would need R43 as a
+  pull-down instead.
+* **Q2 / Q3 (SOT-23: 1 G, 2 S, 3 D)**: check against the parts you buy. Q2
+  must switch R5 (≈ 1 mA PROG current) with its gate at VBUS through R42;
+  Q3 (2N7002, V<sub>GS(th)</sub> ≤ 2.5 V) is driven from 3.3 V.
+* **Charger PROG switching**: the MCP73831 is disabled with PROG open
+  (datasheet PDF p. 13). Q2's off-state leakage must be small compared with
+  the PROG current (AO3400A: µA range): measure the charge current with
+  CHG_DIS high (must be 0).
 * **USB current**: the configuration descriptor asks the computer for 500 mA
   (the charger's maximum). Before the computer has configured the device,
   USB allows only 100 mA, but the MCP73831 starts charging at once. Laptops
@@ -316,5 +367,8 @@ These were written from memory of the datasheets and **must** be checked:
   For the USB drive on CN5: on the E01 schematic (sheet 6 "USB_OTG_FS"), PC0
   is the enable of the STMPS2141 VBUS switch U6, and its datasheet (table 1)
   says the STMPS2141 enable is active low. `board_init()` drives PC0 high so the
-  board never puts 5 V on the computer's port. Older board revisions (B-01,
+  board never puts 5 V on the computer's port. In USB keyboard mode
+  (`docs/usb_keyboard.md` section 3.5) the firmware drives PC0 low **only**
+  while an OTG adapter grounds the ID pin (PA10); PD5 low (U6 FAULT, also
+  LD8) switches it off again. Older board revisions (B-01,
   C-01) are not checked.

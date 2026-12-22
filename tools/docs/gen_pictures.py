@@ -833,6 +833,220 @@ def write(name, text):
     print("  docs/images/" + name)
 
 
+# ====================================================== USB keyboard / mouse ==
+# Pictures for docs/usb_keyboard.md. Function, file, pin and register names
+# are the real ones in the firmware and hardware files.
+def diagram_usbkb_system():
+    """Who does what for a USB keyboard / mouse (docs/usb_keyboard.md section 4)."""
+    s = Svg(980, 470)
+    s.text(20, 32, "USB keyboard and mouse: who does what", 18, INK, weight="600")
+    s.text(20, 54, "Audio Buddy is the USB host here: it powers the keyboard and asks it for key presses. All polled from the main loop.", 13, MUTED)
+    s.box(20, 90, 150, 70, "USB keyboard", ["low speed 1.5 Mbit/s", "boot protocol"], GREY_BG, LINE)
+    s.box(20, 175, 150, 70, "USB mouse", ["buttons, wheel", "report descriptor"], GREY_BG, LINE)
+    s.box(20, 260, 150, 70, "2.4 GHz receiver", ["keyboard + mouse", "in one plug"], GREY_BG, LINE)
+    s.box(200, 150, 110, 120, "OTG adapter", ["USB-C plug:", "Rd 5.1k on CC", "", "micro-USB plug:", "ID to GND"], YELLOW_BG, WARN)
+    for y in (125, 210, 295):
+        s.line(170, y, 198, 210 if y != 210 else 210, MUTED, 1.4)
+    s.rect(340, 70, 620, 375, "#fbfcfd", MUTED, 10, 1.2, 'stroke-dasharray="6 4"')
+    s.text(354, 92, "Audio Buddy", 13, MUTED, weight="600")
+    s.box(360, 105, 240, 92, "USB-C port (PCB)", ["U10 TUSB320: Rd or Rp on CC,", "ID pin low = keyboard side", "U11 boost + U12 0.5 A switch: 5 V"], YELLOW_BG, WARN)
+    s.box(360, 215, 240, 70, "OTG_FS core (host mode)", ["PA11 D-, PA12 D+", "6 MHz PHY clock for low speed"], BLUE_BG, ACCENT)
+    s.box(630, 105, 310, 92, "usb_port.c: role + 5 V", ["DEVICE (USB drive) / HOST / FAULT", "charger off, boost on, switch on", "over-current -> everything off"], GREEN_BG, OK)
+    s.box(630, 215, 310, 70, "usb_host.c: port + channels", ["reset 60 ms, speed, control and", "interrupt IN transfers (polled)"], BLUE_BG, ACCENT)
+    s.box(630, 300, 310, 62, "usb_hid.c: enumeration + reports", ["descriptors -> keyboard / mouse", "report bytes -> key / button / wheel events"], BLUE_BG, ACCENT)
+    s.box(360, 300, 240, 130, "app.c: poll_usb_input()", ["every 2 ms:", "keys -> PLAY / PREV / NEXT /", "PRACTICE / MENU / BT / knob", "same click rules as buttons", "(double click = stop)", "wheel = the knob"], GREEN_BG, OK)
+    s.box(630, 378, 310, 52, "Discovery board", ["CN5 micro-USB: ID = PA10, 5 V = PC0, fault = PD5"], GREY_BG, LINE)
+    s.line(310, 210, 358, 210, WARN, 2, arrow=True)
+    s.text(334, 202, "5 V", 11, WARN, "middle", "600")
+    s.line(358, 240, 312, 240, ACCENT, 2, arrow=True)
+    s.text(334, 256, "D+/D-", 11, ACCENT, "middle", "600")
+    s.line(600, 150, 628, 150, OK, 1.8, arrow=True)
+    s.line(600, 250, 628, 250, ACCENT, 1.8, arrow=True)
+    s.line(785, 285, 785, 298, INK, 1.8, arrow=True)
+    s.line(628, 335, 602, 335, INK, 1.8, arrow=True)
+    s.text(20, 458, "Bluetooth keyboards cannot be used: the FSC-BT1036C can only BE a keyboard (for a phone), not connect to one.", 13, INK)
+    s.save("usbkb_system.svg")
+
+
+def diagram_usbkb_roles():
+    """Port roles and the 5 V sequence (docs/usb_keyboard.md section 3)."""
+    s = Svg(980, 520)
+    s.text(20, 32, "Port role and 5 V: drv/usb_port.c", 18, INK, weight="600")
+    s.text(20, 54, "usb_port_poll() on every main loop pass decides who owns the USB port", 13, MUTED)
+    s.box(40, 90, 250, 110, "USBP_DEVICE", ["USB drive as before", "(usb_enable / usb_poll)", "no 5 V out, charger on", "also: nothing plugged in"], GREEN_BG, OK, OK)
+    s.box(440, 90, 250, 110, "USBP_HOST", ["5 V on (unless VBUS was", "already there), usbh_port_poll,", "hid_attach / hid_poll"], BLUE_BG, ACCENT, ACCENT)
+    s.box(780, 90, 170, 110, "USBP_FAULT", ["5 V off", "until the adapter", "is unplugged"], RED_BG, BAD, BAD)
+    s.line(292, 125, 436, 125, INK, 1.8, arrow=True)
+    s.text(364, 112, "host cable 50 ms", 12, INK, "middle")
+    s.text(364, 142, "+ setting 'USB keyboard'", 11, MUTED, "middle")
+    s.line(436, 175, 292, 175, INK, 1.8, arrow=True)
+    s.text(364, 192, "unplugged / setting off", 12, INK, "middle")
+    s.line(692, 145, 776, 145, BAD, 1.8, arrow=True)
+    s.text(734, 135, "FAULT low", 11, BAD, "middle")
+    s.text(734, 162, "10 ms", 11, BAD, "middle")
+    s.path("M865,200 L865,235 L165,235 L165,204", BAD, 1.6, dash="5 4", arrow=True)
+    s.text(515, 230, "adapter unplugged", 11, BAD, "middle")
+    s.lines(40, 275, [
+        "Host cable:  PCB  = TUSB320 ID pin (PD7) low: it found the adapter's Rd and attached as DFP (host)",
+        "             Discovery = CN5 ID pin (PA10) low: a micro-USB OTG adapter ties ID to GND"], 13, INK, gap=20)
+    # power timeline
+    s.text(40, 340, "5 V sequence on the PCB (all pins' reset states = off / charging)", 14, INK, weight="600")
+    rows = [("CHG_DIS  PD4", "high = charger off", 0, 640, OK), ("BOOST_EN  PD3", "high = TPS61023 on", 0, 640, ACCENT),
+            ("VBUS_OUT_EN  PD2", "low = 5 V to the port", 60, 640, WARN)]
+    for i, (n, d, a, b, c) in enumerate(rows):
+        y = 370 + i * 36
+        s.text(40, y + 14, n, 12, INK, weight="600")
+        s.text(40, y + 28, d, 11, MUTED)
+        x0 = 230
+        s.line(x0, y + 22, x0 + 700, y + 22, LINE, 1)
+        s.rect(x0 + 40 + a, y + 8, b - a, 16, c, c, 3, 1)
+    s.line(270, 478, 270, 490, INK, 1)
+    s.text(270, 504, "role HOST", 11, INK, "middle")
+    s.line(330, 478, 330, 490, INK, 1)
+    s.text(330, 504, "+5 ms (soft start 0.7 ms)", 11, INK, "start")
+    s.line(870, 478, 870, 490, INK, 1)
+    s.text(870, 504, "unplug: all off at once", 11, INK, "middle")
+    s.save("usbkb_roles.svg")
+
+
+def diagram_usbkb_enum():
+    """From plug-in to the first key press (docs/usb_keyboard.md section 5)."""
+    s = Svg(900, 760)
+    s.text(20, 32, "From plug-in to the first key press", 18, INK, weight="600")
+    s.text(20, 54, "usb_host.c (port) and usb_hid.c (requests); each line = one control transfer: SETUP, data, status", 13, MUTED)
+    hx, dx = 170, 640
+    s.box(hx - 90, 70, 180, 40, "Audio Buddy (host)", [], GREEN_BG, OK)
+    s.box(dx - 90, 70, 180, 40, "Keyboard", [], GREY_BG, LINE)
+    s.line(hx, 110, hx, 735, MUTED, 1.2, dash="4 4")
+    s.line(dx, 110, dx, 735, MUTED, 1.2, dash="4 4")
+
+    def msg(y, right, label, sub, col=ACCENT):
+        if right:
+            s.line(hx + 2, y, dx - 4, y, col, 2, arrow=True)
+        else:
+            s.line(dx - 2, y, hx + 4, y, col, 2, arrow=True)
+        s.text((hx + dx) / 2, y - 7, label, 12.5, col, "middle", "600")
+        if sub:
+            s.text((hx + dx) / 2, y + 15, sub, 11, MUTED, "middle")
+
+    msg(140, False, "attach: 1.5k pull-up on D- (low speed) or D+ (full speed)", "HPRT.PCSTS = 1", WARN)
+    s.text(hx - 12, 182, "wait 100 ms", 11, INK, "end")
+    msg(200, True, "port reset: SE0 for 60 ms (root port: >= 50 ms)", "then read HPRT.PSPD; low speed -> 6 MHz PHY clock + reset again", WARN)
+    s.text(hx - 12, 242, "wait 20 ms", 11, INK, "end")
+    steps = [
+        ("GET_DESCRIPTOR device, 8 bytes, address 0", "byte 7 = bMaxPacketSize0 (8 for low speed)"),
+        ("SET_ADDRESS 1", "10 ms pause (device needs 2 ms)"),
+        ("GET_DESCRIPTOR device, 18 bytes", "VID, PID; class 9 = hub -> refused"),
+        ("GET_DESCRIPTOR configuration, 9 then wTotalLength", "interfaces (class 3 = HID), HID descriptor, interrupt IN endpoint"),
+        ("SET_CONFIGURATION 1", "the device is now active"),
+        ("keyboard: SET_PROTOCOL boot, SET_IDLE 0", "mouse: GET report descriptor -> where buttons / X / Y / wheel are"),
+    ]
+    y = 270
+    for a, b in steps:
+        msg(y, True, a, b)
+        y += 52
+    s.text(hx - 12, y - 6, "every bInterval ms", 11, INK, "end")
+    msg(y + 8, True, "IN token (interrupt endpoint)", "", OK)
+    msg(y + 44, False, "NAK = nothing new", "", MUTED)
+    msg(y + 82, True, "IN token", "", OK)
+    msg(y + 118, False, "DATA0: 00 00 2C 00 00 00 00 00  = Space down (first data: DATA0)", "-> HID_EV_KEY_DOWN 0x2C -> PLAY click -> play / pause", OK)
+    s.save("usbkb_enum.svg")
+
+
+def diagram_usbkb_reports():
+    """Report bytes (docs/usb_keyboard.md section 6)."""
+    s = Svg(940, 470)
+    s.text(20, 32, "What the reports look like", 18, INK, weight="600")
+    s.text(20, 54, "HID 1.11 appendix B: boot keyboard (8 bytes) and boot mouse (3 bytes); other mice describe their own layout", 13, MUTED)
+    s.text(20, 92, "Keyboard (boot protocol): Shift + A held", 14, INK, weight="600")
+    cells = [("02", "modifiers"), ("00", "reserved"), ("04", "key 1 'a'"), ("00", "key 2"), ("00", "key 3"),
+             ("00", "key 4"), ("00", "key 5"), ("00", "key 6")]
+    for i, (v, lab) in enumerate(cells):
+        x = 20 + i * 104
+        s.rect(x, 104, 98, 44, YELLOW_BG if i == 0 else BLUE_BG if i >= 2 else GREY_BG, WARN if i == 0 else ACCENT if i >= 2 else LINE, 4)
+        s.text(x + 49, 132, v, 16, INK, "middle", "600")
+        s.text(x + 49, 166, lab, 11, MUTED, "middle")
+    s.lines(20, 196, ["modifier bits: 0 L-Ctrl  1 L-Shift  2 L-Alt  3 L-GUI  4 R-Ctrl  5 R-Shift  6 R-Alt  7 R-GUI",
+                      "a key in the list that was not there before = KEY_DOWN; gone = KEY_UP; six times 01 = too many keys (ignored)"], 12, INK, gap=18)
+    s.text(20, 256, "Mouse of a 2.4 GHz receiver (report protocol, report ID 2): bit offsets found by hid_parse_mouse()", 14, INK, weight="600")
+    fields = [("ID 02", 8, GREY_BG, LINE), ("buttons 1-16", 16, YELLOW_BG, WARN), ("X 12 bit", 12, BLUE_BG, ACCENT),
+              ("Y 12 bit", 12, BLUE_BG, ACCENT), ("wheel 8", 8, GREEN_BG, OK), ("pan 8", 8, GREY_BG, LINE)]
+    x = 20
+    off = -8
+    for lab, bits, f, c in fields:
+        w = bits * 13
+        s.rect(x, 270, w - 4, 44, f, c, 4)
+        s.text(x + (w - 4) / 2, 297, lab, 12.5, INK, "middle", "600")
+        if off >= 0:
+            s.text(x + 2, 330, f"bit {off}", 10.5, MUTED)
+        x += w
+        off += bits
+    s.lines(20, 362, [
+        "The report descriptor says, item by item: Usage Page Button, Usage 1..16, Report Size 1, Count 16, Input ...",
+        "then Usage X, Y, Report Size 12, Count 2, Input (relative), then Wheel, Report Size 8, Input (relative).",
+        "Boot mouse instead: byte 0 = buttons (bits 0-2), byte 1 = X, byte 2 = Y, no wheel.",
+        "Used: buttons 1-5 and the wheel. X / Y movement is ignored: the OLED has no pointer."], 12, INK, gap=18)
+    s.save("usbkb_reports.svg")
+
+
+def diagram_usbkb_keymap():
+    """Keyboard and mouse controls (docs/usb_keyboard.md section 7)."""
+    s = Svg(1000, 520)
+    s.text(20, 32, "Keyboard and mouse controls", 18, INK, weight="600")
+    s.text(20, 54, "Yellow keys = the device buttons (click, double click, hold work the same).  Blue keys = act at once, repeat while held.", 13, MUTED)
+
+    def key(x, y, w, cap, act, col, fill):
+        s.rect(x, y, w, 46, fill, col, 6, 1.6)
+        s.text(x + w / 2, y + 20, cap, 13, INK, "middle", "700")
+        s.text(x + w / 2, y + 37, act, 10, MUTED, "middle")
+
+    Y, B = (WARN, YELLOW_BG), (ACCENT, BLUE_BG)          # (border, fill)
+    key(20, 80, 60, "Esc", "menu / back", *Y)
+    key(90, 80, 60, "1", "speed 1.0x", *B)
+    key(160, 80, 60, "- _", "volume -", *B)
+    key(230, 80, 60, "= +", "volume +", *B)
+    key(300, 80, 80, "Backsp.", "menu / back", *Y)
+    key(20, 136, 70, "Tab", "knob push", *Y)
+    key(100, 136, 50, "A", "A-B", *B)
+    key(160, 136, 50, "S", "stop", *B)
+    key(220, 136, 50, "R", "record", *B)
+    key(280, 136, 50, "P", "practice", *Y)
+    key(340, 136, 50, "[", "slower", *B)
+    key(400, 136, 50, "]", "faster", *B)
+    key(100, 192, 50, "G", "gap mode", *B)
+    key(160, 192, 50, "K", "bookmark", *B)
+    key(220, 192, 50, "M", "menu", *Y)
+    key(280, 192, 50, "B", "Bluetooth", *Y)
+    key(340, 192, 110, "Enter", "play / OK", *Y)
+    key(100, 248, 300, "Space", "PLAY: play / pause, double = stop", *Y)
+    key(520, 80, 70, "Home", "to start", *B)
+    key(600, 80, 70, "PgUp", "prev file", *B)
+    key(600, 136, 70, "PgDn", "next file", *B)
+    key(580, 192, 60, "Up", "faster / up", *B)
+    key(510, 248, 60, "Left", "PREV", *Y)
+    key(580, 248, 60, "Down", "slower/down", *B)
+    key(650, 248, 60, "Right", "NEXT", *Y)
+    s.text(510, 316, "Shift + Left / Right: jump back / forward", 11, MUTED)
+    # mouse
+    mx, my = 790, 90
+    s.path(f"M{mx},{my + 60} Q{mx},{my} {mx + 70},{my} Q{mx + 140},{my} {mx + 140},{my + 60} L{mx + 140},{my + 170} "
+           f"Q{mx + 140},{my + 240} {mx + 70},{my + 240} Q{mx},{my + 240} {mx},{my + 170} Z", INK, 2, GREY_BG)
+    s.line(mx + 70, my, mx + 70, my + 90, INK, 1.5)
+    s.line(mx, my + 90, mx + 140, my + 90, INK, 1.5)
+    s.rect(mx + 62, my + 26, 16, 38, BLUE_BG, ACCENT, 6, 1.6)
+    s.text(mx + 34, my + 58, "L", 15, WARN, "middle", "700")
+    s.text(mx + 106, my + 58, "R", 15, WARN, "middle", "700")
+    s.lines(mx - 20, my + 270, ["left = PLAY (play / pause / OK)", "right = MENU (menu / back)", "wheel click = PRACTICE",
+                                "wheel = the knob (speed / volume,", "  move in menus)", "side buttons = PREV / NEXT"], 11.5, INK, gap=17)
+    s.lines(20, 352, [
+        "In menus and lists: Up / Down move, Enter = OK, Esc / Backspace = back, Left / Right = turn the knob (change a value).",
+        "Hold Tab (= hold the knob) to lock or unlock all controls.  On the player, holding Space (= PLAY) for 2 s powers off.",
+        "Keys go through the same click detector as the buttons: a single Space press acts after the double-click time",
+        "(Settings → '2x click ms', 350 ms by default), because a second press within that time means 'stop'.",
+        "Caps Lock / Num Lock lights stay off (no LED report is sent). Media keys (volume, play) on special keyboards are not read."], 12.5, INK, gap=20)
+    s.save("usbkb_keymap.svg")
+
+
 def main():
     screens = [
         ("screen_player_subtitles.svg", screen_player_subtitles, "Player with subtitles"),
@@ -858,6 +1072,11 @@ def main():
     diagram_usb_bot()
     diagram_usb_handover()
     diagram_usb_wiring()
+    diagram_usbkb_system()
+    diagram_usbkb_roles()
+    diagram_usbkb_enum()
+    diagram_usbkb_reports()
+    diagram_usbkb_keymap()
 
 
 if __name__ == "__main__":

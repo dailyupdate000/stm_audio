@@ -1,6 +1,6 @@
 # Datasheets
 
-The manufacturer documents and standards this design was made from, all 23
+The manufacturer documents and standards this design was made from, all 28
 kept in this folder (and in the repository) so the project can be worked on
 **offline** right after a clone. They are the original files, unmodified, as
 downloaded from the sources below; their copyright stays with their owners.
@@ -35,7 +35,7 @@ above is the main reference.
 | File | Document | Used for | Source (downloaded 2026-12-21) |
 |---|---|---|---|
 | `USB_2.0_specification.pdf` | USB-IF, Universal Serial Bus Specification Revision 2.0 (650 pages; `usb_20.pdf` from the zip) | chapter 9: device states, standard requests, descriptors; 7.1.7 signalling; 7.2.1 power classes | `usb_20.pdf` inside https://www.usb.org/sites/default/files/usb_20_20250603.zip |
-| `USB_OTG_and_Embedded_Host_supplement_2.0.pdf` | USB-IF, On-The-Go and Embedded Host Supplement to USB 2.0, rev 2.0 v1.1a (same zip) | what "OTG" means and why this device uses only the device (B-peripheral) role | same zip |
+| `USB_OTG_and_Embedded_Host_supplement_2.0.pdf` | USB-IF, On-The-Go and Embedded Host Supplement to USB 2.0, rev 2.0 v1.1a (same zip) | what "OTG" means and why the USB drive uses only the device (B-peripheral) role; the ID pin of a Micro-A plug (USB keyboard on the Discovery board) | same zip |
 | `USB_MSC_Bulk_Only_Transport_1.0.pdf` | USB-IF, Mass Storage Class Bulk-Only Transport 1.0 | CBW / CSW, the 13 cases, reset recovery, class requests | https://www.usb.org/sites/default/files/usbmassbulk_10.pdf |
 | `USB_MSC_Specification_Overview_1.4.pdf` | USB-IF, Mass Storage Class Specification Overview 1.4 | interface subclass 06h (SCSI transparent) and protocol 50h (BOT) codes | https://www.usb.org/sites/default/files/Mass_Storage_Specification_Overview_v1.4_2-19-2010.pdf |
 | `SCSI_Commands_Reference_Manual_Seagate_RevJ.pdf` | Seagate SCSI Commands Reference Manual 100293068 Rev J (SPC / SBC commands in one book) | every SCSI command the device answers (except READ FORMAT CAPACITIES), fixed-format sense data, sense keys | https://www.seagate.com/files/staticfiles/support/docs/manual/Interface%20manuals/100293068j.pdf |
@@ -43,8 +43,27 @@ above is the main reference.
 | `USB_MSC_UFI_Command_Specification_1.0.pdf` | USB-IF, Mass Storage Class UFI Command Specification 1.0 | READ FORMAT CAPACITIES (opcode 23h, section 4.10), which Windows sends although it is not an SBC command | https://www.usb.org/sites/default/files/usbmass-ufi10.pdf |
 | `AN4879_STM32_USB_hardware_and_PCB_guidelines.pdf` | ST AN4879, USB hardware and PCB guidelines using STM32 MCUs | 48 MHz clock accuracy, VBUS sensing divider, ESD, D+/D- routing | https://www.st.com/resource/en/application_note/an4879-introduction-to-usb-hardware-and-pcb-guidelines-using-stm32-mcus-stmicroelectronics.pdf |
 | `USBLC6-2_datasheet.pdf` | ST USBLC6-2 (DS4260 rev 7), USB ESD protection | U9 pinout (SOT23-6L) and layout | https://www.st.com/resource/en/datasheet/usblc6-2.pdf |
-| `STMPS2141_datasheet.pdf` | ST STMPS2141/2151/2161/2171 power switches | Discovery board only: the CN5 VBUS switch's enable is **active low** (table 1), so PC0 is driven high | https://www.st.com/resource/en/datasheet/stmps2141.pdf |
+| `STMPS2141_datasheet.pdf` | ST STMPS2141/2151/2161/2171 power switches | Discovery board: the CN5 VBUS switch's enable is **active low** (table 1), so PC0 is driven high (low only for a USB keyboard). PCB rev 0.2: U12, the 5 V switch for a USB keyboard |  https://www.st.com/resource/en/datasheet/stmps2141.pdf |
 | `MB997_STM32F407G-DISC1_schematic_E01.pdf` | ST schematic pack MB997 revision E01 (STM32F407G-DISC1) | Discovery only: sheet 6 "USB_OTG_FS" shows PC0 -> STMPS2141 EN, PA9 = VBUS_FS, PA11/PA12 via 22 ohm to CN5 | https://www.st.com/resource/en/schematic_pack/mb997-f407vgt6-e01_schematic.pdf |
+
+### USB keyboard / mouse (host mode) sources
+
+Added for the USB keyboard / mouse feature (PCB rev 0.2). How each one is
+used, with section and page numbers, is in
+[`../usb_keyboard.md`](../usb_keyboard.md#13-sources). For the STM32 host
+mode, RM0090 chapter 34 (above) is again the main reference.
+
+| File | Document | Used for | Source (downloaded 2026-12-21) |
+|---|---|---|---|
+| `USB_HID_1.11_specification.pdf` | USB-IF, Device Class Definition for HID 1.11 | boot protocol, boot keyboard / mouse reports (appendix B), report descriptor items, SET_IDLE / SET_PROTOCOL | https://www.usb.org/sites/default/files/hid1_11.pdf |
+| `USB_HID_Usage_Tables_1.5.pdf` | USB-IF, HID Usage Tables 1.5 | key codes (Keyboard / Keypad page), Generic Desktop X / Y / Wheel | https://www.usb.org/sites/default/files/hut1_5.pdf |
+| `TUSB320_datasheet.pdf` | TI TUSB320 USB Type-C configuration channel logic and port control | U10: dual-role CC, ID pin, I2C registers, dead-battery mode, EN_N | https://www.ti.com/lit/ds/symlink/tusb320.pdf |
+| `TPS61023_datasheet.pdf` | TI TPS61023 (SLVSF14B) 3.7 A boost converter | U11: 5 V from the battery, inductor / capacitor choice, soft start | https://www.ti.com/lit/ds/symlink/tps61023.pdf |
+| `2N7002_datasheet.pdf` | onsemi NDS7002A / 2N7002 N-channel MOSFET (rev 11) | Q3: charger-disable switch | https://www.onsemi.com/download/data-sheet/pdf/nds7002a-d.pdf |
+
+`STMPS2141_datasheet.pdf`, `MCP73831_datasheet.pdf` (PROG open = charger
+off), `AO3400A_datasheet.pdf` (Q2) and the MB997 schematic (above) are used
+again for this feature.
 
 Not included on purpose: the GCT USB4105 (J5, USB-C) drawing at
 https://gct.co/files/drawings/usb4105.pdf says "must not be copied or

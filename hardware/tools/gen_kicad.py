@@ -50,6 +50,8 @@ ZONES = [
     ("J5 USB-C (bottom)", 26, 0, 9, 7.5, "Cmts.User"), ("U9 USB ESD", 22, 3, 3, 3, "Cmts.User"), ("J3 microSD (bottom)", 7, 31, 14, 14, "Cmts.User"),
     ("J6 BAT (bottom)", 50, 2, 6, 4.5, "Cmts.User"), ("U2 LDO (bottom)", 42, 1, 6.5, 7, "Cmts.User"),
     ("U6 CHG", 36.5, 2.5, 3, 3, "Cmts.User"), ("Y1", 15.5, 14.5, 3.2, 2.5, "Cmts.User"),
+    ("U10 TUSB320", 26.5, 8.2, 2, 2, "Cmts.User"), ("U12 5V SW", 29.2, 8.2, 3, 3, "Cmts.User"),
+    ("Q2 Q3 CHG OFF", 32.6, 8.2, 3, 3, "Cmts.User"), ("U11 L1 5V BOOST", 36.5, 6.5, 5, 6, "Cmts.User"),
     ("Y2", 15.5, 18.5, 3.2, 1.5, "Cmts.User"), ("J1 SWD", 23, 33, 10, 4, "Cmts.User"),
     ("J2 UART", 23, 39, 10, 2.5, "Cmts.User"), ("J7 BT test", 41, 38, 10.2, 2.5, "Cmts.User"),
     ("M1 vib", 34, 33, 6, 6, "Cmts.User"), ("SW9 PWR", 14, 0, 7, 3, "Cmts.User"),
@@ -65,7 +67,7 @@ def gen_pcb():
     a('  (generator_version "8.0")')
     a('  (general (thickness 1.6) (legacy_teardrops no))')
     a('  (paper "A4")')
-    a(f'  (title_block (title "Audio Buddy main board") (date {q(DATE)}) (rev "0.1")'
+    a(f'  (title_block (title "Audio Buddy main board") (date {q(DATE)}) (rev "0.2")'
       ' (company "Audio Buddy project")'
       ' (comment 1 "STARTER: outline, stackup, holes, keep-out, placement guide only")'
       ' (comment 2 "Capture schematic from hardware/netlist.csv, then import netlist and route"))')
@@ -203,7 +205,7 @@ def gen_sch(root_uuid):
     a('  (generator_version "8.0")')
     a(f'  (uuid {q(root_uuid)})')
     a('  (paper "A3")')
-    a(f'  (title_block (title "Audio Buddy") (date {q(DATE)}) (rev "0.1") (company "Audio Buddy project")'
+    a(f'  (title_block (title "Audio Buddy") (date {q(DATE)}) (rev "0.2") (company "Audio Buddy project")'
       ' (comment 1 "Schematic capture TODO: enter symbols from hardware/netlist.csv")'
       ' (comment 2 "Reference drawings: hardware/drawings/schematic_*.svg"))')
     a('  (lib_symbols)')
@@ -263,7 +265,7 @@ def gen_pro(root_uuid):
         },
         "pcbnew": {"last_paths": {}, "page_layout_descr_file": ""},
         "sheets": [[root_uuid, "Root"]],
-        "text_variables": {"PROJECT": "Audio Buddy", "REV": "0.1"},
+        "text_variables": {"PROJECT": "Audio Buddy", "REV": "0.2"},
     }
     return json.dumps(pro, indent=2) + "\n"
 

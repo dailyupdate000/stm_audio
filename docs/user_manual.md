@@ -320,6 +320,38 @@ damaged, the same as pulling a USB stick out too early.
   start, not when USB mode ends.
 * How it works and how to debug it: [usb_drive.md](usb_drive.md).
 
+### USB keyboard and mouse {#usb-keyboard}
+
+A normal USB keyboard, a USB mouse or the receiver of a wireless keyboard /
+mouse set can control the player: plug it into the USB port through an
+**OTG adapter** (PCB: USB-C plug → USB-A socket, the kind sold for phones;
+Discovery prototype: a micro-USB OTG adapter in **CN5**). After about half a
+second the display shows *Keyboard ready*, *Mouse ready* or *Keyboard +
+mouse ready*.
+
+![Keyboard and mouse controls](images/usbkb_keymap.svg)
+
+* **Space** works like PLAY: click = play / pause, **double = stop**.
+  **Left / Right** work like PREV / NEXT, **Esc** like MENU, **P** like
+  PRACTICE, **B** like BT and **Tab** like pressing the knob. Click, double
+  click and hold mean the same as on the buttons (section 2).
+* **Up / Down** or **[ / ]**: speed. **− / +**: volume. **1**: normal speed.
+  **PgUp / PgDn**: previous / next file. **Home**: back to the start.
+  **Shift + Left / Right**: jump back / forward. **S** stop, **R** record,
+  **A** A-B repeat, **K** bookmark, **G** gap mode.
+* In menus: arrows move or change a value, **Enter** = OK, **Esc** = back.
+* Mouse: left = PLAY, right = MENU, wheel click = PRACTICE, the side
+  buttons = PREV / NEXT, the **wheel turns the knob**.
+* While the keyboard is plugged in, the battery powers it: the device does
+  **not charge**, and the USB drive is off. A keyboard costs roughly 1.5×
+  its own current from the battery; unplug it when not needed.
+* Not possible: Bluetooth keyboards (the Bluetooth module cannot connect to
+  one), USB hubs or keyboards with a built-in hub, media keys, Caps Lock
+  light.
+* Off: Settings → *USB keyboard* (`usb_keys = 0`).
+* Full key table, messages and troubleshooting:
+  [usb_keyboard.md](usb_keyboard.md).
+
 ## 10. config.ini
 
 Edit it on a PC, or with `set <key> <value>` on the serial console. Unknown
@@ -358,6 +390,7 @@ keys are ignored; values out of range are clamped. Lines starting with `;` or
 | `auto_off_min` | 0–120 | 15 | power off after N idle minutes (0 = never) |
 | `contrast` | 1–255 | 143 | display contrast |
 | `usb_drive` | 0/1 | 1 | a computer on the USB cable opens the card as a USB drive (0 = charge only) |
+| `usb_keys` | 0/1 | 1 | a USB keyboard / mouse on an OTG adapter controls the player ([details](usb_keyboard.md)) |
 | `last_file`, `last_pos_ms` | | | state, written by the device |
 
 The exact defaults are in `settings_defaults()` in

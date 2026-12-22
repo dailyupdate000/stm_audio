@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="760" viewBox="0 0 900 760">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+<rect width="900" height="760" fill="#ffffff"/>
+<text x="20" y="32" font-size="18" fill="#1b1f24" text-anchor="start" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">From plug-in to the first key press</text>
+<text x="20" y="54" font-size="13" fill="#5b6470" text-anchor="start" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">usb_host.c (port) and usb_hid.c (requests); each line = one control transfer: SETUP, data, status</text>
+<rect x="80" y="70" width="180" height="40" rx="8" fill="#eef8f0" stroke="#1a7f37" stroke-width="1.5" />
+<text x="170.0" y="92" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Audio Buddy (host)</text>
+<rect x="550" y="70" width="180" height="40" rx="8" fill="#f6f7f9" stroke="#d0d5dc" stroke-width="1.5" />
+<text x="640.0" y="92" font-size="14" fill="#1b1f24" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Keyboard</text>
+<line x1="170" y1="110" x2="170" y2="735" stroke="#5b6470" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="640" y1="110" x2="640" y2="735" stroke="#5b6470" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="638" y1="140" x2="174" y2="140" stroke="#9a6700" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="133" font-size="12.5" fill="#9a6700" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">attach: 1.5k pull-up on D- (low speed) or D+ (full speed)</text>
+<text x="405.0" y="155" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">HPRT.PCSTS = 1</text>
+<text x="158" y="182" font-size="11" fill="#1b1f24" text-anchor="end" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">wait 100 ms</text>
+<line x1="172" y1="200" x2="636" y2="200" stroke="#9a6700" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="193" font-size="12.5" fill="#9a6700" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">port reset: SE0 for 60 ms (root port: &gt;= 50 ms)</text>
+<text x="405.0" y="215" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">then read HPRT.PSPD; low speed -&gt; 6 MHz PHY clock + reset again</text>
+<text x="158" y="242" font-size="11" fill="#1b1f24" text-anchor="end" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">wait 20 ms</text>
+<line x1="172" y1="270" x2="636" y2="270" stroke="#1f6feb" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="263" font-size="12.5" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">GET_DESCRIPTOR device, 8 bytes, address 0</text>
+<text x="405.0" y="285" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">byte 7 = bMaxPacketSize0 (8 for low speed)</text>
+<line x1="172" y1="322" x2="636" y2="322" stroke="#1f6feb" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="315" font-size="12.5" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">SET_ADDRESS 1</text>
+<text x="405.0" y="337" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">10 ms pause (device needs 2 ms)</text>
+<line x1="172" y1="374" x2="636" y2="374" stroke="#1f6feb" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="367" font-size="12.5" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">GET_DESCRIPTOR device, 18 bytes</text>
+<text x="405.0" y="389" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">VID, PID; class 9 = hub -&gt; refused</text>
+<line x1="172" y1="426" x2="636" y2="426" stroke="#1f6feb" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="419" font-size="12.5" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">GET_DESCRIPTOR configuration, 9 then wTotalLength</text>
+<text x="405.0" y="441" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">interfaces (class 3 = HID), HID descriptor, interrupt IN endpoint</text>
+<line x1="172" y1="478" x2="636" y2="478" stroke="#1f6feb" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="471" font-size="12.5" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">SET_CONFIGURATION 1</text>
+<text x="405.0" y="493" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">the device is now active</text>
+<line x1="172" y1="530" x2="636" y2="530" stroke="#1f6feb" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="523" font-size="12.5" fill="#1f6feb" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">keyboard: SET_PROTOCOL boot, SET_IDLE 0</text>
+<text x="405.0" y="545" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">mouse: GET report descriptor -&gt; where buttons / X / Y / wheel are</text>
+<text x="158" y="576" font-size="11" fill="#1b1f24" text-anchor="end" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">every bInterval ms</text>
+<line x1="172" y1="590" x2="636" y2="590" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="583" font-size="12.5" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">IN token (interrupt endpoint)</text>
+<line x1="638" y1="626" x2="174" y2="626" stroke="#5b6470" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="619" font-size="12.5" fill="#5b6470" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">NAK = nothing new</text>
+<line x1="172" y1="664" x2="636" y2="664" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="657" font-size="12.5" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">IN token</text>
+<line x1="638" y1="700" x2="174" y2="700" stroke="#1a7f37" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="405.0" y="693" font-size="12.5" fill="#1a7f37" text-anchor="middle" font-weight="600" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">DATA0: 00 00 2C 00 00 00 00 00  = Space down (first data: DATA0)</text>
+<text x="405.0" y="715" font-size="11" fill="#5b6470" text-anchor="middle" font-weight="normal" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">-&gt; HID_EV_KEY_DOWN 0x2C -&gt; PLAY click -&gt; play / pause</text>
+</svg>

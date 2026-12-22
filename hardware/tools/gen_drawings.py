@@ -14,7 +14,7 @@ from html import escape
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "drawings"))
 DATE = "2026-12-21"
-REV = "0.1"
+REV = "0.2"
 
 STYLE = """
 text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
@@ -104,7 +104,7 @@ class Svg:
 # ----------------------------------------------------------------------------
 # Schematic primitives
 # ----------------------------------------------------------------------------
-def frame(s, title, sheet, nsheets=4):
+def frame(s, title, sheet, nsheets=5):
     s.rect(10, 10, s.w - 20, s.h - 20, cls="frame")
     s.text(30, 45, title, cls="title")
     bw, bh = 470, 96
@@ -262,6 +262,9 @@ def sheet_mcu():
         (17, "PC2 ADC_IN12", "VBAT_SENSE"), (18, "PC3 ADC_IN13", "HS_BTN_SENSE"),
         (34, "PC5 GPIO", "JACK_DETECT"), (81, "PD0 GPIO", "CHG_STAT"),
         (55, "PD8 GPIO", "LED_R"), (56, "PD9 GPIO", "LED_G"), (57, "PD10 GPIO", "LED_B"),
+        (82, "PD1 GPIO", "TC_INT"), (83, "PD2 GPIO", "VBUS_OUT_EN"), (84, "PD3 GPIO", "BOOST_EN"),
+        (85, "PD4 GPIO", "CHG_DIS"), (86, "PD5 GPIO", "OTG_OC"), (87, "PD6 GPIO", "TC_EN"),
+        (88, "PD7 GPIO", "TC_ID"),
     ]
     ic(s, 520, 110, 250, "U1", "STM32F407VGT6 (LQFP-100)", left, right, pitch=19,
        sub="Unused GPIOs: no connection, firmware sets them to analog mode")
@@ -396,9 +399,10 @@ def sheet_power():
        [("A4,B4,A9,B9", "VBUS", "VBUS"), ("A5", "CC1", "CC1"), ("B5", "CC2", "CC2"),
         ("A1,B1,A12,B12", "GND", "GND"), ("S", "SHIELD", "GND"),
         ("A6,B6", "D+", "USB_DP"), ("A7,B7", "D-", "USB_DM")], [], stub=60)
-    parts_row(s, 420, 130, [("R", "R6", "5.1k", "CC1", "GND"), ("R", "R7", "5.1k", "CC2", "GND"),
-                            ("D", "D3", "SMF5.0A", "GND", "VBUS"), ("C", "C20", "4.7u", "VBUS", "GND")], dx=110)
+    parts_row(s, 420, 130, [("D", "D3", "SMF5.0A", "GND", "VBUS"), ("C", "C20", "4.7u", "VBUS", "GND")], dx=110)
     s.text(420, 240, "D3 drawn anode-top: cathode to VBUS, anode to GND", cls="note", size=10)
+    s.text(420, 258, "CC1 / CC2 -> U10 TUSB320 (sheet 5): Rd like the old 5.1k R6/R7,", cls="note", size=10)
+    s.text(420, 274, "or Rp when a keyboard / mouse is plugged in (host mode)", cls="note", size=10)
 
     section(s, 980, 100, "USB drive: data lines + cable sense")
     ic(s, 1110, 150, 120, "U9", "USBLC6-2SC6 (ESD)",
@@ -413,10 +417,11 @@ def sheet_power():
     ic(s, 300, 320, 160, "U6", "MCP73831T-2ACI/OT",
        [(4, "VDD", "VBUS"), (2, "VSS", "GND"), (5, "PROG", "CHG_PROG")],
        [(3, "VBAT", "VBAT"), (1, "STAT", "CHG_STAT")])
-    parts_row(s, 620, 310, [("R", "R5", "2.0k = 500mA", "CHG_PROG", "GND"),
+    parts_row(s, 620, 310, [("R", "R5", "2.0k = 500mA", "CHG_PROG", "CHG_PROG_LO"),
                             ("R", "R8", "10k", "+3V3", "CHG_STAT"),
                             ("C", "C21", "4.7u", "VBAT", "GND")], dx=130)
 
+    s.text(620, 412, "CHG_PROG_LO -> GND through Q2 (sheet 5): open = charger off", cls="note", size=10)
     ic(s, 140, 520, 120, "J6", "JST-PH 2p battery",
        [(1, "+", "VBAT"), (2, "-", "GND")], [], stub=40)
     s.text(140, 600, "BT1: LiPo 3.7 V 1000 mAh with protection PCM", cls="note")
@@ -442,7 +447,8 @@ def sheet_power():
     section(s, x, y - 10, "Power tree")
     boxes = [(x, y + 20, "USB-C 5V\n(+ USB drive)"), (x + 220, y + 20, "MCP73831\n500 mA"),
              (x + 440, y + 20, "LiPo 3.0-4.2V\n1000 mAh"), (x + 660, y + 20, "SW9\npower switch"),
-             (x + 880, y - 40, "AP7361C-33\n+3V3 1 A"), (x + 880, y + 80, "VBAT_SW direct")]
+             (x + 880, y - 40, "AP7361C-33\n+3V3 1 A"), (x + 880, y + 80, "VBAT_SW direct"),
+             (x + 880, y + 160, "TPS61023 5 V\nhost mode only")]
     for bx, by, t in boxes:
         s.rect(bx, by, 170, 54, style="fill:#eef6ee;stroke:#2e7d32;stroke-width:1.5", rx=6)
         for i, ln in enumerate(t.split("\n")):
@@ -451,14 +457,78 @@ def sheet_power():
         ax = boxes[a][0] + 170
         s.line(ax, y + 47, boxes[b][0], y + 47, extra='marker-end="url(#arr)"')
     s.line(x + 830, y + 47, x + 860, y + 47)
-    s.line(x + 860, y - 13, x + 860, y + 107)
+    s.line(x + 860, y - 13, x + 860, y + 187)
+    s.line(x + 860, y + 187, x + 880, y + 187, extra='marker-end="url(#arr)"')
     s.line(x + 860, y - 13, x + 880, y - 13, extra='marker-end="url(#arr)"')
     s.line(x + 860, y + 107, x + 880, y + 107, extra='marker-end="url(#arr)"')
     s.text(x + 1060, y - 18, "STM32 ~60 mA, BT module ~6-15 mA (A2DP / HFP),", cls="note")
     s.text(x + 1060, y, "WM8960 ~10 mA, OLED ~20 mA, SD ~50 mA", cls="note")
     s.text(x + 1060, y + 102, "WM8960 speaker (SPKVDD) up to 300 mA,", cls="note")
     s.text(x + 1060, y + 120, "vibration motor ~80 mA (PWM)", cls="note")
+    s.text(x + 1060, y + 180, "-> U12 0.5 A switch -> USB-C VBUS: keyboard / mouse", cls="note")
+    s.text(x + 1060, y + 198, "(typ. 20-100 mA; charger off meanwhile, sheet 5)", cls="note")
     s.save("schematic_power.svg", "Audio Buddy schematic sheet 3 - power")
+
+
+# ----------------------------------------------------------------------------
+# Sheet 5: USB host (keyboard / mouse): USB-C role, 5 V boost, charger off
+# ----------------------------------------------------------------------------
+def sheet_usb_host():
+    s = Svg(1680, 1188)
+    frame(s, "Sheet 5: USB host (keyboard / mouse)", 5)
+
+    section(s, 60, 100, "USB-C role: TUSB320 dual-role port (datasheet fig. 8-7, DRP in I2C mode)")
+    ic(s, 200, 150, 150, "U10", "TUSB320RWBR (X2QFN-12)",
+       [(1, "CC1", "CC1"), (2, "CC2", "CC2"), (4, "VBUS_DET", "TC_VBUS_DET"), (12, "VDD", "+3V3"),
+        (10, "GND", "GND"), (5, "ADDR", "GND"), (3, "PORT", "NC")],
+       [(8, "SCL/OUT2", "I2C_SCL"), (7, "SDA/OUT1", "I2C_SDA"), (6, "INT_N", "TC_INT"),
+        (9, "ID", "TC_ID"), (11, "EN_N", "TC_EN")], stub=40)
+    parts_row(s, 560, 150, [("R", "R37", "910k", "VBUS", "TC_VBUS_DET"), ("R", "R38", "200k", "+3V3", "TC_INT"),
+                            ("R", "R39", "200k", "+3V3", "TC_ID"), ("C", "C66", "100n", "+3V3", "GND")], dx=95)
+    for i, ln in enumerate(["ADDR to GND: I2C address 0x60 (pin table 5-1)",
+                            "PORT open: dual-role port (DRP), toggles Rd / Rp",
+                            "EN_N floating (pulled up inside): shutdown, Rd on CC =",
+                            "  the old 5.1k sink: charging + USB drive with the MCU off",
+                            "VBUS_DET needs 900k (910k 1 %); ID low = attached as DFP (host)"]):
+        s.text(560, 268 + i * 16, ln, cls="note", size=10)
+
+    section(s, 1000, 100, "5 V boost, host mode only (TPS61023 fig. 8-1)")
+    ic(s, 1120, 150, 130, "U11", "TPS61023DRLR (SOT-563)",
+       [(3, "VIN", "VBAT_SW"), (2, "EN", "BOOST_EN"), (4, "GND", "GND"), (1, "FB", "BOOST_FB")],
+       [(5, "SW", "BOOST_SW"), (6, "VOUT", "VBOOST")], stub=40)
+    parts_row(s, 1000, 300, [("L", "L1", "1u 5A+", "VBAT_SW", "BOOST_SW"), ("R", "R40", "732k", "VBOOST", "BOOST_FB"),
+                             ("R", "R41", "100k", "BOOST_FB", "GND"), ("C", "C67", "10u", "VBAT_SW", "GND"),
+                             ("C", "C68", "22u", "VBOOST", "GND"), ("C", "C69", "22u", "VBOOST", "GND"),
+                             ("R", "R44", "100k", "BOOST_EN", "GND")], dx=88)
+    s.text(1000, 400, "VOUT = 0.595 V x (1 + 732k / 100k) = 4.95 V; off = true disconnect (no VBAT on VBOOST)", cls="note", size=10)
+    s.text(1000, 416, "keep SW node, L1, C68/C69 and GND return tight (datasheet layout section)", cls="note", size=10)
+
+    section(s, 60, 500, "5 V to the port: 0.5 A power switch (STMPS2141)")
+    ic(s, 200, 550, 130, "U12", "STMPS2141STR (SOT-23-5)",
+       [(5, "IN", "VBOOST"), (4, "EN (low=on)", "VBUS_OUT_EN"), (2, "GND", "GND")],
+       [(1, "OUT", "VBUS"), (3, "FAULT", "OTG_OC")], stub=40)
+    parts_row(s, 560, 540, [("R", "R43", "100k", "+3V3", "VBUS_OUT_EN"), ("R", "R45", "10k", "+3V3", "OTG_OC"),
+                            ("C", "C70", "10u", "VBUS", "GND")], dx=110)
+    s.text(560, 640, "off: OUT isolated, no reverse current from a computer's VBUS (datasheet 3.4)", cls="note", size=10)
+    s.text(560, 656, "FAULT low: over the 0.6-1.0 A limit or too hot -> firmware switches the 5 V off", cls="note", size=10)
+
+    section(s, 1000, 500, "Charger off while we power the port (MCP73831: PROG open = off)")
+    ic(s, 1080, 560, 110, "Q2", "AO3400A", [(1, "G", "CHG_EN_GATE")], [(3, "D", "CHG_PROG_LO"), (2, "S", "GND")], stub=40)
+    ic(s, 1080, 660, 110, "Q3", "2N7002", [(1, "G", "CHG_DIS")], [(3, "D", "CHG_EN_GATE"), (2, "S", "GND")], stub=40)
+    parts_row(s, 1400, 550, [("R", "R5", "2.0k", "CHG_PROG", "CHG_PROG_LO"), ("R", "R42", "100k", "VBUS", "CHG_EN_GATE"),
+                             ("R", "R46", "100k", "CHG_DIS", "GND")], dx=88)
+    s.text(1000, 760, "VBUS there -> R42 turns Q2 on -> R5 to GND -> charging (the default, MCU off too)", cls="note", size=10)
+    s.text(1000, 776, "CHG_DIS high -> Q3 pulls Q2's gate low -> PROG open -> charger off", cls="note", size=10)
+
+    note_box(s, 40, 820, 1130, [
+        "Default (every MCU pin floating, firmware off or crashed): TUSB320 shutdown = Rd on CC, boost off, switch off, charging on.",
+        "  This is exactly rev 0.1: a charger or a computer works as before (USB drive).",
+        "Host mode (setting 'USB keyboard' on, firmware drv/usb_port.c): TC_EN low -> TUSB320 dual role. An OTG adapter / keyboard",
+        "  shows Rd -> TUSB320 attaches as DFP -> ID low. Then CHG_DIS high, BOOST_EN high, 5 ms later VBUS_OUT_EN low: 5 V out.",
+        "Never 5 V out while VBUS is already there (PA8 sense). Unplug or setting off: switch off, boost off, charger on again.",
+        "Sources: docs/datasheets/ TUSB320, TPS61023, STMPS2141, MCP73831, 2N7002 datasheets; docs/usb_keyboard.md section 3.",
+    ], title="How it works")
+    s.save("schematic_usb_host.svg", "Audio Buddy schematic sheet 5 - USB host")
 
 
 # ----------------------------------------------------------------------------
@@ -573,7 +643,7 @@ def block_diagram():
     blk(100, 350, 250, 100, "Buttons + encoder", ["PLAY PREV NEXT PRACTICE", "MENU BT + EC11 knob"], orange, os_)
     blk(100, 480, 250, 80, "Vibration motor", ["TIM3 PWM -> AO3400"], orange, os_)
     blk(100, 590, 250, 60, "RGB LED", [], orange, os_)
-    blk(100, 690, 250, 150, "Power + USB", ["USB-C: charge + USB drive", "MCP73831 -> LiPo 1000 mAh",
+    blk(100, 690, 250, 150, "Power + USB", ["USB-C: charge, drive, keyboard", "MCP73831 -> LiPo 1000 mAh",
         "AP7361C 3.3 V LDO", "VBAT/2 -> ADC"], green, gs)
     blk(540, 620, 320, 90, "Debug", ["SWD (ST-LINK / ULINK) + UART console", "BT module test pads (bt bridge)"], grey, gr)
 
@@ -631,6 +701,10 @@ BOT = [
     ("J7", "BT test", 41, 38, 10.2, 2.5, "#e0e0e0"),
     ("U6", "CHG", 36.5, 2.5, 3, 3, "#d4f0dc"),
     ("U2", "LDO", 42, 1, 6.5, 7, "#d4f0dc"),
+    ("U10", "CC", 26.5, 8.2, 2, 2, "#d4f0dc"),
+    ("U12", "5V sw", 29.2, 8.2, 3, 3, "#d4f0dc"),
+    ("Q2/3", "CHG off", 32.6, 8.2, 3, 3, "#d4f0dc"),
+    ("U11 L1", "5V boost", 36.5, 6.5, 5, 6, "#d4f0dc"),
     ("Y1", "8M", 15.5, 14.5, 3.2, 2.5, "#fff2b3"),
     ("Y2", "32k", 15.5, 18.5, 3.2, 1.5, "#fff2b3"),
     ("M1", "vib motor", 34, 33, 6, 6, "#ffd0d0"),
@@ -866,6 +940,7 @@ if __name__ == "__main__":
     sheet_audio()
     sheet_power()
     sheet_bt_ui()
+    sheet_usb_host()
     block_diagram()
     pcb_placement()
     pcb_stackup()

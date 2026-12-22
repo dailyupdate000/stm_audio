@@ -43,6 +43,21 @@ More detail (console fields, enumeration and SCSI errors, tools): [usb_drive.md 
 | Files copied but missing / damaged on the device | cable pulled before *Eject* | Always eject on the computer first; the device shows *Ejected* when it has the card back. |
 | Playback stops when charging from a laptop | expected: the laptop opened the drive | Eject the drive, or set Settings → *USB drive* off. |
 
+## USB keyboard / mouse
+
+More detail (messages, console fields, bench checks): [usb_keyboard.md sections 8–10](usb_keyboard.md#10-troubleshooting).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Nothing happens when the keyboard is plugged in | no OTG adapter (a plain cable or an A-plug → C-socket adapter); setting off; PCB: TUSB320 not answering | Use an OTG adapter (USB-C plug → USB-A socket, or micro-USB OTG on the Discovery CN5). Settings → *USB keyboard* on. `status` → `usbhost: role HOST` expected; `tc MISSING` = check U10 and its I2C joints. |
+| "USB: USB hubs are not supported" | a hub, or a keyboard with a built-in hub / USB socket | Plug the keyboard directly; use a simpler keyboard. |
+| "USB: not a keyboard or mouse" | a USB drive, phone, game pad, headset | Only keyboards, mice and their receivers are supported. |
+| "USB: device does not answer" / "device refused setup" | dead device, bad adapter, unusual device | Try another keyboard; replug. Report the VID:PID from `status`. |
+| "USB: too much current, 5 V off" | the device draws over 0.6–1.0 A, or a short | Unplug the adapter (resets the fault); use a device without backlight / hub. |
+| Single Space acts late | the device waits to see if a double click (stop) follows | Expected; lower Settings → *2x click ms* if needed. |
+| Letters in the wrong place (A, Q, Z, M, ...) | non-US layout: keys are read by position | Use the US positions shown in the key map. |
+| Battery does not charge | expected while a keyboard is plugged in (one port, it powers the keyboard) | Unplug the keyboard to charge. |
+
 ## Audio
 
 | Symptom | Cause | Fix |

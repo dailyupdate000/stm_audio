@@ -174,13 +174,13 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <line class="wire" x1="1500.0" y1="1114.0" x2="1500.0" y2="1178.0" />
 <text x="1208.0" y="1104.0" style="font-size:14px;font-weight:bold">Audio Buddy - Sheet 1: MCU core</text>
 <text x="1208.0" y="1136.0" style="font-size:12px">STM32F407 + FSC-BT1036C audio practice player</text>
-<text x="1508.0" y="1136.0" style="font-size:12px">Sheet 1 of 4</text>
+<text x="1508.0" y="1136.0" style="font-size:12px">Sheet 1 of 5</text>
 <text x="1208.0" y="1168.0" style="font-size:11px;fill:#b3261e">Reference drawing - verify vs datasheets before fab</text>
-<text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.1   2026-12-21</text>
-<rect x="520.0" y="110.0" width="250.0" height="741.0" rx="0" class="box" />
+<text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.2   2026-12-21</text>
+<rect x="520.0" y="110.0" width="250.0" height="874.0" rx="0" class="box" />
 <text x="645.0" y="88.0" class="ref" text-anchor="middle">U1</text>
 <text x="645.0" y="102.0" class="val" text-anchor="middle">STM32F407VGT6 (LQFP-100)</text>
-<text x="645.0" y="867.0" class="note" text-anchor="middle" style="font-size:10px">Unused GPIOs: no connection, firmware sets them to analog mode</text>
+<text x="645.0" y="1000.0" class="note" text-anchor="middle" style="font-size:10px">Unused GPIOs: no connection, firmware sets them to analog mode</text>
 <line class="wire" x1="494.0" y1="129.0" x2="520.0" y2="129.0" />
 <text x="496.0" y="126.0" class="pinno">6</text>
 <text x="525.0" y="133.0" class="pinname">VBAT</text>
@@ -453,6 +453,34 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="794.0" y="829.0" class="pinno" text-anchor="end">57</text>
 <text x="765.0" y="836.0" class="pinname" text-anchor="end">PD10 GPIO</text>
 <text x="800.0" y="836.0" class="net">LED_B</text>
+<line class="wire" x1="770.0" y1="851.0" x2="796.0" y2="851.0" />
+<text x="794.0" y="848.0" class="pinno" text-anchor="end">82</text>
+<text x="765.0" y="855.0" class="pinname" text-anchor="end">PD1 GPIO</text>
+<text x="800.0" y="855.0" class="net">TC_INT</text>
+<line class="wire" x1="770.0" y1="870.0" x2="796.0" y2="870.0" />
+<text x="794.0" y="867.0" class="pinno" text-anchor="end">83</text>
+<text x="765.0" y="874.0" class="pinname" text-anchor="end">PD2 GPIO</text>
+<text x="800.0" y="874.0" class="net">VBUS_OUT_EN</text>
+<line class="wire" x1="770.0" y1="889.0" x2="796.0" y2="889.0" />
+<text x="794.0" y="886.0" class="pinno" text-anchor="end">84</text>
+<text x="765.0" y="893.0" class="pinname" text-anchor="end">PD3 GPIO</text>
+<text x="800.0" y="893.0" class="net">BOOST_EN</text>
+<line class="wire" x1="770.0" y1="908.0" x2="796.0" y2="908.0" />
+<text x="794.0" y="905.0" class="pinno" text-anchor="end">85</text>
+<text x="765.0" y="912.0" class="pinname" text-anchor="end">PD4 GPIO</text>
+<text x="800.0" y="912.0" class="net">CHG_DIS</text>
+<line class="wire" x1="770.0" y1="927.0" x2="796.0" y2="927.0" />
+<text x="794.0" y="924.0" class="pinno" text-anchor="end">86</text>
+<text x="765.0" y="931.0" class="pinname" text-anchor="end">PD5 GPIO</text>
+<text x="800.0" y="931.0" class="net">OTG_OC</text>
+<line class="wire" x1="770.0" y1="946.0" x2="796.0" y2="946.0" />
+<text x="794.0" y="943.0" class="pinno" text-anchor="end">87</text>
+<text x="765.0" y="950.0" class="pinname" text-anchor="end">PD6 GPIO</text>
+<text x="800.0" y="950.0" class="net">TC_EN</text>
+<line class="wire" x1="770.0" y1="965.0" x2="796.0" y2="965.0" />
+<text x="794.0" y="962.0" class="pinno" text-anchor="end">88</text>
+<text x="765.0" y="969.0" class="pinname" text-anchor="end">PD7 GPIO</text>
+<text x="800.0" y="969.0" class="net">TC_ID</text>
 <text x="1060.0" y="100.0" class="h2" style="fill:#2c4a7a">Decoupling (one 100 nF at each VDD pin)</text>
 <line class="wire" x1="1070.0" y1="130.0" x2="1070.0" y2="146.0" />
 <line class="wire" x1="1070.0" y1="174.0" x2="1070.0" y2="190.0" />

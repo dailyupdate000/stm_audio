@@ -6,7 +6,7 @@ messages list every file.
 ## Unreleased (after 2.0)
 
 Firmware version is still `2.0` (`FW_VERSION` in `board/board.h`). Nothing
-below has run on hardware yet; all of it passes the PC tests (246) and the
+below has run on hardware yet; all of it passes the PC tests (320) and the
 compile check for both boards.
 
 ### New
@@ -43,6 +43,38 @@ compile check for both boards.
     R35/R36 is now **33k/82k** (ST AN4879 2.6.1) instead of 100k/100k. At the
     USB minimum of 4.40 V, 100k/100k gave PA8 only 2.2 V, below the STM32's
     tested input-high level of 2.31 V. With 33k/82k it gets 3.1 V.
+
+* **USB keyboard and mouse.** A normal USB keyboard, mouse or the receiver
+  of a wireless set, plugged in through an OTG adapter, controls the player:
+  Space = PLAY (double = stop), arrows = PREV / NEXT and speed, `[ ]` speed,
+  `- =` volume, Esc = MENU, mouse wheel = the knob, and more. Keys that stand
+  for a device button use the same click / double / hold rules. Setting
+  `usb_keys` (Settings → *USB keyboard*). Bluetooth keyboards cannot be
+  supported: the FSC-BT1036C can only be a keyboard, not connect to one.
+  → [user_manual.md](docs/user_manual.md#usb-keyboard),
+  [architecture.md](docs/architecture.md#usb-keyboard)
+  * firmware: `drv/usb_host.c` (OTG_FS host mode: port reset, speed,
+    control and interrupt transfers, polled), `drv/usb_hid.c` (enumeration,
+    boot keyboard, report-descriptor parser for mice, key repeat; no
+    register access), `drv/usb_port.c` (port role, 5 V, TUSB320, over-current),
+    `i2c_read_reg()`; console `status` has a `usbhost` line.
+  * PCB **rev 0.2**: R6/R7 replaced by a TUSB320 dual-role CC controller
+    (U10); TPS61023 5 V boost (U11, L1); STMPS2141 5 V switch with
+    over-current flag (U12); charger disabled in host mode (Q2, Q3); PD1–PD7.
+    Every pin's reset state keeps the rev 0.1 behaviour. New sheet 5
+    `hardware/drawings/schematic_usb_host.svg`; BOM, netlist, pinout,
+    placement and KiCad files updated. Discovery: no change (CN5, PA10 ID,
+    PC0 5 V, PD5 fault).
+  * tests: `tests/host/test_hid.c`, 74 checks (fake keyboard, mouse,
+    wireless receiver, hub, USB drive, dead device). The register driver
+    and the port logic are compile-checked only.
+  * **[docs/usb_keyboard.md](docs/usb_keyboard.md)**: why not Bluetooth,
+    hardware and safety rules, host driver and enumeration, report formats,
+    key map, messages, 16 bench checks, troubleshooting, limits. Five
+    pictures (`docs/images/usbkb_*.svg`).
+  * **Sources in the repository** (`docs/datasheets/`, now 28 files): HID
+    1.11, HID Usage Tables 1.5, TUSB320, TPS61023, 2N7002 (onsemi
+    NDS7002A); also in the offline kit.
 
 * **Practice names the wrong words.** When the practised phrase is one
   subtitle line, the result screen shows the sentence with the wrong words

@@ -77,7 +77,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="225.0" y="614.0" text-anchor="middle" style="font-size:15px;font-weight:bold">RGB LED</text>
 <rect x="100.0" y="690.0" width="250.0" height="150.0" rx="10"  style="fill:#e6f4ea;stroke:#188038;stroke-width:2"/>
 <text x="225.0" y="714.0" text-anchor="middle" style="font-size:15px;font-weight:bold">Power + USB</text>
-<text x="225.0" y="736.0" text-anchor="middle" style="font-size:12px;fill:#333">USB-C: charge + USB drive</text>
+<text x="225.0" y="736.0" text-anchor="middle" style="font-size:12px;fill:#333">USB-C: charge, drive, keyboard</text>
 <text x="225.0" y="753.0" text-anchor="middle" style="font-size:12px;fill:#333">MCP73831 -&gt; LiPo 1000 mAh</text>
 <text x="225.0" y="770.0" text-anchor="middle" style="font-size:12px;fill:#333">AP7361C 3.3 V LDO</text>
 <text x="225.0" y="787.0" text-anchor="middle" style="font-size:12px;fill:#333">VBAT/2 -&gt; ADC</text>

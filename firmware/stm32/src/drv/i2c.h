@@ -1,6 +1,7 @@
 /*
  * i2c.h -- I2C1 master, 400 kHz, polled with timeouts (RM0090 section 27).
- * Shared by the WM8960 codec (0x1A) and the OLED (0x3C). Not re-entrant:
+ * Shared by the WM8960 codec (0x1A), the OLED (0x3C) and, on the PCB, the
+ * TUSB320 USB-C controller (0x60, drv/usb_port.c). Not re-entrant:
  * call only from the main loop, never from an interrupt.
  */
 #ifndef I2C_H
@@ -13,6 +14,8 @@ void i2c_init(void);
 int  i2c_write(uint8_t addr7, const uint8_t *prefix, uint32_t nprefix,
                const uint8_t *data, uint32_t n);
 int  i2c_probe(uint8_t addr7);              /* 0 if a device ACKs */
+/* Reads one register: write reg, STOP, then read 1 byte. 0 ok, <0 error. */
+int  i2c_read_reg(uint8_t addr7, uint8_t reg, uint8_t *val);
 uint32_t i2c_error_count(void);
 
 #endif

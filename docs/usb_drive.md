@@ -51,7 +51,7 @@ playback.
 | Term | Meaning |
 |---|---|
 | **OTG_FS** | "USB on-the-go full-speed", the STM32F407's built-in USB controller with its own PHY (RM0090 chapter 34, PDF p. 1228). It can be a host or a device. |
-| **OTG** | The USB-IF supplement that lets one port switch between host and device roles ([`USB_OTG_and_Embedded_Host_supplement_2.0.pdf`](datasheets/USB_OTG_and_Embedded_Host_supplement_2.0.pdf)). **This project uses only the device role.** The STM32 is forced into device mode (FDMOD), the ID pin is not used, and there is no SRP / HNP / ADP. In the supplement's words the device is a "peripheral-only B-device" (section 2.3). The controller still has OTG in its name. |
+| **OTG** | The USB-IF supplement that lets one port switch between host and device roles ([`USB_OTG_and_Embedded_Host_supplement_2.0.pdf`](datasheets/USB_OTG_and_Embedded_Host_supplement_2.0.pdf)). **The USB drive uses only the device role.** For the drive the STM32 is forced into device mode (FDMOD), and there is no SRP / HNP / ADP. In the supplement's words the device is then a "peripheral-only B-device" (section 2.3). The host role, for a USB keyboard or mouse, is a separate feature that forces host mode (FHMOD) instead: [usb_keyboard.md](usb_keyboard.md). |
 | **Device / peripheral** | The USB side that answers. Here: Audio Buddy. |
 | **Host** | The computer. It powers VBUS, starts every transfer and owns the bus. |
 | **Full speed (FS)** | 12 Mbit/s. OTG_FS can do nothing faster in device mode (AN4879 table 7, PDF p. 8). |
@@ -456,7 +456,7 @@ in the .txt file).
 | USB_DM | J5.A7 / J5.B7 → U9 pins 3/4 → U1.70 (PA11) |
 | VBUS | J5.A4/B4/A9/B9 → charger, D3 TVS, U9.5, R35 |
 | USB_VBUS_SENSE | R35 (33k, from VBUS) / R36 (82k, to GND) → U1.67 (PA8) |
-| CC1 / CC2 | J5.A5 / J5.B5 → R6 / R7 5.1k to GND (sink, "give me 5 V") |
+| CC1 / CC2 | J5.A5 / J5.B5 → rev 0.1: R6 / R7 5.1k to GND (sink, "give me 5 V"). Rev 0.2: U10 TUSB320, which shows the same Rd while it is in shutdown or attached to a computer ([usb_keyboard.md section 3](usb_keyboard.md#3-hardware-and-safety)) |
 
 * **J5 pinout**: GCT USB4105 drawing, pin table on sheet 1: A6 = Dp1, A7 = Dn1,
   B6 = Dp2, B7 = Dn2, A5 = CC1, B5 = CC2, A4/A9/B4/B9 = VBUS, A1/A12/B1/B12 =

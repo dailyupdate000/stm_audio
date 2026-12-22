@@ -2,8 +2,9 @@
  *
  * Polled, blocking I2C1 master (STM32F4 "v1" I2C peripheral) at 400 kHz.
  * Pins: PB8 = SCL, PB9 = SDA (AF4, open drain; the board has 4.7k pull-ups).
- * Devices on the bus: WM8960 codec (0x1A) and the SSD1306/SH1106 OLED (0x3C).
- * Write-only: neither device is ever read, so there is no receive path.
+ * Devices on the bus: WM8960 codec (0x1A), the SSD1306/SH1106 OLED (0x3C)
+ * and on the PCB the TUSB320 USB-C controller (0x60). The codec and the OLED
+ * are only written; the TUSB320 is also read (i2c_read_reg, one byte).
  *
  * Call context: main loop only. No interrupts or DMA are used, and nothing
  * here is re-entrant -- never call i2c_write() from an ISR.
@@ -132,6 +133,38 @@ int i2c_probe(uint8_t addr7)
     int r = start_addr(addr7);
     if (r) { I2C1->SR1 &= ~I2C_SR1_AF; I2C1->CR1 |= I2C_CR1_STOP; return r; }
     I2C1->CR1 |= I2C_CR1_STOP;
+    return 0;
+}
+
+/* One register of a device with an 8-bit register address (TUSB320):
+ *   S addr+W reg P   S addr+R [byte] NACK P
+ * A single byte is received the special way of the F4 I2C (RM0090 27.3.3
+ * "Closing the communication", p. 844): ACK off BEFORE ADDR is cleared,
+ * STOP right after, then wait for RXNE. A STOP in between (instead of a
+ * repeated START) is fine: the TUSB320 keeps the register address
+ * (TUSB320 datasheet 7.5, p. 16). */
+int i2c_read_reg(uint8_t addr7, uint8_t reg, uint8_t *val)
+{
+    int r;
+    if ((r = start_addr(addr7))) return fail(r);
+    if ((r = put(reg))) return fail(r);
+    if ((r = wait_flag(&I2C1->SR1, I2C_SR1_BTF))) return fail(r);
+    I2C1->CR1 |= I2C_CR1_STOP;
+    uint32_t t0 = DWT->CYCCNT, lim = I2C_TIMEOUT_US * (HCLK_HZ / 1000000u);
+    while (I2C1->CR1 & I2C_CR1_STOP)                         /* hardware clears STOP once sent */
+        if ((uint32_t)(DWT->CYCCNT - t0) > lim) return fail(-1);
+
+    I2C1->CR1 |= I2C_CR1_START;
+    if ((r = wait_flag(&I2C1->SR1, I2C_SR1_SB))) return fail(r);
+    I2C1->DR = ((uint32_t)addr7 << 1) | 1u;                  /* R/W = 1: read */
+    if ((r = wait_flag(&I2C1->SR1, I2C_SR1_ADDR))) return fail(r);
+    I2C1->CR1 &= ~I2C_CR1_ACK;                               /* NACK the one byte */
+    __disable_irq();                                         /* ADDR clear + STOP back to back */
+    (void)I2C1->SR2;                                         /* clears ADDR: reception starts */
+    I2C1->CR1 |= I2C_CR1_STOP;
+    __enable_irq();
+    if ((r = wait_flag(&I2C1->SR1, I2C_SR1_RXNE))) return fail(r);
+    *val = (uint8_t)I2C1->DR;
     return 0;
 }
 

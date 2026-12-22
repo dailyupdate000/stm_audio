@@ -85,6 +85,18 @@ if (-not $SkipDocs) {
            url = 'https://www.usb.org/sites/default/files/usbmass-ufi10.pdf' },
         @{ dir = 'datasheets'; name = 'T10_SCSI_ASC_ASCQ_list.txt'
            url = 'https://www.t10.org/lists/asc-num.txt' },
+        # USB keyboard / mouse feature (docs/usb_keyboard.md, PCB rev 0.2).
+        # Also already in docs/datasheets/.
+        @{ dir = 'datasheets'; name = 'USB_HID_1.11_specification.pdf'
+           url = 'https://www.usb.org/sites/default/files/hid1_11.pdf' },
+        @{ dir = 'datasheets'; name = 'USB_HID_Usage_Tables_1.5.pdf'
+           url = 'https://www.usb.org/sites/default/files/hut1_5.pdf' },
+        @{ dir = 'datasheets'; name = 'TUSB320_datasheet.pdf'
+           url = 'https://www.ti.com/lit/ds/symlink/tusb320.pdf' },
+        @{ dir = 'datasheets'; name = 'TPS61023_datasheet.pdf'
+           url = 'https://www.ti.com/lit/ds/symlink/tps61023.pdf' },
+        @{ dir = 'datasheets'; name = '2N7002_datasheet.pdf'
+           url = 'https://www.onsemi.com/download/data-sheet/pdf/nds7002a-d.pdf' },
         @{ dir = 'datasheets'; name = 'usb_20_20250603.zip'
            url = 'https://www.usb.org/sites/default/files/usb_20_20250603.zip' },
         @{ dir = 'datasheets'; name = 'GCT_USB4105_drawing.pdf'

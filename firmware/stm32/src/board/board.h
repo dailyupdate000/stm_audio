@@ -53,9 +53,12 @@
 #define PIN_SPI1_MOSI       GPIOA, 7    /* AF5 */
 #define PIN_SD_DETECT       GPIOC, 4    /* low = card present */
 
-/* ---------------- USB OTG_FS: USB drive (drv/usb_otg.c) ------------------ */
+/* ---------------- USB OTG_FS: USB drive (drv/usb_otg.c, device) and
+ *                  USB keyboard / mouse (drv/usb_host.c, host) ----------- */
 #define PIN_USB_DM          GPIOA, 11   /* AF10 */
 #define PIN_USB_DP          GPIOA, 12   /* AF10 (1.5k pull-up inside the STM32) */
+/* Which side we are and the 5 V for a keyboard: drv/usb_port.c, pins per
+ * board below (PIN_OTG_*, PIN_TC_*, PIN_VBUS_OUT_EN, PIN_BOOST_EN). */
 
 /* ---------------- USART2: AT commands to the Bluetooth module ------------ */
 #define PIN_BT_TX           GPIOA, 2    /* AF7 -> module UART_RX (pin 14) */
@@ -100,6 +103,10 @@
 #define PIN_LED_G           GPIOD, 12
 #define PIN_LED_B           GPIOD, 15
 #define PIN_CHG_STAT        0           /* not present */
+/* USB host on CN5 (MB997 E01 schematic sheet 6): an OTG adapter grounds ID */
+#define PIN_OTG_ID          GPIOA, 10   /* OTG_FS_ID: low = OTG adapter (keyboard side) */
+#define PIN_OTG_OC          GPIOD, 5    /* OTG_FS_OverCurrent = U6 STMPS2141 FAULT, R51 47k pull-up, LD8 red: low = over-current */
+/* (5 V out: PIN_OTG_VBUS_SW above, low = on) */
 /* on-board parts that must be parked */
 #define PIN_CS43L22_RESET   GPIOD, 4    /* drive LOW: on-board DAC off I2S3 */
 #define PIN_LIS3DSH_CS      GPIOE, 3    /* drive HIGH: accelerometer off SPI1 */
@@ -131,6 +138,17 @@
 #define PIN_LED_B           GPIOD, 10
 #define PIN_CHG_STAT        GPIOD, 0    /* low = charging */
 #define HAS_CHG_STAT        1
+/* USB-C role + 5 V for a keyboard / mouse (hardware/netlist.csv "USB host",
+ * docs/usb_keyboard.md section 3). Every default (pin floating at reset) is
+ * the safe old behaviour: sink only, charger on, no 5 V out. */
+#define PIN_TC_INT          GPIOD, 1    /* U10 TUSB320 INT_N, 200k pull-up: low = CC state changed */
+#define PIN_VBUS_OUT_EN     GPIOD, 2    /* U12 STMPS2141 EN (active low), R43 100k pull-up: low = 5 V to the port */
+#define PIN_BOOST_EN        GPIOD, 3    /* U11 TPS61023 EN, R44 100k pull-down: high = 5 V boost on */
+#define PIN_CHG_DIS         GPIOD, 4    /* Q3 2N7002 gate, R46 100k pull-down: high = charger off */
+#define PIN_OTG_OC          GPIOD, 5    /* U12 STMPS2141 FAULT (open drain), R45 10k pull-up: low = over-current */
+#define PIN_TC_EN           GPIOD, 6    /* U10 TUSB320 EN_N, internal pull-up: low = chip on (DRP), high = Rd only */
+#define PIN_TC_ID           GPIOD, 7    /* U10 TUSB320 ID (open drain), 200k pull-up: low = we are the host (DFP) */
+#define TUSB320_ADDR        0x60u       /* ADDR pin to GND (TUSB320 datasheet pin table, p. 4) */
 #endif
 
 /* ---------------- Battery ------------------------------------------------ */

@@ -1,14 +1,14 @@
 net,net_class,nodes,notes
-GND,Power,"U1.10(VSS) U1.20(VSSA) U1.27(VSS) U1.74(VSS) U1.99(VSS) U2.GND U3.AGND U3.DGND U3.SPKGND1 U3.SPKGND2 U3.EP U4.1 U4.22 U4.32 U4.50 U4.52 U6.2(VSS) U8.GND U9.2 R36.2 J1.3 J1.5 J1.9 J2.4 J3.6(VSS) J3.CD_COM J4.RING2(GND) J4.DET_COM J5.A1 J5.B1 J5.A12 J5.B12 J5.SHIELD J6.2 J7.1 DS1.GND MK1.GND Q1.2(S) D1.K D3.A R1.2 R5.2 R6.2 R7.2 R10.2 R21.2 SW1.2 SW2.2 SW3.2 SW4.2 SW5.2 SW6.2 SW7.C SW7.E SW8.2 Y1.2 Y1.4 TP3.1 C1.2 C2.2 C3.2 C4.2 C5.2 C6.2 C7.2 C8.2 C9.2 C10.2 C11.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C20.2 C21.2 C22.2 C23.2 C24.2 C25.2 C30.2 C31.2 C32.2 C33.2 C34.2 C35.2 C36.2 C37.2 C38.2 C43.2 C50.2 C51.2 C53.2 C54.2 C55.2 C56.2 C57.2 C58.2 C59.2 C60.2 C61.2 C62.2 C63.2 C64.2 C65.2",solid plane on top layer F.Cu + bottom fill stitched with vias; do not split
-VBUS,Power,"J5.A4 J5.B4 J5.A9 J5.B9 U6.4(VDD) D3.K C20.1 U9.5(VBUS) R35.1",USB-C 5 V: charger + USB drive
-CC1,Default,"J5.A5 R6.1",5.1k pull-down = UFP sink
-CC2,Default,"J5.B5 R7.1",5.1k pull-down
+GND,Power,"U1.10(VSS) U1.20(VSSA) U1.27(VSS) U1.74(VSS) U1.99(VSS) U2.GND U3.AGND U3.DGND U3.SPKGND1 U3.SPKGND2 U3.EP U4.1 U4.22 U4.32 U4.50 U4.52 U6.2(VSS) U8.GND U9.2 R36.2 J1.3 J1.5 J1.9 J2.4 J3.6(VSS) J3.CD_COM J4.RING2(GND) J4.DET_COM J5.A1 J5.B1 J5.A12 J5.B12 J5.SHIELD J6.2 J7.1 DS1.GND MK1.GND Q1.2(S) D1.K D3.A R1.2 U10.10(GND) U10.5(ADDR) U11.4(GND) U12.2(GND) Q2.2(S) Q3.2(S) R41.2 R44.2 R46.2 R10.2 R21.2 SW1.2 SW2.2 SW3.2 SW4.2 SW5.2 SW6.2 SW7.C SW7.E SW8.2 Y1.2 Y1.4 TP3.1 C1.2 C2.2 C3.2 C4.2 C5.2 C6.2 C7.2 C8.2 C9.2 C10.2 C11.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C20.2 C21.2 C22.2 C23.2 C24.2 C25.2 C30.2 C31.2 C32.2 C33.2 C34.2 C35.2 C36.2 C37.2 C38.2 C43.2 C50.2 C51.2 C53.2 C54.2 C55.2 C56.2 C57.2 C58.2 C59.2 C60.2 C61.2 C62.2 C63.2 C64.2 C65.2 C66.2 C67.2 C68.2 C69.2 C70.2",solid plane on top layer F.Cu + bottom fill stitched with vias; do not split
+VBUS,Power,"J5.A4 J5.B4 J5.A9 J5.B9 U6.4(VDD) D3.K C20.1 U9.5(VBUS) R35.1 R37.1 R42.1 U12.1(OUT) C70.1",USB-C 5 V: charger + USB drive in; 5 V out to a keyboard (U12) in host mode
+CC1,Default,"J5.A5 U10.1(CC1)",TUSB320 decides: Rd (sink) / Rp (source); was R6 5.1k on rev 0.1
+CC2,Default,"J5.B5 U10.2(CC2)",TUSB320; was R7 5.1k on rev 0.1
 USB_DP,USB,"J5.A6 J5.B6 U9.1(IO1) U9.6(IO1) U1.71(PA12)",USB D+ (OTG_FS_DP); pair with USB_DM; A6/B6 joined at the connector; no series resistor
 USB_DM,USB,"J5.A7 J5.B7 U9.3(IO2) U9.4(IO2) U1.70(PA11)",USB D- (OTG_FS_DM); A7/B7 joined at the connector
 USB_VBUS_SENSE,Default,"R35.2 R36.1 U1.67(PA8)",VBUS x 82/115 = 3.6 V with a cable (3.1 V at 4.4 V); firmware reads it as a GPIO (no internal pull)
 VBAT,Power,"J6.1 U6.3(VBAT) C21.1 SW9.2 TP2.1",LiPo + (cell with built-in protection PCM)
-VBAT_SW,Power,"SW9.1 U2.IN C22.1 U3.SPKVDD1 U3.SPKVDD2 C35.1 C36.1 M1.+ D2.K C64.1 R9.1",switched battery rail; SW9.3 not connected
-+3V3,Power,"U2.OUT C23.1 C24.1 FB1.1 U1.6(VBAT) U1.11(VDD) U1.19(VDD) U1.28(VDD) U1.50(VDD) U1.75(VDD) U1.100(VDD) U3.AVDD U3.DCVDD U3.DBVDD U3.HPVDD U4.33(VDD) J1.1(VTref) J2.1 J3.4(VDD) DS1.VCC R3.1 R4.1 R8.1 R14.1 R16.1 R17.1 R18.1 R19.1 R25.1 R26.1 TP1.1 C1.1 C2.1 C3.1 C4.1 C5.1 C6.1 C7.1 C8.1 C30.1 C31.1 C32.1 C33.1 C34.1 C50.1 C51.1 C62.1 C63.1 C65.1",AP7361C-33 output
+VBAT_SW,Power,"SW9.1 U2.IN C22.1 U3.SPKVDD1 U3.SPKVDD2 C35.1 C36.1 M1.+ D2.K C64.1 R9.1 U11.3(VIN) L1.1 C67.1",switched battery rail; SW9.3 not connected
++3V3,Power,"U2.OUT C23.1 C24.1 FB1.1 U1.6(VBAT) U1.11(VDD) U1.19(VDD) U1.28(VDD) U1.50(VDD) U1.75(VDD) U1.100(VDD) U3.AVDD U3.DCVDD U3.DBVDD U3.HPVDD U4.33(VDD) J1.1(VTref) J2.1 J3.4(VDD) DS1.VCC R3.1 R4.1 R8.1 R14.1 R16.1 R17.1 R18.1 R19.1 R25.1 R26.1 U10.12(VDD) R38.1 R39.1 R43.1 R45.1 TP1.1 C1.1 C2.1 C3.1 C4.1 C5.1 C6.1 C7.1 C8.1 C30.1 C31.1 C32.1 C33.1 C34.1 C50.1 C51.1 C62.1 C63.1 C65.1 C66.1",AP7361C-33 output
 +3V3A,Power,"FB1.2 U1.21(VREF+) U1.22(VDDA) C11.1 C12.1",analog supply behind ferrite
 VCAP1,Default,"U1.49(VCAP_1) C9.1",2.2 uF low-ESR ceramic required
 VCAP2,Default,"U1.73(VCAP_2) C10.1",2.2 uF low-ESR ceramic required
@@ -24,7 +24,20 @@ SWO,Default,"U1.89(PB3) J1.6",
 DBG_TX,Default,"U1.68(PA9) J2.2",USART1 TX 115200
 DBG_RX,Default,"U1.69(PA10) J2.3",USART1 RX
 CHG_STAT,Default,"U6.1(STAT) R8.2 U1.81(PD0)",low = charging
-CHG_PROG,Default,"U6.5(PROG) R5.1",2.0k = 500 mA
+CHG_PROG,Default,"U6.5(PROG) R5.1",2.0k = 500 mA; R5 returns to GND through Q2 (open = charger off)
+CHG_PROG_LO,Default,"R5.2 Q2.3(D)",Q2 on = R5 to GND = charging (rev 0.2: was R5.2 to GND)
+CHG_EN_GATE,Default,"Q2.1(G) R42.2 Q3.3(D)",R42 100k from VBUS turns Q2 on whenever VBUS is there; Q3 pulls it low to stop charging
+CHG_DIS,Default,"Q3.1(G) R46.1 U1.85(PD4)",high = charger off (MCP73831 PROG floating = disabled, datasheet p. 13); R46 100k pull-down = charging by default
+TC_VBUS_DET,Default,"R37.2 U10.4(VBUS_DET)",R37 910k from VBUS (TUSB320 needs 900k)
+TC_INT,Default,"U10.6(INT_N) R38.2 U1.82(PD1)",open drain; 200k pull-up
+TC_ID,Default,"U10.9(ID) R39.2 U1.88(PD7)",open drain; low = attached as DFP (host role); 200k pull-up
+TC_EN,Default,"U10.11(EN_N) U1.87(PD6)",internal pull-up: floating = shutdown = Rd only (old behaviour)
+BOOST_SW,Power,"L1.2 U11.5(SW)",short and wide; keep the loop U11-L1-C68 small
+BOOST_FB,Default,"R40.2 R41.1 U11.1(FB)",732k / 100k: VOUT = 0.595 V x (1 + 7.32) = 4.95 V (TPS61023 fig. 8-1)
+VBOOST,Power,"U11.6(VOUT) R40.1 C68.1 C69.1 U12.5(IN)",5 V boost output, only on in host mode
+BOOST_EN,Default,"U11.2(EN) R44.1 U1.84(PD3)",high = boost on; R44 100k pull-down
+VBUS_OUT_EN,Default,"U12.4(EN) R43.2 U1.83(PD2)",STMPS2141 enable is active low; R43 100k pull-up = off
+OTG_OC,Default,"U12.3(FAULT) R45.2 U1.86(PD5)",open drain; low = over-current (STMPS2141 limit 0.6-1.0 A) or thermal
 VBAT_SENSE,Default,"R9.2 R10.1 C25.1 U1.17(PC2)",VBAT_SW / 2
 CODEC_BCLK_S,I2S,"U1.52(PB13) R30.1",33R source termination
 CODEC_BCLK,I2S,"R30.2 U3.BCLK TP4.1",
@@ -34,8 +47,8 @@ CODEC_MCLK_S,I2S,"U1.63(PC6) R32.1",
 CODEC_MCLK,I2S,"R32.2 U3.MCLK",256 x fs
 CODEC_DACDAT,I2S,"U1.54(PB15) U3.DACDAT",playback
 CODEC_ADCDAT,I2S,"U1.53(PB14) U3.ADCDAT",record (I2S2ext)
-I2C_SCL,Default,"U1.95(PB8) R3.2 U3.SCLK DS1.SCL",4.7k pull-up
-I2C_SDA,Default,"U1.96(PB9) R4.2 U3.SDIN DS1.SDA",4.7k pull-up
+I2C_SCL,Default,"U1.95(PB8) R3.2 U3.SCLK DS1.SCL U10.8(SCL)",4.7k pull-up
+I2C_SDA,Default,"U1.96(PB9) R4.2 U3.SDIN DS1.SDA U10.7(SDA)",4.7k pull-up
 BT_I2S_BCK_S,I2S,"U1.78(PC10) R33.1",
 BT_I2S_BCK,I2S,"R33.2 U4.4(I2S_BCLK) TP6.1",STM32 = master
 BT_I2S_WS_S,I2S,"U1.77(PA15) R34.1",
@@ -86,4 +99,4 @@ MIC_OB_IN,Audio,"C42.2 U3.RINPUT1",onboard mic -> right PGA
 VMID,Audio,"U3.VMID C37.1",
 SPK_P,Audio,"U3.SPK_LP J8.1",BTL 1 W into 8 ohm
 SPK_N,Audio,"U3.SPK_LN J8.2",
-NC,-,"U1.5(PE6) U1.16(PC1) U1.7(PC13) U1.35(PB0) U1.37(PB2) U1.38..U1.48 U1.58(PD11) U1.62(PD15) U1.64..U1.66 U1.82..U1.88 U1.90..U1.93 U4.2 U4.3 U4.9..U4.12 U4.17..U4.21 U4.23..U4.31 U4.34..U4.49 U4.51 SW9.3",unused pins; MCU GPIOs set to analog mode by firmware. U4.37/U4.38 are second UART pads: leave open; U4.39 (+5V) must stay open; U4.51 EXT_ANT open (PCB antenna)
+NC,-,"U1.5(PE6) U1.16(PC1) U1.7(PC13) U1.35(PB0) U1.37(PB2) U1.38..U1.48 U1.58(PD11) U1.62(PD15) U1.64..U1.66 U1.90..U1.93 U4.2 U4.3 U4.9..U4.12 U4.17..U4.21 U4.23..U4.31 U4.34..U4.49 U4.51 SW9.3 U10.3(PORT)",unused pins; U10.3 PORT open = dual-role port (TUSB320 table 5-1); MCU GPIOs set to analog mode by firmware. U4.37/U4.38 are second UART pads: leave open; U4.39 (+5V) must stay open; U4.51 EXT_ANT open (PCB antenna)

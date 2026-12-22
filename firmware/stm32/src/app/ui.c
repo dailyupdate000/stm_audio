@@ -534,6 +534,7 @@ static const set_item_t k_set[] = {
     { "Keep attempts", &g_set.keep_attempts, 0, 0, 1, 1, k_onoff },
     { "Auto off min",  &g_set.auto_off_min, 0, 0, 120, 5, 0 },
     { "USB drive",     &g_set.usb_drive, 0, 0, 1, 1, k_onoff },
+    { "USB keyboard",  &g_set.usb_keys, 0, 0, 1, 1, k_onoff },
     { "Contrast",      &g_set.contrast, 0, 1, 255, 16, 0 },
     { "Clock hour",    &s_clk_h, 0, 0, 23, 1, 0 },
     { "Clock min",     &s_clk_m, 0, 0, 59, 1, 0 },

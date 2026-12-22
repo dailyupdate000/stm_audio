@@ -259,6 +259,16 @@
               <FilePath>..\firmware\stm32\src\drv\sdcard.c</FilePath>
             </File>
             <File>
+              <FileName>usb_hid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_hid.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_host.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_host.c</FilePath>
+            </File>
+            <File>
               <FileName>usb_msc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\drv\usb_msc.c</FilePath>
@@ -267,6 +277,11 @@
               <FileName>usb_otg.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\drv\usb_otg.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_port.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_port.c</FilePath>
             </File>
             <File>
               <FileName>usb_std.c</FileName>
@@ -729,6 +744,16 @@
               <FilePath>..\firmware\stm32\src\drv\sdcard.c</FilePath>
             </File>
             <File>
+              <FileName>usb_hid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_hid.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_host.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_host.c</FilePath>
+            </File>
+            <File>
               <FileName>usb_msc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\drv\usb_msc.c</FilePath>
@@ -737,6 +762,11 @@
               <FileName>usb_otg.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\drv\usb_otg.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_port.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\drv\usb_port.c</FilePath>
             </File>
             <File>
               <FileName>usb_std.c</FileName>

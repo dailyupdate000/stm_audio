@@ -29,7 +29,7 @@ PA1,USART2_RTS,AF7,out,BT_UART_RTS,U4 BT1036C pin 15 UART_CTS,
 PC0,GPIO,-,out,BT_RESET,U4 BT1036C pin 8 RESET,low >= 15 ms = module reset; held low in power-off (10k pull-up R14)
 PA9,USART1_TX,AF7,out,DBG_TX,J2 debug header,115200 baud console
 PA10,USART1_RX,AF7,in,DBG_RX,J2 debug header,
-PA11,OTG_FS_DM,AF10,io,USB_DM,J5 USB-C A7/B7 via U9 USBLC6,USB drive (mass storage) full speed
+PA11,OTG_FS_DM,AF10,io,USB_DM,J5 USB-C A7/B7 via U9 USBLC6,USB drive (device) or keyboard / mouse (host) full / low speed
 PA12,OTG_FS_DP,AF10,io,USB_DP,J5 USB-C A6/B6 via U9 USBLC6,internal 1.5k pull-up switched by firmware
 PA8,GPIO,-,in,USB_VBUS_SENSE,R35/R36 33k/82k from VBUS,high = USB cable with 5 V (no internal pull)
 PE0,GPIO EXTI0,-,in,BTN_PLAY,SW1 PLAY/PAUSE,active low; click=play/pause double=stop long=power-off
@@ -46,6 +46,13 @@ PC2,ADC123_IN12,analog,in,VBAT_SENSE,R divider 100k/100k from VBAT,
 PC3,ADC123_IN13,analog,in,HS_BTN_SENSE,headset MIC line via 10k,detects 4-pole headset button (mic shorted)
 PC5,GPIO,-,in,JACK_DETECT,J4 3.5mm TRRS switch,low = plug inserted
 PD0,GPIO,-,in,CHG_STAT,U6 MCP73831 STAT,low = charging
+PD1,GPIO,-,in,TC_INT,U10 TUSB320 INT_N,"low = CC state changed (200k pull-up); console only"
+PD2,GPIO,-,out,VBUS_OUT_EN,U12 STMPS2141 EN,"low = 5 V to the USB-C port (host mode); R43 pull-up = off"
+PD3,GPIO,-,out,BOOST_EN,U11 TPS61023 EN,"high = 5 V boost on; R44 pull-down = off"
+PD4,GPIO,-,out,CHG_DIS,Q3 2N7002 gate,"high = charger off (host mode: we power the port ourselves); R46 pull-down = charging"
+PD5,GPIO,-,in,OTG_OC,U12 STMPS2141 FAULT,"low = over-current: firmware switches the 5 V off (R45 10k pull-up)"
+PD6,GPIO,-,out,TC_EN,U10 TUSB320 EN_N,"low = chip on (dual role); floating/high = shutdown, Rd only (rev 0.1 behaviour)"
+PD7,GPIO,-,in,TC_ID,U10 TUSB320 ID,"low = keyboard/mouse attached, we are the host (200k pull-up)"
 PD8,GPIO,-,out,LED_R,D1 RGB LED red,
 PD9,GPIO,-,out,LED_G,D1 RGB LED green,
 PD10,GPIO,-,out,LED_B,D1 RGB LED blue,
