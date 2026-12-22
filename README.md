@@ -70,6 +70,7 @@ firmware is one Keil project: the module needs no firmware of its own.
 | [docs/offline_setup.md](docs/offline_setup.md) | prepare a PC with no internet (checked on a clean setup, see its section 7) |
 | [docs/architecture.md](docs/architecture.md) | understand the firmware structure, timing and memory |
 | [docs/usb_drive.md](docs/usb_drive.md) | the USB drive: STM32 OTG_FS registers, enumeration, Bulk-Only / SCSI, card hand-over, PCB and Discovery wiring, debugging; page references into the standards in `docs/datasheets/` |
+| [hardware/altium/README.md](hardware/altium/README.md) | lay out the PCB in **Altium Designer 15**: netlist import, board outline, footprints, net classes and rules |
 | [docs/usb_keyboard.md](docs/usb_keyboard.md) | USB keyboard / mouse: why not Bluetooth, the rev 0.2 USB-C host hardware and its safety rules, the OTG_FS host driver, enumeration, HID reports, key map, bench checks; page references into the standards in `docs/datasheets/` |
 | [docs/practice_features.md](docs/practice_features.md) | the learning features (subtitles, gap mode, melody, review, phone results), with pictures |
 | [docs/algorithms.md](docs/algorithms.md) | understand time-stretching, the comparison, pitch, intonation, subtitles and review scheduling |

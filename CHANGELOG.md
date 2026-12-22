@@ -76,6 +76,20 @@ compile check for both boards.
     1.11, HID Usage Tables 1.5, TUSB320, TPS61023, 2N7002 (onsemi
     NDS7002A); also in the offline kit.
 
+* **Altium Designer 15 package** (`hardware/altium/`, made by
+  `hardware/tools/gen_altium.py` from the CSVs, beside the KiCad starter):
+  Protel netlist (143 parts, 100 nets), board outline DXF with holes,
+  antenna keep-out and placement guide, footprint list with how to make each
+  in AD15, net classes, BOM, and a guide whose menu steps are taken from the
+  AD15.1 help. Not yet tried in a real AD15.
+  → [hardware/altium/README.md](hardware/altium/README.md)
+  * `pin_map.csv`: pin names → pad numbers for the WM8960, AP7361C and
+    TPD4E05U06, from their datasheets.
+  * Found while doing it: the netlist connected a **non-existent WM8960
+    pin HPVDD** to +3V3 (removed; C33 is now a second AVDD capacitor);
+    sheet 2 now shows the WM8960 pin numbers; the boost nets VBOOST and
+    BOOST_SW are now in the KiCad Power class like in the netlist.
+
 * **Practice names the wrong words.** When the practised phrase is one
   subtitle line, the result screen shows the sentence with the wrong words
   in inverse video and the selected error underlined, and the alert on the

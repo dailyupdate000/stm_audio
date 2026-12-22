@@ -242,7 +242,7 @@ def gen_pro(root_uuid):
                 "pcb_color": "rgba(0, 0, 0, 0.000)", "schematic_color": "rgba(0, 0, 0, 0.000)",
                 "priority": prio}
     patterns = []
-    for n in ["VBUS", "VBAT", "VBAT_SW", "+3V3", "+3V3A", "GND", "VIB_DRAIN"]:
+    for n in ["VBUS", "VBAT", "VBAT_SW", "+3V3", "+3V3A", "GND", "VIB_DRAIN", "VBOOST", "BOOST_SW"]:
         patterns.append({"netclass": "Power", "pattern": n})
     for n in ["HP_L", "HP_R", "HPL_OUT", "HPR_OUT", "HS_MIC", "MIC_*", "SPK_P", "SPK_N", "VMID", "MICBIAS"]:
         patterns.append({"netclass": "Audio", "pattern": n})

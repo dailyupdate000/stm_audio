@@ -1,0 +1,45 @@
+ref,pin_name,pad,source
+U2,IN,1,"AP7361C datasheet DS37274 rev 5: pin table PDF p. 2, SOT223 column (suffix E = SOT223, ordering information PDF p. 13)"
+U2,GND,2,"AP7361C datasheet DS37274 rev 5: pin table PDF p. 2, SOT223 column; tab: see hardware/README.md"
+U2,OUT,3,"AP7361C datasheet DS37274 rev 5: pin table PDF p. 2, SOT223 column"
+U3,MICBIAS,1,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,LINPUT1,4,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,RINPUT1,5,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,DCVDD,8,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,DGND,9,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,DBVDD,10,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,MCLK,11,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,BCLK,12,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,DACLRC,13,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,DACDAT,14,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,ADCLRC,15,WM8960 datasheet rev 4.2: Pin Description PDF p. 4 (ADCLRC / GPIO1)
+U3,ADCDAT,16,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SCLK,17,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SDIN,18,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SPKGND2,20,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SPKVDD2,21,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SPK_LN,23,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SPKGND1,24,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SPK_LP,25,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,SPKVDD1,26,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,VMID,27,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,AGND,28,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,HP_R,29,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,HP_L,31,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,AVDD,32,WM8960 datasheet rev 4.2: Pin Description PDF p. 4
+U3,EP,33,"WM8960 datasheet rev 4.2: Pin Description PDF p. 4 (33 = GND_PADDLE, connect to analogue ground)"
+U8,IO1,1,"TPD4E05U06 datasheet SLVSBO7O: table 4-2 DQA package PDF p. 4 (D1+)"
+U8,IO2,2,"TPD4E05U06 datasheet SLVSBO7O: table 4-2 DQA package PDF p. 4 (D1-)"
+U8,IO3,4,"TPD4E05U06 datasheet SLVSBO7O: table 4-2 DQA package PDF p. 4 (D2+)"
+U8,IO4,5,"TPD4E05U06 datasheet SLVSBO7O: table 4-2 DQA package PDF p. 4 (D2-)"
+U8,GND,3 8,"TPD4E05U06 datasheet SLVSBO7O: table 4-2 DQA package PDF p. 4 (GND = 3 and 8; 6 7 9 10 = NC for straight-through routing)"
+C40,+,1,"convention of this project: pad 1 = positive; mark it on the silkscreen and check the polarity bar of the part you buy"
+C40,-,2,convention of this project: pad 2 = negative
+C41,+,1,"convention of this project: pad 1 = positive; mark it on the silkscreen and check the polarity bar of the part you buy"
+C41,-,2,convention of this project: pad 2 = negative
+M1,+,1,convention of this project: pad 1 = motor + (red lead)
+M1,-,2,convention of this project: pad 2 = motor - (black lead)
+D2,K,1,"usual footprint convention (not from a datasheet): pad 1 = cathode; check the cathode mark of your footprint"
+D2,A,2,usual footprint convention: pad 2 = anode
+D3,K,1,"usual footprint convention (not from a datasheet): pad 1 = cathode; check the cathode mark of your footprint"
+D3,A,2,usual footprint convention: pad 2 = anode

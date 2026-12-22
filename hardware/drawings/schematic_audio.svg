@@ -177,144 +177,140 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <text x="1508.0" y="1136.0" style="font-size:12px">Sheet 2 of 5</text>
 <text x="1208.0" y="1168.0" style="font-size:11px;fill:#b3261e">Reference drawing - verify vs datasheets before fab</text>
 <text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.2   2026-12-21</text>
-<rect x="330.0" y="120.0" width="210.0" height="440.0" rx="0" class="box" />
+<rect x="330.0" y="120.0" width="210.0" height="418.0" rx="0" class="box" />
 <text x="435.0" y="98.0" class="ref" text-anchor="middle">U3</text>
 <text x="435.0" y="112.0" class="val" text-anchor="middle">WM8960 codec (QFN-32), I2C addr 0x1A</text>
-<text x="435.0" y="576.0" class="note" text-anchor="middle" style="font-size:10px">Pin NUMBERS: take from the WM8960 datasheet</text>
+<text x="435.0" y="554.0" class="note" text-anchor="middle" style="font-size:10px">pin numbers: WM8960 datasheet rev 4.2, PDF p. 4</text>
 <line class="wire" x1="304.0" y1="142.0" x2="330.0" y2="142.0" />
-<text x="306.0" y="139.0" class="pinno"></text>
+<text x="306.0" y="139.0" class="pinno">32</text>
 <text x="335.0" y="146.0" class="pinname">AVDD</text>
 <text x="300.0" y="146.0" class="net" text-anchor="end">+3V3</text>
 <line class="wire" x1="304.0" y1="164.0" x2="330.0" y2="164.0" />
-<text x="306.0" y="161.0" class="pinno"></text>
+<text x="306.0" y="161.0" class="pinno">8</text>
 <text x="335.0" y="168.0" class="pinname">DCVDD</text>
 <text x="300.0" y="168.0" class="net" text-anchor="end">+3V3</text>
 <line class="wire" x1="304.0" y1="186.0" x2="330.0" y2="186.0" />
-<text x="306.0" y="183.0" class="pinno"></text>
+<text x="306.0" y="183.0" class="pinno">10</text>
 <text x="335.0" y="190.0" class="pinname">DBVDD</text>
 <text x="300.0" y="190.0" class="net" text-anchor="end">+3V3</text>
 <line class="wire" x1="304.0" y1="208.0" x2="330.0" y2="208.0" />
-<text x="306.0" y="205.0" class="pinno"></text>
-<text x="335.0" y="212.0" class="pinname">HPVDD</text>
-<text x="300.0" y="212.0" class="net" text-anchor="end">+3V3</text>
+<text x="306.0" y="205.0" class="pinno">26</text>
+<text x="335.0" y="212.0" class="pinname">SPKVDD1</text>
+<text x="300.0" y="212.0" class="net" text-anchor="end">VBAT_SW</text>
 <line class="wire" x1="304.0" y1="230.0" x2="330.0" y2="230.0" />
-<text x="306.0" y="227.0" class="pinno"></text>
-<text x="335.0" y="234.0" class="pinname">SPKVDD1</text>
+<text x="306.0" y="227.0" class="pinno">21</text>
+<text x="335.0" y="234.0" class="pinname">SPKVDD2</text>
 <text x="300.0" y="234.0" class="net" text-anchor="end">VBAT_SW</text>
 <line class="wire" x1="304.0" y1="252.0" x2="330.0" y2="252.0" />
-<text x="306.0" y="249.0" class="pinno"></text>
-<text x="335.0" y="256.0" class="pinname">SPKVDD2</text>
-<text x="300.0" y="256.0" class="net" text-anchor="end">VBAT_SW</text>
+<text x="306.0" y="249.0" class="pinno">28</text>
+<text x="335.0" y="256.0" class="pinname">AGND</text>
+<text x="300.0" y="256.0" class="net" text-anchor="end">GND</text>
 <line class="wire" x1="304.0" y1="274.0" x2="330.0" y2="274.0" />
-<text x="306.0" y="271.0" class="pinno"></text>
-<text x="335.0" y="278.0" class="pinname">AGND</text>
+<text x="306.0" y="271.0" class="pinno">9</text>
+<text x="335.0" y="278.0" class="pinname">DGND</text>
 <text x="300.0" y="278.0" class="net" text-anchor="end">GND</text>
 <line class="wire" x1="304.0" y1="296.0" x2="330.0" y2="296.0" />
-<text x="306.0" y="293.0" class="pinno"></text>
-<text x="335.0" y="300.0" class="pinname">DGND</text>
+<text x="306.0" y="293.0" class="pinno">24</text>
+<text x="335.0" y="300.0" class="pinname">SPKGND1</text>
 <text x="300.0" y="300.0" class="net" text-anchor="end">GND</text>
 <line class="wire" x1="304.0" y1="318.0" x2="330.0" y2="318.0" />
-<text x="306.0" y="315.0" class="pinno"></text>
-<text x="335.0" y="322.0" class="pinname">SPKGND1</text>
+<text x="306.0" y="315.0" class="pinno">20</text>
+<text x="335.0" y="322.0" class="pinname">SPKGND2</text>
 <text x="300.0" y="322.0" class="net" text-anchor="end">GND</text>
 <line class="wire" x1="304.0" y1="340.0" x2="330.0" y2="340.0" />
-<text x="306.0" y="337.0" class="pinno"></text>
-<text x="335.0" y="344.0" class="pinname">SPKGND2</text>
+<text x="306.0" y="337.0" class="pinno">33</text>
+<text x="335.0" y="344.0" class="pinname">EP (paddle)</text>
 <text x="300.0" y="344.0" class="net" text-anchor="end">GND</text>
 <line class="wire" x1="304.0" y1="362.0" x2="330.0" y2="362.0" />
-<text x="306.0" y="359.0" class="pinno"></text>
-<text x="335.0" y="366.0" class="pinname">EP (pad)</text>
-<text x="300.0" y="366.0" class="net" text-anchor="end">GND</text>
+<text x="306.0" y="359.0" class="pinno">11</text>
+<text x="335.0" y="366.0" class="pinname">MCLK</text>
+<text x="300.0" y="366.0" class="net" text-anchor="end">CODEC_MCLK</text>
 <line class="wire" x1="304.0" y1="384.0" x2="330.0" y2="384.0" />
-<text x="306.0" y="381.0" class="pinno"></text>
-<text x="335.0" y="388.0" class="pinname">MCLK</text>
-<text x="300.0" y="388.0" class="net" text-anchor="end">CODEC_MCLK</text>
+<text x="306.0" y="381.0" class="pinno">12</text>
+<text x="335.0" y="388.0" class="pinname">BCLK</text>
+<text x="300.0" y="388.0" class="net" text-anchor="end">CODEC_BCLK</text>
 <line class="wire" x1="304.0" y1="406.0" x2="330.0" y2="406.0" />
-<text x="306.0" y="403.0" class="pinno"></text>
-<text x="335.0" y="410.0" class="pinname">BCLK</text>
-<text x="300.0" y="410.0" class="net" text-anchor="end">CODEC_BCLK</text>
+<text x="306.0" y="403.0" class="pinno">13</text>
+<text x="335.0" y="410.0" class="pinname">DACLRC</text>
+<text x="300.0" y="410.0" class="net" text-anchor="end">CODEC_LRCK</text>
 <line class="wire" x1="304.0" y1="428.0" x2="330.0" y2="428.0" />
-<text x="306.0" y="425.0" class="pinno"></text>
-<text x="335.0" y="432.0" class="pinname">DACLRC</text>
+<text x="306.0" y="425.0" class="pinno">15</text>
+<text x="335.0" y="432.0" class="pinname">ADCLRC</text>
 <text x="300.0" y="432.0" class="net" text-anchor="end">CODEC_LRCK</text>
 <line class="wire" x1="304.0" y1="450.0" x2="330.0" y2="450.0" />
-<text x="306.0" y="447.0" class="pinno"></text>
-<text x="335.0" y="454.0" class="pinname">ADCLRC</text>
-<text x="300.0" y="454.0" class="net" text-anchor="end">CODEC_LRCK</text>
+<text x="306.0" y="447.0" class="pinno">14</text>
+<text x="335.0" y="454.0" class="pinname">DACDAT</text>
+<text x="300.0" y="454.0" class="net" text-anchor="end">CODEC_DACDAT</text>
 <line class="wire" x1="304.0" y1="472.0" x2="330.0" y2="472.0" />
-<text x="306.0" y="469.0" class="pinno"></text>
-<text x="335.0" y="476.0" class="pinname">DACDAT</text>
-<text x="300.0" y="476.0" class="net" text-anchor="end">CODEC_DACDAT</text>
+<text x="306.0" y="469.0" class="pinno">16</text>
+<text x="335.0" y="476.0" class="pinname">ADCDAT</text>
+<text x="300.0" y="476.0" class="net" text-anchor="end">CODEC_ADCDAT</text>
 <line class="wire" x1="304.0" y1="494.0" x2="330.0" y2="494.0" />
-<text x="306.0" y="491.0" class="pinno"></text>
-<text x="335.0" y="498.0" class="pinname">ADCDAT</text>
-<text x="300.0" y="498.0" class="net" text-anchor="end">CODEC_ADCDAT</text>
+<text x="306.0" y="491.0" class="pinno">17</text>
+<text x="335.0" y="498.0" class="pinname">SCLK</text>
+<text x="300.0" y="498.0" class="net" text-anchor="end">I2C_SCL</text>
 <line class="wire" x1="304.0" y1="516.0" x2="330.0" y2="516.0" />
-<text x="306.0" y="513.0" class="pinno"></text>
-<text x="335.0" y="520.0" class="pinname">SCLK</text>
-<text x="300.0" y="520.0" class="net" text-anchor="end">I2C_SCL</text>
-<line class="wire" x1="304.0" y1="538.0" x2="330.0" y2="538.0" />
-<text x="306.0" y="535.0" class="pinno"></text>
-<text x="335.0" y="542.0" class="pinname">SDIN</text>
-<text x="300.0" y="542.0" class="net" text-anchor="end">I2C_SDA</text>
+<text x="306.0" y="513.0" class="pinno">18</text>
+<text x="335.0" y="520.0" class="pinname">SDIN</text>
+<text x="300.0" y="520.0" class="net" text-anchor="end">I2C_SDA</text>
 <line class="wire" x1="540.0" y1="142.0" x2="566.0" y2="142.0" />
-<text x="564.0" y="139.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="139.0" class="pinno" text-anchor="end">31</text>
 <text x="535.0" y="146.0" class="pinname" text-anchor="end">HP_L</text>
 <text x="570.0" y="146.0" class="net">HPL_OUT</text>
 <line class="wire" x1="540.0" y1="164.0" x2="566.0" y2="164.0" />
-<text x="564.0" y="161.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="161.0" class="pinno" text-anchor="end">29</text>
 <text x="535.0" y="168.0" class="pinname" text-anchor="end">HP_R</text>
 <text x="570.0" y="168.0" class="net">HPR_OUT</text>
 <line class="wire" x1="540.0" y1="186.0" x2="566.0" y2="186.0" />
-<text x="564.0" y="183.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="183.0" class="pinno" text-anchor="end">25</text>
 <text x="535.0" y="190.0" class="pinname" text-anchor="end">SPK_LP</text>
 <text x="570.0" y="190.0" class="net">SPK_P</text>
 <line class="wire" x1="540.0" y1="208.0" x2="566.0" y2="208.0" />
-<text x="564.0" y="205.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="205.0" class="pinno" text-anchor="end">23</text>
 <text x="535.0" y="212.0" class="pinname" text-anchor="end">SPK_LN</text>
 <text x="570.0" y="212.0" class="net">SPK_N</text>
 <line class="wire" x1="540.0" y1="230.0" x2="566.0" y2="230.0" />
-<text x="564.0" y="227.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="227.0" class="pinno" text-anchor="end">22</text>
 <text x="535.0" y="234.0" class="pinname" text-anchor="end">SPK_RP</text>
 <text x="570.0" y="234.0" class="net" style="fill:#888">x NC</text>
 <line class="wire" x1="540.0" y1="252.0" x2="566.0" y2="252.0" />
-<text x="564.0" y="249.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="249.0" class="pinno" text-anchor="end">19</text>
 <text x="535.0" y="256.0" class="pinname" text-anchor="end">SPK_RN</text>
 <text x="570.0" y="256.0" class="net" style="fill:#888">x NC</text>
 <line class="wire" x1="540.0" y1="274.0" x2="566.0" y2="274.0" />
-<text x="564.0" y="271.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="271.0" class="pinno" text-anchor="end">4</text>
 <text x="535.0" y="278.0" class="pinname" text-anchor="end">LINPUT1</text>
 <text x="570.0" y="278.0" class="net">MIC_HS_IN</text>
 <line class="wire" x1="540.0" y1="296.0" x2="566.0" y2="296.0" />
-<text x="564.0" y="293.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="293.0" class="pinno" text-anchor="end">5</text>
 <text x="535.0" y="300.0" class="pinname" text-anchor="end">RINPUT1</text>
 <text x="570.0" y="300.0" class="net">MIC_OB_IN</text>
 <line class="wire" x1="540.0" y1="318.0" x2="566.0" y2="318.0" />
-<text x="564.0" y="315.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="315.0" class="pinno" text-anchor="end">3</text>
 <text x="535.0" y="322.0" class="pinname" text-anchor="end">LINPUT2</text>
 <text x="570.0" y="322.0" class="net" style="fill:#888">x NC</text>
 <line class="wire" x1="540.0" y1="340.0" x2="566.0" y2="340.0" />
-<text x="564.0" y="337.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="337.0" class="pinno" text-anchor="end">2</text>
 <text x="535.0" y="344.0" class="pinname" text-anchor="end">LINPUT3/JD2</text>
 <text x="570.0" y="344.0" class="net" style="fill:#888">x NC</text>
 <line class="wire" x1="540.0" y1="362.0" x2="566.0" y2="362.0" />
-<text x="564.0" y="359.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="359.0" class="pinno" text-anchor="end">6</text>
 <text x="535.0" y="366.0" class="pinname" text-anchor="end">RINPUT2</text>
 <text x="570.0" y="366.0" class="net" style="fill:#888">x NC</text>
 <line class="wire" x1="540.0" y1="384.0" x2="566.0" y2="384.0" />
-<text x="564.0" y="381.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="381.0" class="pinno" text-anchor="end">7</text>
 <text x="535.0" y="388.0" class="pinname" text-anchor="end">RINPUT3/JD3</text>
 <text x="570.0" y="388.0" class="net" style="fill:#888">x NC</text>
 <line class="wire" x1="540.0" y1="406.0" x2="566.0" y2="406.0" />
-<text x="564.0" y="403.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="403.0" class="pinno" text-anchor="end">1</text>
 <text x="535.0" y="410.0" class="pinname" text-anchor="end">MICBIAS</text>
 <text x="570.0" y="410.0" class="net">MICBIAS</text>
 <line class="wire" x1="540.0" y1="428.0" x2="566.0" y2="428.0" />
-<text x="564.0" y="425.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="425.0" class="pinno" text-anchor="end">27</text>
 <text x="535.0" y="432.0" class="pinname" text-anchor="end">VMID</text>
 <text x="570.0" y="432.0" class="net">VMID</text>
 <line class="wire" x1="540.0" y1="450.0" x2="566.0" y2="450.0" />
-<text x="564.0" y="447.0" class="pinno" text-anchor="end"></text>
+<text x="564.0" y="447.0" class="pinno" text-anchor="end">30</text>
 <text x="535.0" y="454.0" class="pinname" text-anchor="end">OUT3</text>
 <text x="570.0" y="454.0" class="net" style="fill:#888">x NC</text>
 <text x="40.0" y="640.0" class="h2" style="fill:#2c4a7a">I2S series terminations (at STM32 end)</text>
@@ -402,7 +398,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <line class="wire" x1="470.0" y1="997.0" x2="490.0" y2="997.0" style="stroke-width:2.4"/>
 <line class="wire" x1="470.0" y1="1003.0" x2="490.0" y2="1003.0" style="stroke-width:2.4"/>
 <text x="494.0" y="998.0" class="ref" style="font-size:12px">C33</text>
-<text x="494.0" y="1012.0" class="val" style="font-size:10px">100n HPVDD</text>
+<text x="494.0" y="1012.0" class="val" style="font-size:10px">100n AVDD 2nd</text>
 <text x="480.0" y="966.0" class="net" text-anchor="middle">+3V3</text>
 <text x="480.0" y="1043.0" class="net" text-anchor="middle">GND</text>
 <line class="wire" x1="585.0" y1="970.0" x2="585.0" y2="986.0" />

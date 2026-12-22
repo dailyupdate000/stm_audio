@@ -317,22 +317,24 @@ def sheet_mcu():
 def sheet_audio():
     s = Svg(1680, 1188)
     frame(s, "Sheet 2: Wired audio", 2)
-    left = [("", "AVDD", "+3V3"), ("", "DCVDD", "+3V3"), ("", "DBVDD", "+3V3"), ("", "HPVDD", "+3V3"),
-            ("", "SPKVDD1", "VBAT_SW"), ("", "SPKVDD2", "VBAT_SW"),
-            ("", "AGND", "GND"), ("", "DGND", "GND"), ("", "SPKGND1", "GND"), ("", "SPKGND2", "GND"),
-            ("", "EP (pad)", "GND"),
-            ("", "MCLK", "CODEC_MCLK"), ("", "BCLK", "CODEC_BCLK"),
-            ("", "DACLRC", "CODEC_LRCK"), ("", "ADCLRC", "CODEC_LRCK"),
-            ("", "DACDAT", "CODEC_DACDAT"), ("", "ADCDAT", "CODEC_ADCDAT"),
-            ("", "SCLK", "I2C_SCL"), ("", "SDIN", "I2C_SDA")]
-    right = [("", "HP_L", "HPL_OUT"), ("", "HP_R", "HPR_OUT"),
-             ("", "SPK_LP", "SPK_P"), ("", "SPK_LN", "SPK_N"),
-             ("", "SPK_RP", "NC"), ("", "SPK_RN", "NC"),
-             ("", "LINPUT1", "MIC_HS_IN"), ("", "RINPUT1", "MIC_OB_IN"),
-             ("", "LINPUT2", "NC"), ("", "LINPUT3/JD2", "NC"), ("", "RINPUT2", "NC"), ("", "RINPUT3/JD3", "NC"),
-             ("", "MICBIAS", "MICBIAS"), ("", "VMID", "VMID"), ("", "OUT3", "NC")]
+    # pin numbers: WM8960 datasheet rev 4.2, "Pin Description", PDF p. 4 (QFN-32; 33 = ground paddle).
+    # There is no HPVDD pin: the headphone drivers run from AVDD.
+    left = [("32", "AVDD", "+3V3"), ("8", "DCVDD", "+3V3"), ("10", "DBVDD", "+3V3"),
+            ("26", "SPKVDD1", "VBAT_SW"), ("21", "SPKVDD2", "VBAT_SW"),
+            ("28", "AGND", "GND"), ("9", "DGND", "GND"), ("24", "SPKGND1", "GND"), ("20", "SPKGND2", "GND"),
+            ("33", "EP (paddle)", "GND"),
+            ("11", "MCLK", "CODEC_MCLK"), ("12", "BCLK", "CODEC_BCLK"),
+            ("13", "DACLRC", "CODEC_LRCK"), ("15", "ADCLRC", "CODEC_LRCK"),
+            ("14", "DACDAT", "CODEC_DACDAT"), ("16", "ADCDAT", "CODEC_ADCDAT"),
+            ("17", "SCLK", "I2C_SCL"), ("18", "SDIN", "I2C_SDA")]
+    right = [("31", "HP_L", "HPL_OUT"), ("29", "HP_R", "HPR_OUT"),
+             ("25", "SPK_LP", "SPK_P"), ("23", "SPK_LN", "SPK_N"),
+             ("22", "SPK_RP", "NC"), ("19", "SPK_RN", "NC"),
+             ("4", "LINPUT1", "MIC_HS_IN"), ("5", "RINPUT1", "MIC_OB_IN"),
+             ("3", "LINPUT2", "NC"), ("2", "LINPUT3/JD2", "NC"), ("6", "RINPUT2", "NC"), ("7", "RINPUT3/JD3", "NC"),
+             ("1", "MICBIAS", "MICBIAS"), ("27", "VMID", "VMID"), ("30", "OUT3", "NC")]
     ic(s, 330, 120, 210, "U3", "WM8960 codec (QFN-32), I2C addr 0x1A", left, right, pitch=22,
-       sub="Pin NUMBERS: take from the WM8960 datasheet")
+       sub="pin numbers: WM8960 datasheet rev 4.2, PDF p. 4")
 
     section(s, 40, 640, "I2S series terminations (at STM32 end)")
     parts_row(s, 60, 670, [("R", "R30", "33R", "CODEC_BCLK_S", "CODEC_BCLK"),
@@ -344,7 +346,7 @@ def sheet_audio():
     section(s, 40, 940, "Codec supply decoupling")
     parts_row(s, 60, 970, [("C", "C30", "100n AVDD", "+3V3", "GND"), ("C", "C34", "10u AVDD", "+3V3", "GND"),
                            ("C", "C31", "100n DCVDD", "+3V3", "GND"), ("C", "C32", "100n DBVDD", "+3V3", "GND"),
-                           ("C", "C33", "100n HPVDD", "+3V3", "GND"), ("C", "C35", "10u SPKVDD", "VBAT_SW", "GND"),
+                           ("C", "C33", "100n AVDD 2nd", "+3V3", "GND"), ("C", "C35", "10u SPKVDD", "VBAT_SW", "GND"),
                            ("C", "C36", "100n SPKVDD", "VBAT_SW", "GND")], dx=105)
 
     x0 = 900

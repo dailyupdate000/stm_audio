@@ -63,7 +63,7 @@ R45,1,10k,0402,generic 1%,-,bottom,U12 FAULT pull-up
 R46,1,100k,0402,generic 1%,-,bottom,Q3 gate pull-down: charger on by default
 R30-R34,5,33R,0402,generic 1%,-,bottom,I2S clock source terminations
 C1-C7 C24 C51 C62 C65,11,100nF 16V X7R,0402,generic,-,bottom,decoupling: VDD x6 + VBAT pin + LDO + BT module + SD + OLED
-C30-C33 C36,5,100nF 16V X7R,0402,generic,-,bottom,WM8960 AVDD DCVDD DBVDD HPVDD SPKVDD
+C30-C33 C36,5,100nF 16V X7R,0402,generic,-,bottom,WM8960 AVDD (2: C30 C33) DCVDD DBVDD SPKVDD
 C8,1,4.7uF 10V X5R,0603,generic,-,bottom,MCU bulk
 C9 C10,2,2.2uF 10V X5R low ESR,0603,generic,-,bottom,VCAP_1 / VCAP_2 (required)
 C11,1,1uF 10V X5R,0402,generic,-,bottom,VDDA

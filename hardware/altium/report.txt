@@ -1,0 +1,13 @@
+Audio Buddy Altium package: 143 parts, 100 nets, 37 footprints, 177 DXF entities
+pin_map.csv: 44 pin names mapped to pad numbers
+
+Footprints whose pads must carry these NAMES as pad designators:
+  DM3AT-SF-PEJM5: CD CD_COM
+  EC11E_SW: A B C D E
+  HDR1X4_2.54_OLED: GND SCL SDA VCC
+  LED_RGB_1615: B G K R
+  SJ-43514-SMT: DET DET_COM RING1 RING2 SLEEVE TIP
+  SPU0410LR5H: GND OUT VDD
+  USB4105-GF-A: A1 A12 A4 A5 A6 A7 A9 B1 B12 B4 B5 B6 B7 B9 SHIELD
+
+Notes:

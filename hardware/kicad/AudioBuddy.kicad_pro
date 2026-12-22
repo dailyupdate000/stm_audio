@@ -144,6 +144,14 @@
         "pattern": "VIB_DRAIN"
       },
       {
+        "netclass": "Power",
+        "pattern": "VBOOST"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "BOOST_SW"
+      },
+      {
         "netclass": "Audio",
         "pattern": "HP_L"
       },

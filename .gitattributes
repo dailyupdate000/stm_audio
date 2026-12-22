@@ -9,6 +9,9 @@
 *.uvprojx  text eol=crlf
 *.uvoptx   text eol=crlf
 *.sct      text eol=crlf
+# Altium Designer imports (hardware/altium): CRLF like the files Altium writes
+*.NET      text eol=crlf
+*.dxf      text eol=crlf
 
 # Vendored third-party code: keep byte for byte as released
 firmware/stm32/third_party/** -text

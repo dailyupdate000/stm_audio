@@ -41,6 +41,8 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | `drawings/enclosure_sketch.svg` | Enclosure with dimensions. |
 | `kicad/AudioBuddy.kicad_pro/.kicad_pcb/.kicad_sch` | KiCad 8 starter project (see status above). |
 | `tools/gen_drawings.py` | Regenerates all SVGs (`py hardware/tools/gen_drawings.py`). Standard library only; works offline. |
+| `altium/` | **Altium Designer 15** package: Protel netlist, board DXF, footprint list, net classes, BOM, pin map and a step-by-step guide ([`altium/README.md`](altium/README.md)). |
+| `tools/gen_altium.py` | Regenerates `altium/` from the CSVs (`py hardware/tools/gen_altium.py`). Standard library only; works offline; safe to re-run. |
 | `tools/gen_kicad.py` | Generated the **initial** KiCad files (regenerated for 2.0 with `--force`). Do **not** re-run it after you start editing in KiCad: it overwrites the files. |
 
 ## System summary
@@ -113,7 +115,7 @@ moved to 4 layers (L2 GND, L3 power) without changing the schematic.
 | Class | Track | Clearance | Nets |
 |---|---|---|---|
 | Default | 0.20 mm | 0.15 mm | everything else |
-| Power | 0.50 mm | 0.20 mm | VBUS, VBAT, VBAT_SW, +3V3, VIB_DRAIN |
+| Power | 0.50 mm | 0.20 mm | VBUS, VBAT, VBAT_SW, +3V3, +3V3A, GND, VIB_DRAIN, VBOOST, BOOST_SW (rev 0.2 boost: keep BOOST_SW short and wide) |
 | Audio | 0.25 mm | 0.25 mm | HP_L, HP_R, HPL_OUT, HPR_OUT, HS_MIC, MIC_*, SPK_P, SPK_N, VMID, MICBIAS |
 | I2S | 0.20 mm | 0.20 mm | CODEC_*, BT_I2S_* |
 | USB | 0.25 mm | 0.20 mm | USB_DP, USB_DM |
@@ -301,12 +303,23 @@ under it, away from the audio inputs and the BT antenna.
 
 These were written from memory of the datasheets and **must** be checked:
 
-* **WM8960 (QFN-32) pin numbers**: the audio sheet uses pin *names* only, and
-  `netlist.csv` uses `U3.<PINNAME>`. Take the numbers from the "Pin Description"
-  table of the current datasheet. Also check the recommended VMID, MICBIAS and
-  HP output capacitor values and the DCVDD range there.
-* **AP7361C-33E (SOT-223)**: the IN/GND/OUT pin order depends on the package
-  suffix. The netlist uses names (`U2.IN`, `U2.OUT`, `U2.GND`).
+* **WM8960 (QFN-32) pin numbers**: checked against
+  `docs/datasheets/WM8960_datasheet.pdf` rev 4.2, "Pin Description" (PDF p. 4),
+  and now printed on sheet 2; 33 = the ground paddle. `netlist.csv` keeps pin
+  names (`U3.<PINNAME>`); `altium/pin_map.csv` gives the numbers. The WM8960
+  has **no HPVDD pin** (the headphone drivers run from AVDD): an earlier
+  netlist connected a non-existent `U3.HPVDD`, now removed, and C33 became a
+  second AVDD capacitor. Supplies checked (PDF p. 5): DCVDD / DBVDD 1.71–3.6 V,
+  AVDD 2.7–3.6 V, SPKVDD 2.7–5.5 V, so 3.3 V and the battery rail are in
+  range. Still check the recommended VMID, MICBIAS and HP output capacitor
+  values there.
+* **AP7361C-33E (SOT-223)**: the "E" suffix is SOT223 (ordering information,
+  PDF p. 13), pins 1 IN, 2 GND, 3 OUT (pin table and drawing, PDF pp. 1–2;
+  SOT223R, suffix "ER", is different: 1 GND, 2 OUT, 3 IN). The datasheet
+  text does not say what the tab is connected to. On SOT223 parts with this
+  pin order it is usually the middle pin (GND); confirm it on the package
+  drawing before layout. The netlist uses names (`U2.IN`, `U2.OUT`,
+  `U2.GND`); `altium/pin_map.csv` gives the numbers.
 * **USB-C receptacle**: CC1 = A5 and CC2 = B5, D+ = A6/B6, D- = A7/B7, as in
   the GCT USB4105 drawing (pin table on sheet 1, checked 2026-12-21; the
   drawing is fetched by the offline kit, see `docs/usb_drive.md`). Another
