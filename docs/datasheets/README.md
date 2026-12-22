@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Datasheets
 
 The manufacturer documents and standards this design was made from, all 29

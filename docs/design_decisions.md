@@ -1,3 +1,5 @@
+English | [简体中文](design_decisions.zh-CN.md)
+
 # Design decisions
 
 This file records **why** the system is built the way it is. Read it before

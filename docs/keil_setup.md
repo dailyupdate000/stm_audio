@@ -1,3 +1,5 @@
+English | [简体中文](keil_setup.zh-CN.md)
+
 # Keil MDK setup
 
 How to build, flash and debug the STM32 firmware in Keil µVision, including

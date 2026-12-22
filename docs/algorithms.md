@@ -1,3 +1,5 @@
+English | [简体中文](algorithms.zh-CN.md)
+
 # Algorithms
 
 This page explains the signal processing in `firmware/stm32/src/audio` and

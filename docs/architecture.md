@@ -1,3 +1,5 @@
+English | [简体中文](architecture.zh-CN.md)
+
 # Architecture
 
 Firmware for an STM32F4 (STM32F429VIT6 on the PCB, STM32F407VGT6 on the
@@ -202,7 +204,7 @@ Rules:
   CCM (allowed, the SD driver does not use DMA; CCM then needs the stack
   reduced, which is safe only if minimp3's worst case is re-measured).
 
-## 6b. Two chips: STM32F429 (PCB) and STM32F407 (Discovery) {#two-chips}
+## <a id="two-chips"></a>6b. Two chips: STM32F429 (PCB) and STM32F407 (Discovery)
 
 The PCB (hardware rev 0.3) has an **STM32F429VIT6**. The Discovery prototype
 keeps the **STM32F407VGT6** of the STM32F407G-DISC1 board. One source tree
@@ -244,7 +246,7 @@ controller (FMC). Their pins are already taken on this board: SAI1 block A
 is on PE2–PE6 (the buttons), and the FMC data lines are on port D (LEDs,
 encoder, USB-C control), see DS9405 table 12.
 
-## 6a. USB drive {#usb-drive}
+## <a id="usb-drive"></a>6a. USB drive
 
 ```
 computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
@@ -275,7 +277,7 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
 * Tested on a PC with a fake host and a RAM disk (`tests/host/test_usb.c`);
   the register driver is only compile-checked so far.
 
-## 6b. USB keyboard and mouse (host mode) {#usb-keyboard}
+## <a id="usb-keyboard"></a>6b. USB keyboard and mouse (host mode)
 
 ```
 OTG adapter + keyboard -> usb_port_poll(): host cable? (PCB: TUSB320 ID pin, Discovery: PA10)

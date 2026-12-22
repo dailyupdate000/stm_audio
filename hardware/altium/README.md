@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Audio Buddy in Altium Designer 15
 
 This folder lets you lay out the Audio Buddy board (rev 0.3, U1 =

@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Keil RTE configuration files
 
 µVision's Run-Time Environment copies these files from the pack

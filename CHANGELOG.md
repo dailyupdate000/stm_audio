@@ -1,3 +1,5 @@
+English | [简体中文](CHANGELOG.zh-CN.md)
+
 # Changelog
 
 What changed, newest first. Details are in the linked docs; the commit
@@ -11,6 +13,13 @@ compile check for both boards.
 
 ### New
 
+* **Chinese documentation.** Every Markdown document now has a full Simplified
+  Chinese version next to it (`NAME.zh-CN.md`, 22 files), with an
+  English | 简体中文 switch on the first line. Links in the Chinese pages go to
+  the Chinese pages, and every English anchor also works there.
+  → [README.zh-CN.md](README.zh-CN.md)
+  * Heading ids written as `{#id}` (not supported by GitHub) are now
+    `<a id="id"></a>`, so links such as `user_manual.md#usb-drive` work on GitHub.
 * **USB drive.** Connected to a computer, the device shows the microSD card
   as a USB drive (mass storage; no driver needed). Playback stops and the
   position is saved while the computer has the card; eject (or unplug, or

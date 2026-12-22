@@ -1,3 +1,5 @@
+English | [简体中文](practice_features.zh-CN.md)
+
 # Learning features: subtitles, gap mode, A-B practice, melody check, review list, phone results
 
 This guide explains the six learning features added in firmware 1.1 (since

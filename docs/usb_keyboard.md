@@ -1,3 +1,5 @@
+English | [简体中文](usb_keyboard.zh-CN.md)
+
 # USB keyboard and mouse (USB host mode)
 
 A normal USB keyboard, a USB mouse, or the 2.4 GHz receiver of a wireless

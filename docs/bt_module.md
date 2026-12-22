@@ -1,3 +1,5 @@
+English | [简体中文](bt_module.zh-CN.md)
+
 # The Bluetooth module: Feasycom FSC-BT1036C
 
 Audio Buddy 2.0 uses the **FSC-BT1036C**, a Bluetooth 5.2 dual-mode module

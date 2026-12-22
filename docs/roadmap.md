@@ -1,3 +1,5 @@
+English | [简体中文](roadmap.zh-CN.md)
+
 # Roadmap and feature ideas
 
 Done in v1.0: everything in the [user manual](user_manual.md).

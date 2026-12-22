@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Audio Buddy — hardware
 
 Reference hardware (rev 0.3, MCU **STM32F429VIT6**) for the STM32 audio practice player with the

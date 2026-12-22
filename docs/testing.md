@@ -1,3 +1,5 @@
+English | [简体中文](testing.zh-CN.md)
+
 # Testing
 
 There are three levels. The first two need no hardware and run in under a

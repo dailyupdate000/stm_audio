@@ -1,3 +1,5 @@
+English | [简体中文](troubleshooting.zh-CN.md)
+
 # Troubleshooting
 
 First step for any problem: open the debug UART (115200 8N1, header J2 on the

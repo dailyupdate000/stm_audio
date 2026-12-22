@@ -1,3 +1,5 @@
+English | [简体中文](offline_setup.zh-CN.md)
+
 # Working offline
 
 Everything in this repository builds and tests with no internet connection

@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Audio Buddy
 
 A pocket audio player and speech-practice trainer built on the STM32F4: an

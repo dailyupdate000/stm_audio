@@ -1,3 +1,5 @@
+English | [简体中文](user_manual.zh-CN.md)
+
 # Audio Buddy: user manual
 
 Audio Buddy is a pocket player for language and speech practice. It plays MP3
@@ -279,7 +281,7 @@ socket's card-detect switch; on the Discovery prototype with a breakout
 without one (the default `SD_HAS_DETECT 0` in `board/board.h`) swap the card
 only while switched off.
 
-### Copy files from a computer (USB drive) {#usb-drive}
+### <a id="usb-drive"></a>Copy files from a computer (USB drive)
 
 The device can act as a USB drive, so you can add, delete or rename files
 without taking the card out.
@@ -320,7 +322,7 @@ damaged, the same as pulling a USB stick out too early.
   start, not when USB mode ends.
 * How it works and how to debug it: [usb_drive.md](usb_drive.md).
 
-### USB keyboard and mouse {#usb-keyboard}
+### <a id="usb-keyboard"></a>USB keyboard and mouse
 
 A normal USB keyboard, a USB mouse or the receiver of a wireless keyboard /
 mouse set can control the player: plug it into the USB port through an
@@ -421,7 +423,7 @@ The exact defaults are in `settings_defaults()` in
   also becomes a USB drive, see [USB drive](#usb-drive)).
 * Runtime has not been measured yet. Measure it on your build and note it here.
 
-## 13. Serial console (for developers and power users) {#serial-console}
+## <a id="serial-console"></a>13. Serial console (for developers and power users)
 
 Use a 115200 8N1 terminal on the debug header (J2 on the PCB, PB6/PB7 on the
 Discovery prototype). Type `help`.

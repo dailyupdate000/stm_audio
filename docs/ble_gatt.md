@@ -1,3 +1,5 @@
+English | [简体中文](ble_gatt.zh-CN.md)
+
 # BLE remote: guide for smartwatch and phone app developers
 
 With Audio Buddy's BLE remote, a smartwatch or phone app can:

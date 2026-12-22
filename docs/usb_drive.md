@@ -1,3 +1,5 @@
+English | [简体中文](usb_drive.zh-CN.md)
+
 # USB drive (mass storage) and the STM32 OTG_FS peripheral
 
 This guide covers the USB drive feature from the plug to the register. Plug
