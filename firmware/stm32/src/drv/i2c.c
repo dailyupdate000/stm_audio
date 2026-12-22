@@ -18,7 +18,8 @@
  * usually means a line is stuck low (missing pull-up, or a slave mid-byte
  * after an MCU reset) -- bus_recover() handles the second case.
  * HINT: to move to I2C2/I2C3, change I2C1/RCC bits here and the AF number
- * (I2C is AF4 on all F407 pins); PCLK1 is the clock for all three.
+ * (I2C is AF4 on the F429 and F407 alike: DS9405 table 12, DS8626 table 9);
+ * PCLK1 is the clock for all three.
  */
 #include "i2c.h"
 #include "board.h"

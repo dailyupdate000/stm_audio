@@ -4,7 +4,7 @@
   (generator_version "8.0")
   (general (thickness 1.6) (legacy_teardrops no))
   (paper "A4")
-  (title_block (title "Audio Buddy main board") (date "2026-12-21") (rev "0.2") (company "Audio Buddy project") (comment 1 "STARTER: outline, stackup, holes, keep-out, placement guide only") (comment 2 "Capture schematic from hardware/netlist.csv, then import netlist and route"))
+  (title_block (title "Audio Buddy main board") (date "2026-12-22") (rev "0.3") (company "Audio Buddy project") (comment 1 "STARTER: outline, stackup, holes, keep-out, placement guide only") (comment 2 "Capture schematic from hardware/netlist.csv, then import netlist and route"))
   (layers
     (0 "F.Cu" mixed)
     (31 "B.Cu" signal)

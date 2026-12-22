@@ -7,7 +7,8 @@
  * The full story, with pictures, is in docs/usb_drive.md (sections 4-6). Page
  * numbers below ("p. 1263") are PDF pages of
  * docs/datasheets/RM0090_STM32F407_reference_manual.pdf (rev 23), so they
- * can be opened offline.
+ * can be opened offline. RM0090 covers both chips of this project (STM32F429
+ * on the PCB, STM32F407 on the Discovery board); OTG_FS is the same in both.
  *
  * A few USB words used below:
  *   endpoint (EP)  a numbered data channel of the device. EP0 = control

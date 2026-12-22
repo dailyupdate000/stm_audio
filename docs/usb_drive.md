@@ -50,7 +50,7 @@ playback.
 
 | Term | Meaning |
 |---|---|
-| **OTG_FS** | "USB on-the-go full-speed", the STM32F407's built-in USB controller with its own PHY (RM0090 chapter 34, PDF p. 1228). It can be a host or a device. |
+| **OTG_FS** | "USB on-the-go full-speed", the STM32's built-in USB controller with its own PHY (the same block in the STM32F429 of the PCB and the STM32F407 of the Discovery board) (RM0090 chapter 34, PDF p. 1228). It can be a host or a device. |
 | **OTG** | The USB-IF supplement that lets one port switch between host and device roles ([`USB_OTG_and_Embedded_Host_supplement_2.0.pdf`](datasheets/USB_OTG_and_Embedded_Host_supplement_2.0.pdf)). **The USB drive uses only the device role.** For the drive the STM32 is forced into device mode (FDMOD), and there is no SRP / HNP / ADP. In the supplement's words the device is then a "peripheral-only B-device" (section 2.3). The host role, for a USB keyboard or mouse, is a separate feature that forces host mode (FHMOD) instead: [usb_keyboard.md](usb_keyboard.md). |
 | **Device / peripheral** | The USB side that answers. Here: Audio Buddy. |
 | **Host** | The computer. It powers VBUS, starts every transfer and owns the bus. |
@@ -71,7 +71,7 @@ playback.
 <details><summary>Same picture as text (for a plain-text editor)</summary>
 
 ```
-  computer (host)                               Audio Buddy (STM32F407)
+  computer (host)                               Audio Buddy (STM32F429)
   ───────────────                               ──────────────────────────────────────────────
                      VBUS 5 V ─────────────────> PA8 (PCB, R35/R36 divider) / PA9 (Discovery)
                                                    │ usb_poll(): 50 ms debounce
@@ -118,7 +118,7 @@ Two rules shaped the design:
   directory, and two writers corrupt it. The card is handed over completely
   and taken back completely.
 
-## 4. OTG_FS on the STM32F407
+## 4. OTG_FS on the STM32F429 / STM32F407
 
 Main reference: [`RM0090_STM32F407_reference_manual.pdf`](datasheets/RM0090_STM32F407_reference_manual.pdf),
 chapter 34 (PDF pp. 1228–1368).
@@ -478,14 +478,16 @@ in the .txt file).
 * **VBUS divider R35/R36 = 33k/82k**: the values AN4879 section 2.6.1
   recommends for VDD 3.0–3.6 V (PDF p. 12). PA8 sees VBUS × 82/115:
 
-  | VBUS | PA8 | Compared with the STM32F407 input-high level |
+  | VBUS | PA8 | Compared with the STM32F429 input-high level |
   |---|---|---|
   | 5.25 V (max) | 3.74 V | PA8 is 5 V tolerant (FT), fine |
   | 5.00 V | 3.57 V | high |
   | 4.40 V (USB 2.0 7.2.1, PDF pp. 201–203: devices must still enumerate at 4.40 V) | 3.14 V | above the tested V<sub>IH</sub> = 0.7 × VDD = 2.31 V |
   | 0 V | 0 V | low (R36 pulls down) |
 
-  V<sub>IH</sub>: STM32F407 datasheet, "I/O static characteristics", PDF p. 116.
+  V<sub>IH</sub>: STM32F429 datasheet (PCB rev 0.3), table 57 "I/O static
+  characteristics", PDF p. 135; the STM32F407 of rev 0.2 has the same values
+  (table 48, PDF p. 116).
   An earlier draft used 100k/100k, which gives only 2.2 V at 4.4 V: above the
   design limit (0.45 × VDD + 0.3 = 1.79 V) but below the tested 2.31 V. It was
   changed for that reason. Leave the internal pull off (`USB_VBUS_PULL 0`):
@@ -595,7 +597,8 @@ with download URLs in [`datasheets/README.md`](datasheets/README.md).
 | File | What it is | Used in sections |
 |---|---|---|
 | `RM0090_STM32F407_reference_manual.pdf` | ST RM0090 rev 23, chapter 34 OTG_FS | 4, 5 |
-| `STM32F407VG_datasheet.pdf` | ST DS8626, I/O levels (V<sub>IH</sub>) | 10.1 |
+| `STM32F429VI_datasheet.pdf` | ST DS9405 rev 14, I/O levels (V<sub>IH</sub>) of the PCB's MCU | 10.1 |
+| `STM32F407VG_datasheet.pdf` | ST DS8626, I/O levels (V<sub>IH</sub>), rev 0.2 and Discovery | 10.1 |
 | `USB_2.0_specification.pdf` | USB 2.0, chapters 5, 7, 8, 9 | 4.5, 4.6, 5, 6 |
 | `USB_OTG_and_Embedded_Host_supplement_2.0.pdf` | USB OTG & EH supplement 2.0 v1.1a | 2 |
 | `USB_MSC_Specification_Overview_1.4.pdf` | MSC class, subclass and protocol codes | 6 |

@@ -10,17 +10,17 @@
       <uAC6>1</uAC6>
       <TargetOption>
         <TargetCommonOption>
-          <Device>STM32F407VGTx</Device>
+          <Device>STM32F429VITx</Device>
           <Vendor>STMicroelectronics</Vendor>
           <PackID>Keil.STM32F4xx_DFP.2.17.1</PackID>
           <PackURL>http://www.keil.com/pack/</PackURL>
-          <Cpu>IRAM(0x20000000,0x00020000) IRAM2(0x10000000,0x00010000) IROM(0x08000000,0x00100000) CPUTYPE("Cortex-M4") FPU2 CLOCK(12000000) ELITTLE</Cpu>
+          <Cpu>IRAM(0x20000000,0x00030000) IRAM2(0x10000000,0x00010000) IROM(0x08000000,0x00200000) CPUTYPE("Cortex-M4") FPU2 CLOCK(12000000) ELITTLE</Cpu>
           <FlashUtilSpec></FlashUtilSpec>
           <StartupFile></StartupFile>
-          <FlashDriverDll>UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0STM32F4xx_1024 -FS08000000 -FL0100000 -FP0($$Device:STM32F407VGTx$CMSIS\Flash\STM32F4xx_1024.FLM))</FlashDriverDll>
+          <FlashDriverDll>UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0STM32F4xx_2048 -FS08000000 -FL0200000 -FP0($$Device:STM32F429VITx$CMSIS\Flash\STM32F4xx_2048.FLM))</FlashDriverDll>
           <DeviceId>0</DeviceId>
-          <RegisterFile>$$Device:STM32F407VGTx$Drivers\CMSIS\Device\ST\STM32F4xx\Include\stm32f4xx.h</RegisterFile>
-          <SFDFile>$$Device:STM32F407VGTx$CMSIS\SVD\STM32F40x.svd</SFDFile>
+          <RegisterFile>$$Device:STM32F429VITx$Drivers\CMSIS\Device\ST\STM32F4xx\Include\stm32f4xx.h</RegisterFile>
+          <SFDFile>$$Device:STM32F429VITx$CMSIS\SVD\STM32F429.svd</SFDFile>
           <OutputDirectory>.\Objects\AudioBuddy_PCB\</OutputDirectory>
           <OutputName>AudioBuddy</OutputName>
           <CreateExecutable>1</CreateExecutable>
@@ -92,12 +92,12 @@
               <IRAM>
                 <Type>0</Type>
                 <StartAddress>0x20000000</StartAddress>
-                <Size>0x20000</Size>
+                <Size>0x30000</Size>
               </IRAM>
               <IROM>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x100000</Size>
+                <Size>0x200000</Size>
               </IROM>
               <IRAM2>
                 <Type>0</Type>
@@ -132,7 +132,7 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls>-Wno-unused-parameter -Wno-missing-field-initializers</MiscControls>
-              <Define>STM32F407xx HSE_VALUE=8000000 BOARD_DISCOVERY=0</Define>
+              <Define>STM32F429xx HSE_VALUE=8000000 BOARD_DISCOVERY=0</Define>
               <Undefine></Undefine>
               <IncludePath>..\firmware\stm32\src\board;..\firmware\stm32\src\sys;..\firmware\stm32\src\drv;..\firmware\stm32\src\bsp;..\firmware\stm32\src\audio;..\firmware\stm32\src\practice;..\firmware\stm32\src\app;..\firmware\stm32\src\port;..\firmware\stm32\third_party\fatfs;..\firmware\stm32\third_party\minimp3;..\shared</IncludePath>
             </VariousControls>
@@ -165,7 +165,7 @@
             <TextAddressRange>0x08000000</TextAddressRange>
             <DataAddressRange>0x20000000</DataAddressRange>
             <pXoBase></pXoBase>
-            <ScatterFile>.\AudioBuddy.sct</ScatterFile>
+            <ScatterFile>.\AudioBuddy_F429.sct</ScatterFile>
             <IncludeLibs></IncludeLibs>
             <IncludeLibsPath></IncludeLibsPath>
             <Misc>--map --info sizes --info totals --info unused --info stack --callgraph</Misc>
@@ -505,7 +505,7 @@
           <FlashDriverDll>UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0STM32F4xx_1024 -FS08000000 -FL0100000 -FP0($$Device:STM32F407VGTx$CMSIS\Flash\STM32F4xx_1024.FLM))</FlashDriverDll>
           <DeviceId>0</DeviceId>
           <RegisterFile>$$Device:STM32F407VGTx$Drivers\CMSIS\Device\ST\STM32F4xx\Include\stm32f4xx.h</RegisterFile>
-          <SFDFile>$$Device:STM32F407VGTx$CMSIS\SVD\STM32F40x.svd</SFDFile>
+          <SFDFile>$$Device:STM32F407VGTx$CMSIS\SVD\STM32F407.svd</SFDFile>
           <OutputDirectory>.\Objects\Discovery\</OutputDirectory>
           <OutputName>AudioBuddy</OutputName>
           <CreateExecutable>1</CreateExecutable>
@@ -650,7 +650,7 @@
             <TextAddressRange>0x08000000</TextAddressRange>
             <DataAddressRange>0x20000000</DataAddressRange>
             <pXoBase></pXoBase>
-            <ScatterFile>.\AudioBuddy.sct</ScatterFile>
+            <ScatterFile>.\AudioBuddy_F407.sct</ScatterFile>
             <IncludeLibs></IncludeLibs>
             <IncludeLibsPath></IncludeLibsPath>
             <Misc>--map --info sizes --info totals --info unused --info stack --callgraph</Misc>

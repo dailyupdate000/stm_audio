@@ -10,7 +10,7 @@ with no internet connection.
 | Keil MDK (µVision 5) | 5.38 or newer | MDK-Community (free, non-commercial) or MDK-Essential. Code size is above the 32 KB MDK-Lite limit, so **Lite will not link**. |
 | ARM Compiler | 6.19 or newer (armclang) | Comes with MDK. ARM Compiler 5 is not supported. |
 | Pack `ARM.CMSIS` | 5.9.0 | CMSIS-Core headers |
-| Pack `Keil.STM32F4xx_DFP` | 2.17.1 | startup file, system file, SVD, flash algorithm |
+| Pack `Keil.STM32F4xx_DFP` | 2.17.1 | startup file, system file, SVD, flash algorithm (it covers both chips: STM32F429 and STM32F407) |
 | Debug probe | ST-LINK/V2 or V2-1 | The Discovery board has one built in. J-Link and CMSIS-DAP also work. |
 
 Offline: download the two `.pack` files once, while online, and keep them with
@@ -24,19 +24,30 @@ the project (see [offline_setup.md](offline_setup.md)). Then use
    *Project → Manage → Select Software Packs*, untick "Use latest versions",
    and pick the CMSIS and STM32F4xx_DFP versions you have installed.
    Any CMSIS 5.x and any STM32F4xx_DFP 2.x will work.
-3. Pick the target in the toolbar drop-down:
-   * **AudioBuddy_PCB**: the custom board (`hardware/`), `BOARD_DISCOVERY=0`.
-   * **Discovery**: STM32F407G-DISC1 prototype, `BOARD_DISCOVERY=1`.
+3. Pick the target in the toolbar drop-down. The two targets use **different
+   chips**, and each target already has the right device selected:
+   * **AudioBuddy_PCB**: the custom board (`hardware/`), MCU **STM32F429VIT6**,
+     `BOARD_DISCOVERY=0`.
+   * **Discovery**: STM32F407G-DISC1 prototype, MCU **STM32F407VGT6**,
+     `BOARD_DISCOVERY=1`.
      The wiring is described in `hardware/README.md`, "Prototype without a PCB".
-4. **One-time step: set the stack size** (see section 3).
+4. **One-time step: set the stack size**, once per target (see section 3).
 5. Build with F7. Output goes to `keil/Objects/<target>/AudioBuddy.axf`, `.hex`
    and `.bin` (the `.bin` is made by `fromelf` as an after-build step).
 
 ## 3. One-time step: stack size 0x6000
 
-The RTE copies the startup file into
-`keil/RTE/Device/STM32F407VGTx/startup_stm32f407xx.s`. Open it, click the
-*Configuration Wizard* tab at the bottom of the editor, and set:
+The RTE copies one startup file per device, so there are two, and **both**
+need this change:
+
+| Target | Startup file |
+|---|---|
+| AudioBuddy_PCB | `keil/RTE/Device/STM32F429VITx/startup_stm32f429xx.s` |
+| Discovery | `keil/RTE/Device/STM32F407VGTx/startup_stm32f407xx.s` |
+
+(The PCB one appears after you select the AudioBuddy_PCB target once.) Open
+the file, click the *Configuration Wizard* tab at the bottom of the editor,
+and set:
 
 * **Stack Size**: `0x6000` (24 KB)
 * **Heap Size**: `0x200` (the firmware does not use `malloc`; MicroLIB needs a little)
@@ -58,25 +69,53 @@ The generator `tools/keil/gen_keil_project.py` writes all of these. Run it
 again after adding or removing a `.c` file: `python tools/keil/gen_keil_project.py`.
 Alternatively, add the file in µVision by hand.
 
+The two targets differ only in the chip settings. The device names, memory
+sizes, flash algorithms and SVD files were copied from the pack's own
+description file (`Keil.STM32F4xx_DFP.pdsc` in pack 2.17.1, devices
+`STM32F429VI` and `STM32F407VG`):
+
+| Setting | AudioBuddy_PCB | Discovery |
+|---|---|---|
+| Device | STM32F429VITx | STM32F407VGTx |
+| Define | `STM32F429xx` | `STM32F407xx` |
+| Flash (IROM1) | 0x08000000, 2 MB | 0x08000000, 1 MB |
+| SRAM (IRAM1) | 0x20000000, 192 KB | 0x20000000, 128 KB |
+| CCM (IRAM2) | 0x10000000, 64 KB | 0x10000000, 64 KB |
+| Flash algorithm | `STM32F4xx_2048.FLM` | `STM32F4xx_1024.FLM` |
+| SVD (System Viewer) | `STM32F429.svd` | `STM32F407.svd` |
+| Scatter file | `keil/AudioBuddy_F429.sct` | `keil/AudioBuddy_F407.sct` |
+
+`firmware/stm32/src/board/board.h` stops the build with an `#error` if a
+target's define does not match its board (for example `STM32F407xx` with
+`BOARD_DISCOVERY=0`).
+
+Settings shared by both targets:
+
 | Setting | Value |
 |---|---|
-| Device | STM32F407VGTx |
 | Compiler | ARM Compiler 6, `-O2` (Optimization: `-O2`), language `gnu11`, warnings "AC5-like" |
-| Defines | `STM32F407xx HSE_VALUE=8000000 BOARD_DISCOVERY=0/1` |
+| Defines (both) | `HSE_VALUE=8000000 BOARD_DISCOVERY=0/1`, plus the device define above |
 | Include paths | `firmware/stm32/src/{board,sys,drv,bsp,audio,practice,app,port}`, `firmware/stm32/third_party/{fatfs,minimp3}`, `shared` |
 | Library | **MicroLIB** on (`printf` goes to `fputc` → debug UART, see `sys/debug.c`) |
-| Linker | scatter file `keil/AudioBuddy.sct`, `--map --info sizes,totals,unused,stack --callgraph` |
+| Linker | the target's scatter file (above), `--map --info sizes,totals,unused,stack --callgraph` |
 | RTE | CMSIS:CORE, Device:Startup |
 | After build | `fromelf --bin` → `AudioBuddy.bin` |
 | Not compiled | `third_party/fatfs/ffsystem.c` (not needed with this config), `port/afile_stdio.c` (PC builds only) |
 
-### Memory map (keil/AudioBuddy.sct)
+### Memory map (keil/AudioBuddy_F429.sct and AudioBuddy_F407.sct)
 
-| Region | Address | Size | Contents |
-|---|---|---|---|
-| Flash | 0x08000000 | 1 MB | code + constants, ~140 KB used |
-| SRAM | 0x20000000 | 128 KB | `.data`/`.bss` and **all DMA buffers**, ~117 KB used |
-| CCM | 0x10000000 | 64 KB | stack (24 KB) + variables marked `AB_CCM`, ~57 KB used |
+The two scatter files are the same except for the flash and SRAM sizes.
+"Used" is from the compile check (see [architecture.md](architecture.md#6-memory)).
+
+| Region | Address | PCB (STM32F429VIT6) | Discovery (STM32F407VGT6) | Contents, used |
+|---|---|---|---|---|
+| Flash | 0x08000000 | 2 MB | 1 MB | code + constants, ~220 KB used |
+| SRAM | 0x20000000 | 192 KB (SRAM1 112 + SRAM2 16 + SRAM3 64, contiguous) | 128 KB (SRAM1 112 + SRAM2 16) | `.data`/`.bss` and **all DMA buffers**, ~126.5 KB used |
+| CCM | 0x10000000 | 64 KB | 64 KB | stack (24 KB) + variables marked `AB_CCM`, ~62.6 KB used |
+
+So the PCB has about 65 KB of SRAM free, the Discovery board only about
+1.5 KB. A new feature that needs DMA-capable RAM fits on the PCB first; if
+it must also run on the Discovery board, it has to fit in that 1.5 KB.
 
 **Never** mark a DMA buffer `AB_CCM`. DMA cannot reach CCM: the transfer
 would silently read zeros or raise a DMA transfer error.
@@ -91,8 +130,9 @@ you add a big local array.
 1. Options for Target → **Debug**: select *ST-Link Debugger* → Settings:
    Port *SW*, Max clock 4 MHz, Reset *SYSRESETREQ*.
 2. Options → **Utilities**: tick *Use Debug Driver*. Under Settings →
-   *Flash Download*, the algorithm `STM32F4xx 1MB Flash` should be listed;
-   also tick *Reset and Run*.
+   *Flash Download*, the target's algorithm should be listed: the 2 MB one
+   (`STM32F4xx_2048.FLM`) for AudioBuddy_PCB, the 1 MB one
+   (`STM32F4xx_1024.FLM`) for Discovery. Also tick *Reset and Run*.
 3. F8 (Download) flashes; Ctrl+F5 starts a debug session.
 4. Debug UART: 115200 8N1. On the PCB it is on header J2 (1=3V3 2=TX 3=RX 4=GND); on the Discovery
    board it is on PB6 (TX) and PB7 (RX), wired to a USB-UART adapter.
@@ -120,7 +160,9 @@ and warnings on a PC without Keil. See [testing.md](testing.md).
 | Symptom | Fix |
 |---|---|
 | `L6050U: The code size of this image exceeds the maximum allowed` | MDK-Lite (32 KB). Use MDK-Community or another non-Lite edition. |
-| `L6406E: No space in execution regions ... RW_IRAM1` | Static SRAM grew past 128 KB. Look at "Image component sizes" in the map file and move CPU-only buffers to `AB_CCM` (not DMA buffers!). |
+| `L6406E: No space in execution regions ... RW_IRAM1` | Static SRAM grew past 192 KB (PCB) or 128 KB (Discovery). Look at "Image component sizes" in the map file and move CPU-only buffers to `AB_CCM` (not DMA buffers!). |
+| `#error "Audio Buddy PCB needs the STM32F429xx define"` (or the Discovery one) | The target's device define does not match its board. Run `tools/keil/gen_keil_project.py` again, or fix *Options → C/C++ → Define*. |
+| Flash download fails or erases the wrong size | The target's device or flash algorithm does not match the chip on the board: AudioBuddy_PCB is for the STM32F429VIT6, Discovery for the STM32F407VGT6. |
 | `L6406E ... RW_IRAM2` | CCM full: the stack plus `AB_CCM` data exceed 64 KB. |
 | `L6218E: Undefined symbol SystemInit` | The RTE component Device:Startup is missing. Re-select it in *Manage Run-Time Environment*. |
 | `cannot open source input file "stm32f4xx.h"` | The STM32F4xx_DFP pack is not installed, or the RTE is not resolved. |

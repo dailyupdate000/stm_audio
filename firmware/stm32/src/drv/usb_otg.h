@@ -1,5 +1,5 @@
 /*
- * usb_otg.h -- STM32F407 USB OTG_FS peripheral in device mode, as a USB
+ * usb_otg.h -- STM32F4 (F429 PCB / F407 Discovery) USB OTG_FS peripheral in device mode, as a USB
  * drive (mass storage, drv/usb_msc.c) for copying audio from a computer.
  *
  * Pins: PA11 = D-, PA12 = D+ (AF10), 48 MHz USB clock from PLLQ (clock.c).

@@ -13,8 +13,8 @@ from html import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "drawings"))
-DATE = "2026-12-21"
-REV = "0.2"
+DATE = "2026-12-22"
+REV = "0.3"
 
 STYLE = """
 text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
@@ -114,7 +114,7 @@ def frame(s, title, sheet, nsheets=5):
     s.line(x, y + 64, x + bw, y + 64)
     s.line(x + 300, y + 32, x + 300, y + bh)
     s.text(x + 8, y + 22, f"Audio Buddy - {title}", size=14, weight="bold")
-    s.text(x + 8, y + 54, "STM32F407 + FSC-BT1036C audio practice player", size=12)
+    s.text(x + 8, y + 54, "STM32F429 + FSC-BT1036C audio practice player", size=12)
     s.text(x + 308, y + 54, f"Sheet {sheet} of {nsheets}", size=12)
     s.text(x + 8, y + 86, "Reference drawing - verify vs datasheets before fab", size=11, fill="#b3261e")
     s.text(x + 308, y + 86, f"Rev {REV}   {DATE}", size=12)
@@ -266,7 +266,7 @@ def sheet_mcu():
         (85, "PD4 GPIO", "CHG_DIS"), (86, "PD5 GPIO", "OTG_OC"), (87, "PD6 GPIO", "TC_EN"),
         (88, "PD7 GPIO", "TC_ID"),
     ]
-    ic(s, 520, 110, 250, "U1", "STM32F407VGT6 (LQFP-100)", left, right, pitch=19,
+    ic(s, 520, 110, 250, "U1", "STM32F429VIT6 (LQFP-100)", left, right, pitch=19,
        sub="Unused GPIOs: no connection, firmware sets them to analog mode")
 
     x0 = 1060
@@ -608,7 +608,7 @@ def sheet_bt_ui():
 def block_diagram():
     s = Svg(1400, 900, grid=False, bg="#fbfcfe")
     s.text(40, 50, "Audio Buddy - system block diagram", cls="title")
-    s.text(40, 74, "STM32F407 runs the application (Keil MDK). FSC-BT1036C = Bluetooth-only module (no Wi-Fi), AT commands + I2S.", cls="note")
+    s.text(40, 74, "STM32F429 runs the application (Keil MDK). FSC-BT1036C = Bluetooth-only module (no Wi-Fi), AT commands + I2S.", cls="note")
 
     def blk(x, y, w, h, title, lines, fill, stroke):
         s.rect(x, y, w, h, style=f"fill:{fill};stroke:{stroke};stroke-width:2", rx=10)
@@ -628,7 +628,7 @@ def block_diagram():
     purple, ps = "#f3e8fd", "#8430ce"
     grey, gr = "#f1f3f4", "#5f6368"
 
-    blk(540, 300, 320, 220, "STM32F407VGT6", ["168 MHz Cortex-M4F + FPU", "WAV / MP3 decode (minimp3)",
+    blk(540, 300, 320, 220, "STM32F429VIT6", ["168 MHz Cortex-M4F + FPU", "WAV / MP3 decode (minimp3)",
         "WSOLA speed 0.5x-2.0x (pitch kept)", "Practice: log-mel + banded DTW", "UI, menus, timers, settings",
         "FatFs on microSD"], blue, bs)
     blk(1000, 140, 300, 150, "FSC-BT1036C (no Wi-Fi)", ["A2DP source (SBC), I2S in 48 kHz", "HFP audio gateway (headset mic)",
@@ -688,7 +688,7 @@ TOP = [  # ref, label, x, y, w, h (mm), color
     ("C53-61", "debounce caps", 44, 28, 12, 3, "#eeeeee"),
 ]
 BOT = [
-    ("U1", "STM32F407 LQFP100", 20, 13, 16, 16, "#d7e3fc"),
+    ("U1", "STM32F429 LQFP100", 20, 13, 16, 16, "#d7e3fc"),
     ("U3", "WM8960", 8, 16, 5, 5, "#d4f0dc"),
     ("U4", "FSC-BT1036C", 38.1, 15, 26.9, 13, "#eadcf8"),
     ("ANT", "antenna", 59, 15, 6, 13, "#c9b3e6"),

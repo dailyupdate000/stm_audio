@@ -1,6 +1,10 @@
 /*
  * clock.c -- system clock and audio clock (PLLI2S) setup.
- * RM0090 section 6 (RCC). HSE 8 MHz -> PLL M=8 (1 MHz VCO input).
+ * RM0090 rev 23 has one RCC chapter per chip group, with the same registers
+ * and bit positions for everything used here (PLLI2SQ excepted, see below):
+ *   chapter 6 (p. 151) STM32F42xxx/43xxx  -> STM32F429VIT6 on the PCB
+ *   chapter 7 (p. 214) STM32F405xx/07xx   -> STM32F407VGT6 on the Discovery board
+ * HSE 8 MHz -> PLL M=8 (1 MHz VCO input).
  *   Main PLL : N=336, P=2 -> 168 MHz SYSCLK, Q=7 -> 48 MHz
  *   PLLI2S   : chosen per sample rate, see clock_set_audio_rate().
  *
@@ -19,6 +23,12 @@
  *                            changes. Both I2S2 (codec) and I2S3 (Bluetooth)
  *                            share PLLI2S, so they always run at one rate.
  * Main-loop context only; the busy-waits below take microseconds.
+ *
+ * Why 168 MHz and not 180 MHz on the STM32F429: USB needs exactly 48 MHz
+ * from the same VCO (VCO / Q). 336 MHz / 7 = 48 MHz works; at 180 MHz the VCO
+ * is 360 MHz and 360 / 7.5 is not a valid Q. 168 MHz is also the F429's
+ * maximum in voltage scale 1 WITHOUT over-drive (RM0090 3.5.1, p. 80), so the
+ * over-drive switch-on sequence (PWR_CR ODEN/ODSWEN) is not needed.
  *
  * HINT: if the board has a different crystal, change PLLM so that
  *       HSE / M = 1 MHz (e.g. M=25 for 25 MHz); the PLLI2S table assumes a
@@ -44,7 +54,10 @@ void clock_init(void)
     while (!(RCC->CR & RCC_CR_HSERDY)) { }
 
     RCC->APB1ENR |= RCC_APB1ENR_PWREN;
-    PWR->CR |= PWR_CR_VOS;                          /* scale 1 for 168 MHz */
+    /* Scale 1 for 168 MHz. PWR_CR_VOS is one bit (14) on the F407 and two bits
+     * (15:14 = 0b11) on the F429; the CMSIS header of each chip defines the
+     * right mask, so this one line is correct for both. */
+    PWR->CR |= PWR_CR_VOS;
 
     /* AHB /1, APB1 /4 (max 42 MHz), APB2 /2 (max 84 MHz). Writing the whole
      * register also leaves SW = HSI (00) until the switch below. */
@@ -59,7 +72,8 @@ void clock_init(void)
     RCC->CR |= RCC_CR_PLLON;
     while (!(RCC->CR & RCC_CR_PLLRDY)) { }
 
-    /* 5 wait states are required at 168 MHz / 2.7-3.6 V (RM0090 Table 10).
+    /* 5 wait states are required at 168 MHz / 2.7-3.6 V (RM0090 p. 81: Table 11
+     * for the F407, Table 12 for the F429 -- both give 5 WS at 168 MHz).
      * Prefetch + instruction/data caches (ART accelerator) hide most of them. */
     FLASH->ACR = FLASH_ACR_LATENCY_5WS | FLASH_ACR_PRFTEN | FLASH_ACR_ICEN | FLASH_ACR_DCEN;
 
@@ -71,13 +85,13 @@ void clock_init(void)
     SystemCoreClock = SYSCLK_HZ;
 }
 
-/* PLLI2S table from RM0090 Table 126 (I2S with master clock output, 1 MHz VCO input).
+/* PLLI2S table from RM0090 Table 128, p. 904 (I2S with master clock output, 1 MHz VCO input).
  * fs = (1 MHz * N / R) / (256 * (2*DIV + ODD)) */
 /* Worked example, 44.1 kHz: 271 MHz / 2 = 135.5 MHz I2SCLK;
  * 135.5 MHz / (256 * 12) = 44108 Hz (+0.02 %, inaudible).
  * The 256 is the MCLK = 256 * fs ratio used with MCKOE set. Rates not in
  * this table cannot be produced exactly and are resampled by the engine.
- * HINT: to add a rate, copy its row from RM0090 Table 126 (MCLK enabled
+ * HINT: to add a rate, copy its row from RM0090 Table 128, p. 904 (MCLK enabled
  *       column); clock_audio_rate_supported() picks it up automatically. */
 typedef struct { uint32_t fs, n, r, div, odd; } i2s_clk_t;
 static const i2s_clk_t k_i2s_clk[] = {
@@ -104,13 +118,23 @@ int clock_set_audio_rate(uint32_t fs, uint32_t *i2sdiv, uint32_t *odd)
         if (k_i2s_clk[i].fs == fs) c = &k_i2s_clk[i];
     if (!c) return -1;
 
-    /* PLLI2SCFGR may only be written while PLLI2S is off (RM0090 6.3.23) */
+    /* PLLI2SCFGR may only be written while PLLI2S is off (RM0090 6.3.23 F429,
+     * 7.3.23 F407) */
     RCC->CR &= ~RCC_CR_PLLI2SON;
     while (RCC->CR & RCC_CR_PLLI2SRDY) { }
     RCC->CFGR &= ~RCC_CFGR_I2SSRC;                  /* I2S clock = PLLI2S */
     /* N in bits 14:6, R in bits 30:28. The VCO input (1 MHz) comes from the
      * main PLL's M divider and source, which are already set by clock_init(). */
-    RCC->PLLI2SCFGR = (c->n << RCC_PLLI2SCFGR_PLLI2SN_Pos) | (c->r << RCC_PLLI2SCFGR_PLLI2SR_Pos);
+    uint32_t cfg = (c->n << RCC_PLLI2SCFGR_PLLI2SN_Pos) | (c->r << RCC_PLLI2SCFGR_PLLI2SR_Pos);
+#ifdef RCC_PLLI2SCFGR_PLLI2SQ_Pos
+    /* STM32F429 only: bits 27:24 PLLI2SQ divide the same VCO for the SAI.
+     * We do not use the SAI, but Q = 0 or 1 is a "wrong configuration"
+     * (RM0090 6.3.23, p. 205), so keep it at 4, its reset value (register
+     * reset value 0x2400 3000, p. 204). On the F407
+     * these bits are reserved and the header has no PLLI2SQ macro. */
+    cfg |= 4u << RCC_PLLI2SCFGR_PLLI2SQ_Pos;
+#endif
+    RCC->PLLI2SCFGR = cfg;
     RCC->CR |= RCC_CR_PLLI2SON;
     while (!(RCC->CR & RCC_CR_PLLI2SRDY)) { }
 

@@ -72,7 +72,7 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <rect x="1410.0" y="220.0" width="80.0" height="230.0" rx="0"  style="fill:url(#hatch);stroke:#d93025;stroke-width:2;stroke-dasharray:6 4"/>
 <rect x="1040.0" y="240.0" width="160.0" height="160.0" rx="2"  style="fill:#d7e3fc;stroke:#111;stroke-width:1.2"/>
 <text x="1120.0" y="318.0" text-anchor="middle" style="font-size:12px;font-weight:bold">U1</text>
-<text x="1120.0" y="333.0" text-anchor="middle" style="font-size:10px">STM32F407 LQFP100</text>
+<text x="1120.0" y="333.0" text-anchor="middle" style="font-size:10px">STM32F429 LQFP100</text>
 <rect x="920.0" y="270.0" width="50.0" height="50.0" rx="2"  style="fill:#d4f0dc;stroke:#111;stroke-width:1.2"/>
 <text x="945.0" y="293.0" text-anchor="middle" style="font-size:9px;font-weight:bold">U3</text>
 <text x="945.0" y="308.0" text-anchor="middle" style="font-size:10px">WM8960</text>

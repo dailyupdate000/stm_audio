@@ -71,11 +71,12 @@ static const char k_help[] =
     "  i2c                 scan the I2C bus\r\n"
     "  reboot\r\n";
 
-/* Banner at the end of app_init(): firmware name, version and board. */
+/* Banner at the end of app_init(): firmware name, version, board and MCU
+ * (MCU_NAME from board.h), e.g. "Audio Buddy v2.0 (Audio Buddy PCB, STM32F429VIT6)". */
 void console_init(void)
 {
-    debug_printf("\r\n%s v%u.%u (%s) - type 'help'\r\n", FW_NAME, FW_VERSION_MAJOR, FW_VERSION_MINOR,
-                 BOARD_DISCOVERY ? "STM32F407G-DISC1" : "Audio Buddy PCB");
+    debug_printf("\r\n%s v%u.%u (%s, %s) - type 'help'\r\n", FW_NAME, FW_VERSION_MAJOR, FW_VERSION_MINOR,
+                 BOARD_DISCOVERY ? "STM32F407G-DISC1" : "Audio Buddy PCB", MCU_NAME);
 }
 
 /*

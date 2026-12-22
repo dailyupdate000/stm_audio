@@ -1,11 +1,19 @@
 /*
  * board.h -- every pin and hardware constant in ONE place.
  *
- * Two boards are supported:
- *   BOARD_DISCOVERY = 0  Custom Audio Buddy PCB          (hardware/pinout.csv)
- *   BOARD_DISCOVERY = 1  STM32F407G-DISC1 + modules      (hardware/README.md, "Prototype")
+ * Two boards are supported, each with its own MCU:
+ *   BOARD_DISCOVERY = 0  Custom Audio Buddy PCB, STM32F429VIT6   (hardware/pinout.csv)
+ *   BOARD_DISCOVERY = 1  STM32F407G-DISC1 + modules, STM32F407VGT6 (hardware/README.md, "Prototype")
  * Select it in Keil: Project > Options > C/C++ > Define, or with the two
- * targets already set up in keil/AudioBuddy.uvprojx.
+ * targets already set up in keil/AudioBuddy.uvprojx (each target also picks
+ * the matching device, STM32F429xx / STM32F407xx define and scatter file).
+ *
+ * Why two chips work with one source: the STM32F429 and STM32F407 share the
+ * reference manual (RM0090) and, in LQFP-100, every pin number and every
+ * alternate function this firmware uses (STM32F429 datasheet DS9405 figure 11,
+ * tables 10 and 12, compared pin by pin with hardware/netlist.csv). The F429
+ * adds 1 MB of flash and 64 KB of SRAM; the only register difference that
+ * matters here is the PLLI2SQ field in sys/clock.c.
  *
  * Pin macros are (PORT, PIN) pairs used with the helpers in sys/gpio.h, e.g.
  *     gpio_out(PIN_SD_CS);   gpio_write(PIN_SD_CS, 1);
@@ -17,6 +25,22 @@
 
 #ifndef BOARD_DISCOVERY
 #define BOARD_DISCOVERY 0
+#endif
+
+/* The device define (set by the Keil target or compile_check.ps1) must match
+ * the board: a wrong pair still compiles, but links for the wrong memory size.
+ * HINT: this error means the Keil target's C/C++ Define and the board do not
+ *       agree -- regenerate the project with tools/keil/gen_keil_project.py. */
+#if BOARD_DISCOVERY
+  #if !defined(STM32F407xx)
+    #error "Discovery board (STM32F407G-DISC1) needs the STM32F407xx define"
+  #endif
+  #define MCU_NAME          "STM32F407VGT6"
+#else
+  #if !defined(STM32F429xx)
+    #error "Audio Buddy PCB needs the STM32F429xx define (U1 = STM32F429VIT6)"
+  #endif
+  #define MCU_NAME          "STM32F429VIT6"
 #endif
 
 /* ---------------- Clocks (sys/clock.c) ---------------------------------- */

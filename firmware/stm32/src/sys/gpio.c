@@ -17,8 +17,10 @@
  *   PUPDR   2 bits/pin: 0 none, 1 pull-up, 2 pull-down
  *   AFR[0]  4 bits/pin for pins 0..7, AFR[1] for pins 8..15 (AF0..AF15)
  *
- * HINT: the AF number for a peripheral pin is in the STM32F407 datasheet,
- *       Table 9 "Alternate function mapping" (e.g. USART1 = AF7, SPI1 = AF5,
+ * HINT: the AF number for a peripheral pin is in the datasheet's
+ *       "Alternate function mapping" table: STM32F429 (PCB) DS9405 Table 12,
+ *       pp. 75-85; STM32F407 (Discovery) DS8626 Table 9. Every AF this
+ *       firmware uses is the same on both (e.g. USART1 = AF7, SPI1 = AF5,
  *       I2C1 = AF4). A wrong AF number is the usual reason a peripheral
  *       "does nothing" on the pins.
  */

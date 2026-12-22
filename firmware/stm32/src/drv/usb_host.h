@@ -1,5 +1,5 @@
 /*
- * usb_host.h -- STM32F407 USB OTG_FS peripheral in HOST mode, for a USB
+ * usb_host.h -- STM32F4 (F429 PCB / F407 Discovery) USB OTG_FS peripheral in HOST mode, for a USB
  * keyboard or mouse (drv/usb_hid.c decides what to send).
  *
  * The same peripheral and pins as the USB drive (drv/usb_otg.c, device

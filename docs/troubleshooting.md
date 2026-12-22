@@ -64,7 +64,7 @@ More detail (messages, console fields, bench checks): [usb_keyboard.md sections 
 |---|---|---|
 | No sound, wired | volume 0; jack detect inverted; codec not configured | `vol 60`. Plug and unplug: the speaker/headphone switch must follow (`g_app.jack` in the debugger). |
 | Crackles every ~50 ms | output FIFO underruns: the main loop blocks too long | `status` → underruns. Look for a new blocking call (SD in an ISR, long `delay_ms`). [architecture.md](architecture.md#3-execution-model) |
-| Sound too fast/slow or at the wrong pitch | PLLI2S table vs rate | `status` shows the output rate. Check `k_i2s_clk` in `sys/clock.c` against RM0090 Table 126. |
+| Sound too fast/slow or at the wrong pitch | PLLI2S table vs rate | `status` shows the output rate. Check `k_i2s_clk` in `sys/clock.c` against RM0090 Table 128 (p. 904). |
 | MP3 does not play, WAV does | stack (see above); unusual MP3 (free format, layer II) | `abtool info file.mp3` on the PC. |
 | Clicks when changing speed | very fast music at > 1.5×: an algorithm limit | Normal for WSOLA, see [algorithms.md](algorithms.md). |
 

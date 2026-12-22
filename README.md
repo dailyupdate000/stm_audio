@@ -1,6 +1,8 @@
 # Audio Buddy
 
-A pocket audio player and speech-practice trainer built on the STM32F407.
+A pocket audio player and speech-practice trainer built on the STM32F4: an
+**STM32F429VIT6** on the PCB (rev 0.3), or the STM32F407 of a Discovery board
+for a prototype. One firmware source builds for both.
 Its Bluetooth radio is the **Feasycom FSC-BT1036C**, a Bluetooth-only module
 with **no Wi-Fi** (since firmware 2.0; versions 1.x used an ESP32). All
 firmware is one Keil project: the module needs no firmware of its own.
@@ -47,8 +49,8 @@ firmware is one Keil project: the module needs no firmware of its own.
 
 | Path | Contents |
 |---|---|
-| `firmware/stm32/` | STM32F407 firmware (C, register level, no HAL), with FatFs, minimp3 and CMSIS headers vendored |
-| `keil/` | Keil µVision project (`AudioBuddy.uvprojx`, targets *AudioBuddy_PCB* and *Discovery*) and scatter file |
+| `firmware/stm32/` | STM32F429 / STM32F407 firmware (C, register level, no HAL), with FatFs, minimp3 and CMSIS headers vendored |
+| `keil/` | Keil µVision project (`AudioBuddy.uvprojx`, targets *AudioBuddy_PCB* = STM32F429VIT6 and *Discovery* = STM32F407VGT6) and one scatter file per chip |
 | `shared/` | `remote_protocol.h`: the phone / watch messages (BLE), for app makers too |
 | `hardware/` | pin map, BOM, netlist, KiCad project, schematic/PCB/enclosure drawings, prototype guide |
 | `docs/` | all documentation (see below), and `docs/datasheets/` with the datasheets of every part |

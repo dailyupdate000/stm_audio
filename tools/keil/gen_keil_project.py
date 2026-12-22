@@ -7,14 +7,21 @@ keep both in step -- the generator is only a convenience):
 
     python tools/keil/gen_keil_project.py
 
-Two targets are produced:
-    AudioBuddy_PCB   custom board            BOARD_DISCOVERY=0
-    Discovery        STM32F407G-DISC1 proto  BOARD_DISCOVERY=1
+Two targets are produced, one per chip:
+    AudioBuddy_PCB   custom board, STM32F429VIT6     BOARD_DISCOVERY=0
+    Discovery        STM32F407G-DISC1, STM32F407VGT6 BOARD_DISCOVERY=1
 
-Compiler ARM Compiler 6 (armclang), MicroLIB, -O2, gnu11, scatter file
-keil/AudioBuddy.sct (CCM for stack and AB_CCM data). RTE components:
-CMSIS:CORE and Device:Startup (startup_stm32f407xx.s + system_stm32f4xx.c from
-the Keil.STM32F4xx_DFP pack). See docs/keil_setup.md.
+Compiler ARM Compiler 6 (armclang), MicroLIB, -O2, gnu11. Each target has
+its own device, memory sizes, flash algorithm and scatter file:
+    AudioBuddy_PCB   keil/AudioBuddy_F429.sct  2 MB flash, 192 KB SRAM
+    Discovery        keil/AudioBuddy_F407.sct  1 MB flash, 128 KB SRAM
+(both: 64 KB CCM for the stack and AB_CCM data). RTE components:
+CMSIS:CORE and Device:Startup (startup_stm32f429xx.s or startup_stm32f407xx.s
++ system_stm32f4xx.c from the Keil.STM32F4xx_DFP pack), one copy per target
+under keil/RTE/Device/<device>/. See docs/keil_setup.md.
+
+Device strings below are copied from Keil.STM32F4xx_DFP.pdsc in pack 2.17.1
+(devices STM32F429VI and STM32F407VG: memory, algorithm and svd entries).
 
 Standard library only; no third-party Python packages.
 """
@@ -26,14 +33,35 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 KEIL = os.path.join(ROOT, 'keil')
 FW = os.path.join(ROOT, 'firmware', 'stm32')
 
-DEVICE = 'STM32F407VGTx'
 PACK = 'Keil.STM32F4xx_DFP.2.17.1'
-CPU = ('IRAM(0x20000000,0x00020000) IRAM2(0x10000000,0x00010000) '
-       'IROM(0x08000000,0x00100000) CPUTYPE("Cortex-M4") FPU2 CLOCK(12000000) ELITTLE')
-FLASH_DLL = ('UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0STM32F4xx_1024 '
-             '-FS08000000 -FL0100000 -FP0($$Device:STM32F407VGTx$CMSIS\\Flash\\STM32F4xx_1024.FLM))')
 
-TARGETS = [('AudioBuddy_PCB', 0), ('Discovery', 1)]
+
+def chip(device, define, flash, sram, algo, svd, sct):
+    """One MCU: Keil device variant, CMSIS define, flash and main SRAM size
+    (bytes), flash algorithm name (without .FLM), SVD file, scatter file."""
+    return dict(device=device, define=define, flash=flash, sram=sram, algo=algo, svd=svd, sct=sct)
+
+
+# STM32F429VIT6: 2 MB flash, SRAM1+2+3 = 112+16+64 KB contiguous at 0x20000000
+# (DS9405 figure 19, RM0090 2.3.1). STM32F407VGT6: 1 MB flash, 112+16 KB.
+F429 = chip('STM32F429VITx', 'STM32F429xx', 0x200000, 0x30000, 'STM32F4xx_2048', 'STM32F429.svd',
+            'AudioBuddy_F429.sct')
+F407 = chip('STM32F407VGTx', 'STM32F407xx', 0x100000, 0x20000, 'STM32F4xx_1024', 'STM32F407.svd',
+            'AudioBuddy_F407.sct')
+
+# (target name, BOARD_DISCOVERY, chip)
+TARGETS = [('AudioBuddy_PCB', 0, F429), ('Discovery', 1, F407)]
+
+
+def cpu_str(c):
+    return ('IRAM(0x20000000,0x%08X) IRAM2(0x10000000,0x00010000) '
+            'IROM(0x08000000,0x%08X) CPUTYPE("Cortex-M4") FPU2 CLOCK(12000000) ELITTLE' % (c['sram'], c['flash']))
+
+
+def flash_dll(c):
+    return ('UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0%s '
+            '-FS08000000 -FL0%X -FP0($$Device:%s$CMSIS\\Flash\\%s.FLM))'
+            % (c['algo'], c['flash'], c['device'], c['algo']))
 
 # Group name -> folder (relative to ROOT); every .c in it is added.
 GROUPS = [
@@ -89,8 +117,9 @@ def groups_xml():
     return '\n'.join(out)
 
 
-def target_xml(name, discovery):
-    defines = 'STM32F407xx HSE_VALUE=8000000 BOARD_DISCOVERY=%d' % discovery
+def target_xml(name, discovery, c):
+    defines = '%s HSE_VALUE=8000000 BOARD_DISCOVERY=%d' % (c['define'], discovery)
+    DEVICE = c['device']
     inc = ';'.join(rel(p) for p in INCLUDES)
     return f'''    <Target>
       <TargetName>{name}</TargetName>
@@ -103,13 +132,13 @@ def target_xml(name, discovery):
           <Vendor>STMicroelectronics</Vendor>
           <PackID>{PACK}</PackID>
           <PackURL>http://www.keil.com/pack/</PackURL>
-          <Cpu>{escape(CPU)}</Cpu>
+          <Cpu>{escape(cpu_str(c))}</Cpu>
           <FlashUtilSpec></FlashUtilSpec>
           <StartupFile></StartupFile>
-          <FlashDriverDll>{escape(FLASH_DLL)}</FlashDriverDll>
+          <FlashDriverDll>{escape(flash_dll(c))}</FlashDriverDll>
           <DeviceId>0</DeviceId>
           <RegisterFile>$$Device:{DEVICE}$Drivers\\CMSIS\\Device\\ST\\STM32F4xx\\Include\\stm32f4xx.h</RegisterFile>
-          <SFDFile>$$Device:{DEVICE}$CMSIS\\SVD\\STM32F40x.svd</SFDFile>
+          <SFDFile>$$Device:{DEVICE}$CMSIS\\SVD\\{c['svd']}</SFDFile>
           <OutputDirectory>.\\Objects\\{name}\\</OutputDirectory>
           <OutputName>AudioBuddy</OutputName>
           <CreateExecutable>1</CreateExecutable>
@@ -181,12 +210,12 @@ def target_xml(name, discovery):
               <IRAM>
                 <Type>0</Type>
                 <StartAddress>0x20000000</StartAddress>
-                <Size>0x20000</Size>
+                <Size>0x{c['sram']:X}</Size>
               </IRAM>
               <IROM>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x100000</Size>
+                <Size>0x{c['flash']:X}</Size>
               </IROM>
               <IRAM2>
                 <Type>0</Type>
@@ -254,7 +283,7 @@ def target_xml(name, discovery):
             <TextAddressRange>0x08000000</TextAddressRange>
             <DataAddressRange>0x20000000</DataAddressRange>
             <pXoBase></pXoBase>
-            <ScatterFile>.\\AudioBuddy.sct</ScatterFile>
+            <ScatterFile>.\\{c['sct']}</ScatterFile>
             <IncludeLibs></IncludeLibs>
             <IncludeLibsPath></IncludeLibsPath>
             <Misc>--map --info sizes --info totals --info unused --info stack --callgraph</Misc>
@@ -270,7 +299,7 @@ def target_xml(name, discovery):
 
 
 def rte_xml():
-    infos = ''.join('<targetInfo name="%s"/>' % t for t, _ in TARGETS)
+    infos = ''.join('<targetInfo name="%s"/>' % t for t, _, _ in TARGETS)
     return f'''  <RTE>
     <apis/>
     <components>
@@ -293,7 +322,7 @@ def main():
            'xsi:noNamespaceSchemaLocation="project_projx.xsd">\n'
            '  <SchemaVersion>2.1</SchemaVersion>\n'
            '  <Header>### uVision Project, (C) Keil Software -- generated by tools/keil/gen_keil_project.py</Header>\n'
-           '  <Targets>\n' + '\n'.join(target_xml(n, d) for n, d in TARGETS) + '\n  </Targets>\n'
+           '  <Targets>\n' + '\n'.join(target_xml(n, d, c) for n, d, c in TARGETS) + '\n  </Targets>\n'
            + rte_xml() + '\n</Project>\n')
     os.makedirs(KEIL, exist_ok=True)
     out = os.path.join(KEIL, 'AudioBuddy.uvprojx')

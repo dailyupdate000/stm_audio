@@ -15,7 +15,7 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "kicad"))
 NS = uuid.UUID("7a6d0000-5b3f-4c2a-9a8e-41c2d0a1b000")
-DATE = "2026-12-21"
+DATE = "2026-12-22"
 OX, OY = 100.0, 80.0          # board origin on the KiCad page (mm)
 BW, BH, R = 65.0, 45.0, 3.0   # board size and corner radius
 HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 41.5), (61.5, 41.5)]
@@ -67,7 +67,7 @@ def gen_pcb():
     a('  (generator_version "8.0")')
     a('  (general (thickness 1.6) (legacy_teardrops no))')
     a('  (paper "A4")')
-    a(f'  (title_block (title "Audio Buddy main board") (date {q(DATE)}) (rev "0.2")'
+    a(f'  (title_block (title "Audio Buddy main board") (date {q(DATE)}) (rev "0.3")'
       ' (company "Audio Buddy project")'
       ' (comment 1 "STARTER: outline, stackup, holes, keep-out, placement guide only")'
       ' (comment 2 "Capture schematic from hardware/netlist.csv, then import netlist and route"))')
@@ -205,7 +205,7 @@ def gen_sch(root_uuid):
     a('  (generator_version "8.0")')
     a(f'  (uuid {q(root_uuid)})')
     a('  (paper "A3")')
-    a(f'  (title_block (title "Audio Buddy") (date {q(DATE)}) (rev "0.2") (company "Audio Buddy project")'
+    a(f'  (title_block (title "Audio Buddy") (date {q(DATE)}) (rev "0.3") (company "Audio Buddy project")'
       ' (comment 1 "Schematic capture TODO: enter symbols from hardware/netlist.csv")'
       ' (comment 2 "Reference drawings: hardware/drawings/schematic_*.svg"))')
     a('  (lib_symbols)')
@@ -265,7 +265,7 @@ def gen_pro(root_uuid):
         },
         "pcbnew": {"last_paths": {}, "page_layout_descr_file": ""},
         "sheets": [[root_uuid, "Root"]],
-        "text_variables": {"PROJECT": "Audio Buddy", "REV": "0.2"},
+        "text_variables": {"PROJECT": "Audio Buddy", "REV": "0.3"},
     }
     return json.dumps(pro, indent=2) + "\n"
 

@@ -7,7 +7,7 @@
 # Result: offline_kit\ (ignored by git; copy it to a USB stick or a NAS)
 #   packs\      ARM.CMSIS (34 MB) + Keil.STM32F4xx_DFP (290 MB) -> Keil Pack Installer: File > Import
 #   python\     ziglang wheel (C compiler for the PC tests and compile check) + numpy
-#   datasheets\ STM32F407 reference manual + datasheet, Discovery manual, FSC-BT1036
+#   datasheets\ STM32F4 reference manual, STM32F429 + STM32F407 datasheets, Discovery manual, FSC-BT1036
 #               datasheet + AT command set, WM8960, SSD1306, power and ESD parts,
 #               USB drive sources (USB 2.0 zip, MSC BOT + UFI, SCSI + T10 ASC list, AN4879, USBLC6-2,
 #               STMPS2141, Discovery schematic, GCT USB4105 drawing)
@@ -42,7 +42,9 @@ if (-not $SkipDocs) {
     $items += @(
         @{ dir = 'datasheets'; name = 'RM0090_STM32F407_reference_manual.pdf'
            url = 'https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf' },
-        @{ dir = 'datasheets'; name = 'STM32F407VG_datasheet.pdf'
+        @{ dir = 'datasheets'; name = 'STM32F429VI_datasheet.pdf'          # PCB MCU (rev 0.3)
+           url = 'https://www.st.com/resource/en/datasheet/stm32f429vi.pdf' },
+        @{ dir = 'datasheets'; name = 'STM32F407VG_datasheet.pdf'          # Discovery board MCU
            url = 'https://www.st.com/resource/en/datasheet/stm32f407vg.pdf' },
         @{ dir = 'datasheets'; name = 'UM1472_STM32F407G-DISC1_user_manual.pdf'
            url = 'https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf' },

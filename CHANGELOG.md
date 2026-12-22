@@ -106,6 +106,27 @@ compile check for both boards.
 
 ### Changed
 
+* **PCB rev 0.3: MCU STM32F429VIT6** instead of the STM32F407VGT6 (2 MB
+  flash instead of 1 MB, 192 KB SRAM instead of 128 KB; the SRAM headroom
+  goes from ~1.5 KB to ~65 KB). Same LQFP-100 footprint, pins and nets:
+  every pin, alternate function, VCAP capacitor and the 5 V tolerant PA8
+  were checked against the new `docs/datasheets/STM32F429VI_datasheet.pdf`
+  (DS9405 rev 14). The Discovery prototype keeps its STM32F407.
+  → [hardware/README.md](hardware/README.md#revision-03-stm32f429vit6-instead-of-stm32f407vgt6),
+  [architecture.md](docs/architecture.md#two-chips), design decision D12
+  * firmware: one source for both chips. `board.h` checks that the device
+    define matches the board and sets `MCU_NAME` (shown in the start-up
+    banner); `clock.c` keeps the F429's PLLI2SQ field valid. Still 168 MHz
+    (USB needs exactly 48 MHz).
+  * Keil: target AudioBuddy_PCB = STM32F429VITx (2 MB algorithm,
+    `AudioBuddy_F429.sct`), Discovery = STM32F407VGTx
+    (`AudioBuddy_F407.sct`, renamed from `AudioBuddy.sct`). Device strings
+    from the 2.17.1 pack's `.pdsc`. Set the stack size in both startup files
+    (keil_setup.md section 3).
+  * CMSIS: ST's `stm32f429xx.h` added, the same v2.6.12 release as the
+    vendored `stm32f407xx.h`.
+  * compile check: the PCB build uses `-DSTM32F429xx`.
+  * drawings, KiCad, Altium netlist and BOM: U1 = STM32F429VIT6, rev 0.3.
 * SD card: seeing the slot empty now always forces a full re-initialisation
   of the next card (`sd_present()`); before, a swapped card was only
   re-initialised after a failed read and a mount retry.
@@ -131,6 +152,11 @@ compile check for both boards.
 
 ### Fixed
 
+* Keil: the SVD (System Viewer) file name was `STM32F40x.svd`, which the
+  2.17.1 pack does not have; it is now `STM32F407.svd` / `STM32F429.svd`.
+* Citations: RM0090's PLLI2S audio table is Table 128 (p. 904), not 126;
+  the flash wait-state tables are 11 (F407) and 12 (F429), not 10. The
+  scatter file's memory budget comment was out of date (117 KB → 126.5 KB).
 * Pause and stop-at now fade out audibly (the fade was cut off), and resume
   starts without stale audio.
 * Underrun counter no longer counts the refill after a seek.

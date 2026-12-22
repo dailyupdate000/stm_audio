@@ -1,6 +1,7 @@
 # Architecture
 
-Firmware for an STM32F407, plus a Bluetooth-only module (Feasycom
+Firmware for an STM32F4 (STM32F429VIT6 on the PCB, STM32F407VGT6 on the
+Discovery prototype; one source for both), plus a Bluetooth-only module (Feasycom
 FSC-BT1036C, no Wi-Fi) that the STM32 controls with AT commands. This page
 covers the block structure, the threads of execution, the audio path,
 memory, and where to change what. Read it before changing the firmware.
@@ -8,7 +9,7 @@ memory, and where to change what. Read it before changing the firmware.
 ## 1. System
 
 ```
-                    +-------------------- STM32F407VG (168 MHz, FPU) -------------------+
+                    +--------- STM32F429VI (PCB) / STM32F407VG (168 MHz, FPU) ----------+
  microSD --SPI1---> | FatFs -> source (WAV / MP3) -> resampler -> time-stretch -> gain  |
                     |                                                      |            |
  buttons, knob ---> | app (state, UI, practice, timer)             output FIFO          |
@@ -24,8 +25,10 @@ memory, and where to change what. Read it before changing the firmware.
                                                                              BLE FFF0     <-> smartwatch / phone
 ```
 
-* **STM32F407** does all the audio work: decoding, speed change, mixing,
-  recording and the comparison. It also runs the UI and the settings.
+* **STM32F429** (PCB) or **STM32F407** (Discovery) does all the audio work:
+  decoding, speed change, mixing, recording and the comparison. It also runs
+  the UI and the settings. Both run at 168 MHz with the same code; see
+  section 6b for what differs.
 * **FSC-BT1036C** runs the Bluetooth stacks with Feasycom's own firmware:
   there is no second firmware to write. Over I2S3 (always 48 kHz) it receives
   PCM to send to the headset (A2DP/SBC or HFP voice), and sends back the
@@ -161,18 +164,23 @@ the audio is needed, and the analysis works on ~1 KB/s of features rather than
 
 ## 6. Memory
 
-STM32F407: 1 MB flash, 128 KB SRAM (DMA-capable), 64 KB CCM (CPU only).
+| Chip | Flash | SRAM (DMA-capable) | CCM (CPU only) |
+|---|---|---|---|
+| STM32F429VIT6 (PCB) | 2 MB | 192 KB | 64 KB |
+| STM32F407VGT6 (Discovery) | 1 MB | 128 KB | 64 KB |
+
 Measured from the object files with `tests/target/compile_check.ps1` (see
-[testing.md](testing.md)):
+[testing.md](testing.md)). The numbers are the same for both chips, because
+the code is the same:
 
 | Region | Used | Main users |
 |---|---|---|
-| Flash | ~220 KiB (225 576 B) | code, minimp3 tables, font |
-| SRAM | 126.5 KiB of 128 (129 537 B; ≈ 1.5 KiB free) | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer), USB keyboard state 0.6 KB |
+| Flash | ~220 KiB (225 606 B) of 2048 (PCB) / 1024 (Discovery) | code, minimp3 tables, font |
+| SRAM | 126.5 KiB (129 537 B): ≈ 65.5 KiB free of 192 on the PCB, ≈ 1.5 KiB free of 128 on the Discovery board | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer), USB keyboard state 0.6 KB |
 | CCM | 38.6 KiB + 24 KiB stack of 64 (≈ 1.4 KiB free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, USB keyboard descriptor and report buffers 0.4 KB, stack |
 
-(Bytes as measured by the compile check on the object files, PCB build, v2.0 +
-USB drive + USB keyboard. The Keil
+(Bytes as measured by the compile check on the object files, PCB build
+(STM32F429), v2.0 + USB drive + USB keyboard. The Keil
 map file (`keil/Listings/<target>/AudioBuddy.map`) is the final word.)
 
 Rules:
@@ -184,13 +192,57 @@ Rules:
   `dtw_set_workspace()`). On a PC it uses a static array.
 * There is no `malloc`. All memory is static, so the build output shows the
   whole budget.
-* Not much is left (≈ 1.5 KB SRAM). If a new feature needs more, first look at:
+* The PCB (STM32F429) has ≈ 65 KB of SRAM left. The Discovery board
+  (STM32F407) has only ≈ 1.5 KB, so a feature that must also run there needs
+  room. Before raising anything, first look at:
   the USB sector buffer (`MSC_BUF_BYTES`, 2 KB; 1 KB still works, a little
   slower),
   the console `config` print buffer (1.8 KB, could print line by line), the
   subtitle cue limit (`SUB_MAX_CUES`, 8 bytes per cue), or moving `sub_t` to
   CCM (allowed, the SD driver does not use DMA; CCM then needs the stack
   reduced, which is safe only if minimp3's worst case is re-measured).
+
+## 6b. Two chips: STM32F429 (PCB) and STM32F407 (Discovery) {#two-chips}
+
+The PCB (hardware rev 0.3) has an **STM32F429VIT6**. The Discovery prototype
+keeps the **STM32F407VGT6** of the STM32F407G-DISC1 board. One source tree
+builds for both. The Keil target, or the `-Discovery` switch of the compile
+check, picks the chip.
+
+| | STM32F429VIT6 (PCB) | STM32F407VGT6 (Discovery) | Source |
+|---|---|---|---|
+| Package, pins | LQFP-100 | LQFP-100, **same pin numbers and names** | DS9405 figure 11 and table 10 vs. DS8626 |
+| Alternate functions used here | same AF numbers | same AF numbers | DS9405 table 12 (pp. 75–79) |
+| Flash / SRAM / CCM | 2 MB / 192 KB / 64 KB | 1 MB / 128 KB / 64 KB | DS9405 figure 19 (p. 86); RM0090 2.3.1 (p. 68) |
+| Clock used | 168 MHz | 168 MHz | `sys/clock.c` |
+| RCC chapter in RM0090 | 6 (p. 151) | 7 (p. 214) | RM0090 rev 23 |
+| CMSIS header | `stm32f429xx.h` | `stm32f407xx.h` | `third_party/cmsis`, ST v2.6.12 |
+| Keil device | STM32F429VITx | STM32F407VGTx | [keil_setup.md](keil_setup.md#4-project-settings-for-reference) |
+
+What had to change in the code:
+
+* `sys/clock.c`: the F429's `RCC_PLLI2SCFGR` has an extra field, PLLI2SQ
+  (bits 27:24, the SAI clock divider). Writing 0 there is a "wrong
+  configuration" (RM0090 6.3.23, p. 205), so the code keeps it at 4, its
+  reset value. On the F407 these bits are reserved.
+* `PWR_CR_VOS` is one bit on the F407 and two bits on the F429. The CMSIS
+  header of each chip gives the right mask, so `PWR->CR |= PWR_CR_VOS`
+  selects scale 1 on both.
+* `board/board.h` checks that the device define matches the board and sets
+  `MCU_NAME`, which the console banner prints.
+
+**Why still 168 MHz?** The F429 can run at 180 MHz, but USB needs exactly
+48 MHz from the same PLL (VCO / Q). With HSE 8 MHz: 336 MHz / 7 = 48 MHz at
+168 MHz. At 180 MHz the VCO is 360 MHz, and 360 / 7.5 is not a valid Q.
+168 MHz is also the F429's limit in voltage scale 1 *without* over-drive
+(RM0090 3.5.1, p. 80), so no over-drive sequence is needed. Timing, the
+PLLI2S audio table and the 5 flash wait states (RM0090 p. 81, tables 11 and
+12) are therefore identical on both chips.
+
+**Not used (yet):** the F429's SAI, LCD-TFT controller, DMA2D and SDRAM
+controller (FMC). Their pins are already taken on this board: SAI1 block A
+is on PE2–PE6 (the buttons), and the FMC data lines are on port D (LEDs,
+encoder, USB-C control), see DS9405 table 12.
 
 ## 6a. USB drive {#usb-drive}
 

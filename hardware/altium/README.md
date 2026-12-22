@@ -1,6 +1,7 @@
 # Audio Buddy in Altium Designer 15
 
-This folder lets you lay out the Audio Buddy board (rev 0.2) in **Altium
+This folder lets you lay out the Audio Buddy board (rev 0.3, U1 =
+STM32F429VIT6) in **Altium
 Designer 15** (AD15.0 / 15.1). It sits beside the KiCad starter in
 `../kicad/`; both are made from the same sources of truth:
 `../netlist.csv`, `../bom.csv`, `../pinout.csv`.

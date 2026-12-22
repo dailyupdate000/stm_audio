@@ -75,7 +75,14 @@ powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1
 powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1 -Discovery
 ```
 
-Expected: `39 files, 0 failed, 0 with warnings` for both. The objects in
+Expected, the first line for the PCB build (STM32F429), the second for
+`-Discovery` (STM32F407):
+
+```
+STM32F429xx, BOARD_DISCOVERY=0: 49 files, 0 failed, 0 with warnings
+STM32F407xx, BOARD_DISCOVERY=1: 49 files, 0 failed, 0 with warnings
+```
+ The objects in
 `build\compile_check\` can be inspected for size; the RAM figures in
 [architecture.md](architecture.md#6-memory) were measured from them. This
 does not replace a Keil build: the linker, the scatter file and the startup
@@ -88,7 +95,7 @@ UART open (115200) the whole time.
 
 | # | Step | Pass when |
 |---|---|---|
-| 1 | Power, SWD, flash | Keil downloads; UART shows `AudioBuddy v1.1 (...) - type 'help'` |
+| 1 | Power, SWD, flash | Keil downloads (target AudioBuddy_PCB for the STM32F429 board, Discovery for the STM32F407G-DISC1); UART shows `AudioBuddy v2.0 (Audio Buddy PCB, STM32F429VIT6) - type 'help'` (Discovery: `(STM32F407G-DISC1, STM32F407VGT6)`) |
 | 2 | Clocks | the boot log says `core 168000000 Hz`; `time` advances in real seconds |
 | 3 | I2C | `i2c` lists 0x1A (WM8960) and 0x3C (OLED) |
 | 4 | Display | the start screen is shown; no garbage at the left edge (SH1106 vs SSD1306 offset) |

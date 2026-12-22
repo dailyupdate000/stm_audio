@@ -47,7 +47,7 @@ Bluetooth module. It cannot work:
   (BLE), so a second Bluetooth chip would be needed. That is more cost,
   more power and a much bigger job.
 
-The STM32F407 itself can be a **USB host**: its OTG_FS controller has a host
+The STM32 itself (F429 on the PCB, F407 on the Discovery board) can be a **USB host**: its OTG_FS controller has a host
 mode (RM0090 chapter 34; host initialization 34.17.2, PDF p. 1324).
 Every USB keyboard and mouse, including the small receiver of most wireless
 sets, speaks the same simple USB HID protocol. That is the route taken here.

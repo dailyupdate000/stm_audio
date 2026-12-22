@@ -58,13 +58,13 @@ setting may solve it.
 | **Equaliser / voice boost** | clearer speech on cheap earbuds | WM8960 has a 5-band EQ; or a biquad shelf in `audio_engine.c` |
 | **Loudness normalisation** | files at very different levels | ReplayGain tags in MP3 (ID3 TXXX), or measure RMS over the first seconds |
 | **Folder playlists / M3U** | course structure | parse `.m3u` in `files.c` |
-| **AAC / Opus / FLAC** | other formats | FLAC: dr_flac fits (RAM ~10 KB). AAC: licensing and RAM are a problem on the F407. |
+| **AAC / Opus / FLAC** | other formats | FLAC: dr_flac fits (RAM ~10 KB). AAC: licensing and RAM are a problem (less so on the F429 of the PCB, which has 65 KB of SRAM free). |
 
 ## Bigger (needs hardware or a lot of work)
 
 | Feature | Why | Notes |
 |---|---|---|
-| **Keyword-level feedback** ("you said X instead of Y") | the feedback a learner really wants | needs a phoneme recogniser; too big for the F407. Option: a phone app over BLE doing the recognition, while Audio Buddy keeps the timing and the UI. |
+| **Keyword-level feedback** ("you said X instead of Y") | the feedback a learner really wants | needs a phoneme recogniser; too big for an STM32F4. Option: a phone app over BLE doing the recognition, while Audio Buddy keeps the timing and the UI. |
 | **Phone app** (Android) | sync of stats, history charts | the BLE messages, including the practice result, are defined in [ble_gatt.md](ble_gatt.md); the web page already shows results. A native app would add history and charts |
 | **LE Audio (LC3)** | lower latency, better mic quality than HFP | needs a BLE-audio-capable radio (nRF5340; the FSC-BT1036C is Bluetooth 5.2 Classic + BLE, without LE Audio) |
 | **Two-way "conversation" mode** | practise dialogues: device plays role A, the user speaks role B | needs a dialogue file format (two-track WAV or a cue list) |

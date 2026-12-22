@@ -173,10 +173,10 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 <line class="wire" x1="1200.0" y1="1146.0" x2="1670.0" y2="1146.0" />
 <line class="wire" x1="1500.0" y1="1114.0" x2="1500.0" y2="1178.0" />
 <text x="1208.0" y="1104.0" style="font-size:14px;font-weight:bold">Audio Buddy - Sheet 3: Power</text>
-<text x="1208.0" y="1136.0" style="font-size:12px">STM32F407 + FSC-BT1036C audio practice player</text>
+<text x="1208.0" y="1136.0" style="font-size:12px">STM32F429 + FSC-BT1036C audio practice player</text>
 <text x="1508.0" y="1136.0" style="font-size:12px">Sheet 3 of 5</text>
 <text x="1208.0" y="1168.0" style="font-size:11px;fill:#b3261e">Reference drawing - verify vs datasheets before fab</text>
-<text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.2   2026-12-21</text>
+<text x="1508.0" y="1168.0" style="font-size:12px">Rev 0.3   2026-12-22</text>
 <rect x="140.0" y="120.0" width="150.0" height="144.0" rx="0" class="box" />
 <text x="215.0" y="98.0" class="ref" text-anchor="middle">J5</text>
 <text x="215.0" y="112.0" class="val" text-anchor="middle">USB-C 16p (charge + data)</text>

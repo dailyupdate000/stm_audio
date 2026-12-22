@@ -7,6 +7,9 @@
 #        -Cmsis <dir> uses another folder holding all of them instead.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1 [-Discovery] [-Cmsis <dir>]
+#   (no switch)  Audio Buddy PCB:   STM32F429VIT6, -DSTM32F429xx -DBOARD_DISCOVERY=0
+#   -Discovery   STM32F407G-DISC1:  STM32F407VGT6, -DSTM32F407xx -DBOARD_DISCOVERY=1
+# Same MCU per board as the two Keil targets (tools/keil/gen_keil_project.py).
 param([string]$Cmsis = '', [switch]$Discovery)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
@@ -19,9 +22,10 @@ $cmsisInc = if ($Cmsis) { @("-I$Cmsis") } else {
 $inc = $cmsisInc + @("-I$fw\src\board", "-I$fw\src\sys", "-I$fw\src\drv", "-I$fw\src\bsp", "-I$fw\src\audio",
          "-I$fw\src\practice", "-I$fw\src\app", "-I$fw\src\port", "-I$fw\third_party\fatfs",
          "-I$fw\third_party\minimp3", "-I$root\shared")
+$mcu = if ($Discovery) { 'STM32F407xx' } else { 'STM32F429xx' }
 $flags = @('-target', 'arm-linux-musleabihf', '-mcpu=cortex_m4', '-mthumb', '-mfloat-abi=hard',
            '-std=c11', '-O2', '-c', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers',
-           '-ffreestanding', '-DSTM32F407xx', "-DBOARD_DISCOVERY=$([int]$Discovery.IsPresent)")
+           '-ffreestanding', "-D$mcu", "-DBOARD_DISCOVERY=$([int]$Discovery.IsPresent)")
 
 $srcs = Get-ChildItem -Recurse "$fw\src" -Filter *.c | Where-Object { $_.Name -ne 'afile_stdio.c' }
 $srcs += Get-Item "$fw\third_party\fatfs\ff.c", "$fw\third_party\fatfs\ffunicode.c"
@@ -37,5 +41,5 @@ foreach ($s in $srcs) {
     elseif ($text) { $warn++; Write-Host "WARN $($s.Name)"; Write-Host $text }
     else { Write-Host "ok   $($s.Name)" }
 }
-Write-Host "`n$($srcs.Count) files, $fail failed, $warn with warnings"
+Write-Host "`n$mcu, BOARD_DISCOVERY=$([int]$Discovery.IsPresent): $($srcs.Count) files, $fail failed, $warn with warnings"
 if ($fail) { exit 1 }

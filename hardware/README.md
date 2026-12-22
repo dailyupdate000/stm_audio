@@ -1,6 +1,6 @@
 # Audio Buddy — hardware
 
-Reference hardware for the STM32F407 audio practice player with the
+Reference hardware (rev 0.3, MCU **STM32F429VIT6**) for the STM32 audio practice player with the
 **FSC-BT1036C Bluetooth-only module** (no Wi-Fi; replaces the ESP32 of
 hardware 1.x). Module details: [`docs/bt_module.md`](../docs/bt_module.md).
 Datasheets: [`docs/datasheets/`](../docs/datasheets/README.md).
@@ -30,7 +30,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | `netlist.csv` | Every net with every component pin on it (`REF.PIN`). Use it to capture the schematic and to check the layout. |
 | `bom.csv` | Bill of materials. Part numbers are **examples**: check stock and the datasheet before buying. |
 | `drawings/block_diagram.svg` | System block diagram. |
-| `drawings/schematic_mcu.svg` | Sheet 1: STM32F407, crystals, reset/boot, SWD, debug UART, decoupling. |
+| `drawings/schematic_mcu.svg` | Sheet 1: STM32F429, crystals, reset/boot, SWD, debug UART, decoupling. |
 | `drawings/schematic_audio.svg` | Sheet 2: WM8960 codec, TRRS headset jack, headset-button sense, speaker, onboard mic. |
 | `drawings/schematic_power.svg` | Sheet 3: USB-C (charging + USB drive data), USB ESD and cable sense, MCP73831 charger, LiPo, power switch, 3.3 V LDO, battery sense. |
 | `drawings/schematic_usb_host.svg` | Sheet 5 (rev 0.2): USB-C dual role for a keyboard / mouse: TUSB320 CC controller, TPS61023 5 V boost, STMPS2141 5 V switch, charger enable (Q2/Q3). |
@@ -49,7 +49,7 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 
 | Block | Part | Interface to STM32 |
 |---|---|---|
-| MCU | STM32F407VGT6, LQFP100, 168 MHz Cortex-M4F, 1 MB flash, 192 KB RAM | — |
+| MCU | **STM32F429VIT6**, LQFP100, Cortex-M4F with FPU (run at 168 MHz, see [architecture.md](../docs/architecture.md#two-chips)), 2 MB flash, 256 KB RAM (192 KB SRAM + 64 KB CCM). Rev 0.2 had the STM32F407VGT6; same footprint and pins, see "Revision 0.3" below | — |
 | Wired audio | WM8960 codec, 3.5 mm TRRS (CTIA) headset jack, 1 W speaker, onboard analog MEMS mic | I2S2 full duplex + I2C1 (0x1A) |
 | Bluetooth | **Feasycom FSC-BT1036C**, Bluetooth 5.2, **no Wi-Fi** (Classic A2DP source, HFP AG, AVRCP target, BLE transparent service) | USART2 115200 bd AT commands with RTS/CTS + I2S3 full duplex (module = slave, 48 kHz) + RESET |
 | Storage | microSD (push-push, card detect) | SPI1 @ 21 MHz |
@@ -60,7 +60,10 @@ firmware (`firmware/stm32/.../board.h`), the netlist and every drawing follow it
 | USB drive | USB-C D+/D- through USBLC6-2SC6 ESD (U9) to the STM32's own full-speed USB; 33k/82k VBUS divider (R35/R36) as cable sense. A computer sees the microSD card as a USB drive. Design and sources: [`docs/usb_drive.md`](../docs/usb_drive.md#10-hardware); wiring picture: [`docs/images/usb_wiring.svg`](../docs/images/usb_wiring.svg). | OTG_FS PA11/PA12, cable sense PA8 |
 | USB keyboard / mouse (rev 0.2) | The same USB-C port as a **host**: TUSB320 (U10) dual-role CC controller instead of R6/R7, TPS61023 (U11) battery → 5 V boost, STMPS2141 (U12) 0.5 A switch to VBUS, charger switched off by Q2/Q3 in host mode. Design, safety rules and sources: [`docs/usb_keyboard.md`](../docs/usb_keyboard.md#3-hardware-and-safety). | I2C1 (0x60), PD1–PD7 |
 
-Current budget (3.3 V rail): STM32 ~60 mA, Bluetooth module about 6 mA while
+Current budget (3.3 V rail): STM32 ~60 mA (STM32F429 datasheet DS9405
+table 24, p. 102, at 168 MHz: typ. 41 mA with all peripherals off, 89 mA
+with all on; the STM32F407 of rev 0.2 was 40 / 87 mA, DS8626 table 20,
+p. 87, so the budget did not change), Bluetooth module about 6 mA while
 streaming A2DP or HFP (datasheet typical; peaks higher, to be measured),
 WM8960 ~10 mA (headphones), OLED ~20 mA. Compared with the ESP32 (250 mA
 average, 500 mA peaks), the 3.3 V rail now carries roughly 100 mA in normal use. The
@@ -299,6 +302,36 @@ one tight group. Layout rule: keep the boost loop (U11 SW → L1, U11 VOUT →
 C68/C69 → U11 GND) as small as possible, on one layer, with a solid ground
 under it, away from the audio inputs and the BT antenna.
 
+## Revision 0.3: STM32F429VIT6 instead of STM32F407VGT6
+
+U1 changes from the STM32F407VGT6 (1 MB flash, 192 KB RAM) to the
+**STM32F429VIT6** (2 MB flash, 256 KB RAM). Nothing else on the board
+changes: same LQFP-100 footprint, same nets, same capacitors.
+
+What was checked, all against
+[`docs/datasheets/STM32F429VI_datasheet.pdf`](../docs/datasheets/STM32F429VI_datasheet.pdf)
+(DS9405 rev 14):
+
+| Check | Result | Where |
+|---|---|---|
+| Pin numbers and names, all 100 pins | identical to the STM32F407 and to every `U1.n(NAME)` in `netlist.csv` (VBAT 6, VCAP_1 49, VCAP_2 73, BOOT0 94, VSS 10/27/74/99, VDD 11/19/28/50/75/100, VSSA 20, VREF+ 21, VDDA 22) | figure 11 (p. 45), table 10 (pp. 53–71) |
+| Alternate functions the firmware uses | same AF numbers: USART2 PA0–PA3 AF7, SPI1 PA5–PA7 AF5, I2S2 PB12/PB13/PB15/PC6 AF5 + I2S2ext PB14 AF6, I2S3 PA15/PC10/PC12 AF6 + I2S3ext PC11 AF5, I2C1 PB8/PB9 AF4, TIM3_CH4 PB1 AF2, TIM4 PD12/PD13 AF2, USART1 PA9/PA10 AF7, OTG_FS PA11/PA12 AF10 | table 12 (pp. 75–79) |
+| VCAP_1 / VCAP_2 capacitors (C9, C10) | 2.2 µF, ESR < 2 Ω, the same as before | table 19 (p. 97) |
+| PA8 cable sense (R35/R36 divider) | PA8 is FT (5 V tolerant); V<sub>IH</sub> 0.7 × VDD tested, 0.45 × VDD + 0.3 by design, the same as the F407 | table 10 (p. 65), table 57 (p. 135) |
+| Supply current | 168 MHz: typ. 41–89 mA, about +2 mA over the F407 | table 24 (p. 102) |
+| Memory | flash 0x0800 0000–0x081F FFFF, SRAM 0x2000 0000–0x2002 FFFF, CCM 64 KB | figure 19 (p. 86) |
+
+The F429's extra blocks (LCD-TFT, SDRAM controller, SAI, DMA2D) are not
+used. Firmware changes and why the clock stays at 168 MHz:
+[`docs/architecture.md`, section 6b](../docs/architecture.md#two-chips).
+The Discovery prototype keeps its STM32F407 (the STM32F429I-DISC1 board
+would need a different pin map and its USB socket is on the other USB
+controller, OTG_HS).
+
+**Buying:** order exactly **STM32F429VIT6** (V = 100 pins, I = 2 MB, T =
+LQFP, 6 = −40…85 °C). An STM32F429**VG**T6 (1 MB) also works with this
+firmware today (it uses ~220 KB of flash), but the Keil target assumes 2 MB.
+
 ## Things to verify during schematic capture
 
 These were written from memory of the datasheets and **must** be checked:
@@ -331,7 +364,8 @@ These were written from memory of the datasheets and **must** be checked:
 * **USB cable sense divider (R35/R36)**: 33k/82k as recommended by ST AN4879
   section 2.6.1 (page 12). At the lowest VBUS a port may give (4.4 V) PA8 still
   sees 3.1 V, above the 0.7 x VDD = 2.31 V tested input-high level of the
-  STM32F407 datasheet (I/O static characteristics); at 5.25 V it sees 3.7 V,
+  STM32F429 datasheet (table 57, I/O static characteristics, p. 135; the same
+  as the STM32F407's); at 5.25 V it sees 3.7 V,
   which a 5 V tolerant (FT) pin such as PA8 accepts. A 100k/100k divider gives
   only 2.2 V at 4.4 V, so it is not used.
 * **TUSB320 (X2QFN-12, 1.6 × 1.6 mm, 0.4 mm pitch)**: pin numbers checked

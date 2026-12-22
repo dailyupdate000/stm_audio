@@ -294,7 +294,7 @@ def write_dxf():
         lay = "PLACE_TOP" if layer == "Dwgs.User" else "PLACE_BOTTOM"
         d.rect(lay, x, BH - (y + h), x + w, BH - y)
         d.text(lay, x + 0.4, BH - y - 1.2, 0.8, lab)
-    notes = ["AUDIO BUDDY rev 0.2 - 65 x 45 mm, R3 corners, units mm, origin = bottom-left corner, top view",
+    notes = ["AUDIO BUDDY rev 0.3 - 65 x 45 mm, R3 corners, units mm, origin = bottom-left corner, top view",
              "BOARD_OUTLINE -> Mechanical 1, then Design > Board Shape > Define from selected objects",
              "MOUNTING_HOLES: 2.2 mm drill / 4.4 mm pad, GND.  ANTENNA_KEEPOUT: no copper on any layer",
              "PLACE_TOP = top side (UI parts), PLACE_BOTTOM = bottom side (electronics), as seen from the top",

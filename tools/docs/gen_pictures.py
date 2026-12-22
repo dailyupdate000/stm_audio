@@ -618,7 +618,7 @@ def diagram_usb_system():
           GREY_BG, LINE)
     # STM32 frame
     s.rect(270, 70, 480, 340, "#fbfcfd", MUTED, 10, 1.2, 'stroke-dasharray="6 4"')
-    s.text(284, 92, "STM32F407", 13, MUTED, weight="600")
+    s.text(284, 92, "STM32F429 (PCB) / STM32F407 (Discovery)", 13, MUTED, weight="600")
     s.box(290, 105, 200, 62, "VBUS sense (GPIO)", ["PA8 (PCB) / PA9 (Discovery)", "debounced 50 ms"], YELLOW_BG, WARN)
     s.box(290, 185, 200, 78, "OTG_FS core + PHY", ["PA11 = D-, PA12 = D+", "1.25 KB FIFO RAM", "48 MHz from PLLQ"], BLUE_BG, ACCENT)
     s.box(530, 105, 200, 158, "OTG_FS_IRQHandler", ["usb_otg.c, priority 6", "", "EP0: usb_std_setup()", "descriptors, address,", "configuration", "", "EP1: 64-byte packets", "<-> 2 KB buffer"],

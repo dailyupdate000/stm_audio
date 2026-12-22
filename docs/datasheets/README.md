@@ -1,6 +1,6 @@
 # Datasheets
 
-The manufacturer documents and standards this design was made from, all 28
+The manufacturer documents and standards this design was made from, all 29
 kept in this folder (and in the repository) so the project can be worked on
 **offline** right after a clone. They are the original files, unmodified, as
 downloaded from the sources below; their copyright stays with their owners.
@@ -15,8 +15,9 @@ Windows).
 | `FSC-BT1036_datasheet.pdf` | Feasycom FSC-BT1036A/B/C, Bluetooth 5.2 dual-mode module, datasheet v1.2 | Bluetooth radio: pinout, I2S pins, UART, power, footprint | https://www.feasycom.com/datasheet/fsc-bt1036.pdf |
 | `FSC-BT1036_AT_command_set_r6.2.pdf` | FSC-BT1036 AT command set, release 6.2 | every command and event the STM32 driver sends and parses | https://document.feasycom.com/docs/audio/BT1036_EN/latest/at-cmd-set.html (PDF download on that page) |
 | `FSC-BT1036_application_guide_CN_r6.2.pdf` | FSC-BT1036 application guide (应用说明, Chinese), release 6.2 | **transmit mode** (A2DP source + HFP AG) command sequence, `+AUDMODE`, BLE transparent service UUIDs FFF0/FFF1/FFF2, BT1036C pin table. English summary of the relevant parts: `docs/bt_module.md` | https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html |
-| `STM32F407VG_datasheet.pdf` | ST DS8626, STM32F405/407 datasheet | pinout, alternate functions, electrical limits | https://www.st.com/resource/en/datasheet/stm32f407vg.pdf |
-| `RM0090_STM32F407_reference_manual.pdf` | ST RM0090 reference manual | all register-level drivers (RCC, I2S/SPI, DMA, USART, ADC, RTC...) | https://www.st.com (RM0090) |
+| `STM32F429VI_datasheet.pdf` | ST DS9405 rev 14 (October 2026), STM32F427/429 datasheet (downloaded 2026-12-22) | **the PCB's MCU (rev 0.3, STM32F429VIT6)**: LQFP-100 pinout (figure 11, table 10), alternate functions (table 12), memory map (figure 19), VCAP (table 19), supply current (table 24), I/O levels (table 57). The pin-by-pin comparison with the F407 is in `hardware/README.md`, "Revision 0.3" | https://www.st.com/resource/en/datasheet/stm32f429vi.pdf |
+| `STM32F407VG_datasheet.pdf` | ST DS8626, STM32F405/407 datasheet | the Discovery board's MCU and PCB rev 0.1/0.2: pinout, alternate functions, electrical limits | https://www.st.com/resource/en/datasheet/stm32f407vg.pdf |
+| `RM0090_STM32F407_reference_manual.pdf` | ST RM0090 reference manual, rev 23 (covers STM32F405/407/415/417 **and** F427/429/437/439; the file name is historical) | all register-level drivers (RCC, I2S/SPI, DMA, USART, ADC, RTC...); RCC is chapter 6 for the F429, chapter 7 for the F407 | https://www.st.com (RM0090) |
 | `UM1472_STM32F407G-DISC1_user_manual.pdf` | ST UM1472, STM32F407G-DISC1 board | the Discovery prototype wiring | https://www.st.com (UM1472) |
 | `WM8960_datasheet.pdf` | Cirrus Logic (Wolfson) WM8960 audio codec | codec registers, clocking, headphone / speaker / mic paths | copy from https://www.waveshare.com/w/upload/1/18/WM8960_v4.2.pdf (official site: cirrus.com) |
 | `SSD1306_datasheet.pdf` | Solomon Systech SSD1306 OLED controller | display init and commands (the SH1106 differs only in a 2-column offset) | https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf |

@@ -1,5 +1,5 @@
 reference,qty,value,footprint,manufacturer_part,supplier_example,side,notes
-U1,1,STM32F407VGT6,LQFP-100_14x14mm_P0.5mm,ST STM32F407VGT6,search MPN (example - verify),bottom,"MCU, 168 MHz Cortex-M4F, 1 MB flash"
+U1,1,STM32F429VIT6,LQFP-100_14x14mm_P0.5mm,ST STM32F429VIT6,search MPN (example - verify),bottom,"MCU, Cortex-M4F run at 168 MHz, 2 MB flash, 256 KB RAM (rev 0.3; same pins as the STM32F407VGT6 of rev 0.2, DS9405 fig. 11)"
 U2,1,AP7361C-33E 3.3V 1A LDO,SOT-223-3,Diodes AP7361C-33E-13,search MPN (example - verify),bottom,check IN/GND/OUT pin order for the suffix bought; TPS63001 buck-boost is the upgrade
 U3,1,WM8960 audio codec,QFN-32_5x5mm_P0.5mm_EP,Cirrus Logic WM8960CGEFL/RV,search MPN (example - verify),bottom,stereo codec + 1 W class-D speaker driver; pin numbers from datasheet
 U4,1,FSC-BT1036C Bluetooth 5.2 module (no Wi-Fi),FSC-BT1036C 13x26.9mm 52-pad stamp hole,Feasycom FSC-BT1036C,search MPN (example - verify),bottom,"Bluetooth Classic (A2DP source, HFP AG, AVRCP) + BLE; AT commands over UART; PCB antenna at the right board edge; docs/bt_module.md"

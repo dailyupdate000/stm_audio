@@ -4,7 +4,7 @@
   (generator_version "8.0")
   (uuid "d403e78a-266d-5e75-9f78-abd1d8dfd664")
   (paper "A3")
-  (title_block (title "Audio Buddy") (date "2026-12-21") (rev "0.2") (company "Audio Buddy project") (comment 1 "Schematic capture TODO: enter symbols from hardware/netlist.csv") (comment 2 "Reference drawings: hardware/drawings/schematic_*.svg"))
+  (title_block (title "Audio Buddy") (date "2026-12-22") (rev "0.3") (company "Audio Buddy project") (comment 1 "Schematic capture TODO: enter symbols from hardware/netlist.csv") (comment 2 "Reference drawings: hardware/drawings/schematic_*.svg"))
   (lib_symbols)
   (text "AUDIO BUDDY - SCHEMATIC CAPTURE STARTER" (exclude_from_sim no) (at 30 40.00 0) (effects (font (size 4 4)) (justify left bottom)) (uuid "eea2775e-9cd9-5d0f-bb14-b9c70208ca51"))
   (text "This sheet is intentionally empty. The design of record is:" (exclude_from_sim no) (at 30 50.40 0) (effects (font (size 2.2 2.2)) (justify left bottom)) (uuid "b96ff2df-5475-5b1e-89b9-3c32c845c112"))

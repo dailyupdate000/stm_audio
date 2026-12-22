@@ -23,9 +23,9 @@ text{font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;fill:#1a1a1a}
 </defs>
 <rect x="0" y="0" width="1400" height="900" fill="#fbfcfe"/>
 <text x="40.0" y="50.0" class="title">Audio Buddy - system block diagram</text>
-<text x="40.0" y="74.0" class="note">STM32F407 runs the application (Keil MDK). FSC-BT1036C = Bluetooth-only module (no Wi-Fi), AT commands + I2S.</text>
+<text x="40.0" y="74.0" class="note">STM32F429 runs the application (Keil MDK). FSC-BT1036C = Bluetooth-only module (no Wi-Fi), AT commands + I2S.</text>
 <rect x="540.0" y="300.0" width="320.0" height="220.0" rx="10"  style="fill:#e8f0fe;stroke:#1a73e8;stroke-width:2"/>
-<text x="700.0" y="324.0" text-anchor="middle" style="font-size:15px;font-weight:bold">STM32F407VGT6</text>
+<text x="700.0" y="324.0" text-anchor="middle" style="font-size:15px;font-weight:bold">STM32F429VIT6</text>
 <text x="700.0" y="346.0" text-anchor="middle" style="font-size:12px;fill:#333">168 MHz Cortex-M4F + FPU</text>
 <text x="700.0" y="363.0" text-anchor="middle" style="font-size:12px;fill:#333">WAV / MP3 decode (minimp3)</text>
 <text x="700.0" y="380.0" text-anchor="middle" style="font-size:12px;fill:#333">WSOLA speed 0.5x-2.0x (pitch kept)</text>

@@ -5,7 +5,7 @@ changing the architecture. Each item says what was decided and why.
 
 ## D1. The STM32F4 has no radio: a Bluetooth-only module, no Wi-Fi
 
-The STM32F407 has no Bluetooth hardware. Audio to a headset needs **Bluetooth
+The STM32F4 (F429 on the PCB, F407 on the Discovery board) has no Bluetooth hardware. Audio to a headset needs **Bluetooth
 Classic** (A2DP for music, HFP for the microphone). BLE alone cannot do it on
 today's headsets: LE Audio support is still rare.
 
@@ -152,7 +152,7 @@ wrong time ranges are mapped onto the words of the subtitle line: exact when
 the file has word time tags, estimated by word length otherwise.
 
 *Why:* speech recognition needs a model of tens to hundreds of MB and a
-language choice; the STM32F407 has 192 KB of RAM. Subtitles already carry
+language choice; the STM32F429 has 256 KB of RAM (the F407 192 KB). Subtitles already carry
 the text, forced-alignment tools on a PC give exact word times for free, and
 the mapping costs 0.4 KB of RAM and no measurable CPU. It also keeps the
 device language-neutral.
@@ -164,13 +164,13 @@ segment times it would need.
 
 ## D11. USB drive with the STM32's own USB, card handed over as a whole
 
-*Decision:* the USB-C data lines go to the STM32F407's full-speed USB
+*Decision:* the USB-C data lines go to the STM32's own full-speed USB
 (OTG_FS). The device is a standard USB mass-storage device (Bulk-Only
 Transport + SCSI), written register-level like the other drivers. While a
 computer uses the card, the device's own file system is unmounted.
 
 *Why:* mass storage needs no driver or app on Windows, macOS or Linux, and
-works offline. The F407 already has the USB peripheral and the 48 MHz
+works offline. The STM32 (F429 or F407) already has the USB peripheral and the 48 MHz
 clock, so the hardware cost is one ESD chip and two resistors. Handing the
 whole card over is the only safe way: two FAT drivers writing one card would
 corrupt it. MTP would allow sharing, but needs a much larger stack. Bluetooth
@@ -179,3 +179,24 @@ file transfer would be 20-50 times slower.
 *Price:* no playback while the computer has the card (volume, speed and
 timers still work); ~12 KB flash and 2.3 KB SRAM; full speed over SPI gives
 roughly 0.5-0.9 MB/s, slower than a card reader (estimate, not yet measured).
+
+## D12. STM32F429VIT6 on the PCB, STM32F407 kept for the Discovery prototype
+
+*Decision:* PCB rev 0.3 uses the **STM32F429VIT6** instead of the
+STM32F407VGT6. The Discovery prototype stays on the STM32F407G-DISC1. One
+firmware source builds for both; the Keil target picks the chip.
+
+*Why:* the F429 is pin-for-pin the same part in LQFP-100 for everything this
+board uses (pins, alternate functions, VCAP capacitors, 5 V tolerant PA8,
+all checked in DS9405), and shares the reference manual RM0090. It doubles
+the flash (2 MB) and adds 64 KB of SRAM. The rev 0.2 build had only about
+1.5 KB of SRAM left, so this is the room for the next features. The board
+layout does not change.
+
+*Price:* a dearer part, and two Keil targets with different devices and
+scatter files. The clock stays at 168 MHz, not the F429's 180 MHz, because
+USB needs exactly 48 MHz from the same PLL. The STM32F429I-DISC1 board was
+not chosen for the prototype: its LCD and SDRAM use many of our pins and its
+USB socket is on OTG_HS, which would mean a second pin map and USB driver.
+A feature that must run on the Discovery prototype still has to fit in the
+F407's 128 KB SRAM. Details: [architecture.md, section 6b](architecture.md#two-chips).

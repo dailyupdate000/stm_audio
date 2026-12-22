@@ -17,7 +17,7 @@
  * voice is 8 kHz wide at best: wide-band speech, mSBC.) Delay: 0.5 ms.
  * Design script and maths: docs/algorithms.md section 2.1.
  *
- * Cost on the STM32F407: about 1.5 M multiply-adds per second for up3 (stereo)
+ * Cost on the STM32F429/F407 (same core, same 168 MHz): about 1.5 M multiply-adds per second for up3 (stereo)
  * and 0.8 M for down3. At 3-4 cycles per tap (loads + multiply-add) that is
  * roughly 3-6 % of the CPU at 168 MHz: an estimate, to be measured.
  */
