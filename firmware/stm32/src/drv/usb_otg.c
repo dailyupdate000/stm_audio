@@ -4,6 +4,25 @@
  * 34 "USB on-the-go full-speed", sections 34.17 programming model). No HAL.
  * No DMA: the CPU copies packets to / from the core's 1.25 KB FIFO RAM.
  *
+ * The full story, with pictures, is in docs/usb_drive.md (sections 4-6). Page
+ * numbers below ("p. 1263") are PDF pages of
+ * docs/datasheets/RM0090_STM32F407_reference_manual.pdf (rev 23), so they
+ * can be opened offline.
+ *
+ * A few USB words used below:
+ *   endpoint (EP)  a numbered data channel of the device. EP0 = control
+ *                  (descriptors, address, configuration), always there.
+ *                  EP1 IN (0x81, device -> computer) and EP1 OUT (0x01,
+ *                  computer -> device) = bulk endpoints of the drive.
+ *   IN / OUT       always seen from the computer: IN = to the computer.
+ *   packet         at most 64 bytes on a full-speed bulk / control endpoint.
+ *   transfer       one or more packets; it ends with a "short" packet
+ *                  (< 64 bytes) or when the programmed size is reached.
+ *   NAK / STALL    "not now, ask again" / "error, stop" answers to the
+ *                  computer. A STALL on a bulk endpoint stays until the
+ *                  computer clears it with CLEAR_FEATURE(ENDPOINT_HALT).
+ *   SETUP          the 8-byte request that starts every control transfer.
+ *
  * FIFO RAM (320 words of 4 bytes), set up in core_init():
  *     RX (all OUT endpoints + SETUP) 128 words   512 B = 8 packets
  *     EP0 TX                          16 words    64 B = 1 packet
@@ -37,7 +56,18 @@
 #include "systime.h"
 #include "debug.h"
 
-/* ---- register access (CMSIS has only the base struct for OTG) ----------- */
+/* ---- register access (CMSIS has only the base struct for OTG) -----------
+ * The OTG_FS block (base 0x5000 0000) is split into areas (RM0090 34.16.1
+ * "CSR memory map", p. 1254):
+ *   OTG   global registers: mode, reset, interrupt status / mask, FIFO sizes
+ *   DEV   device registers: address, connect (SDIS), endpoint interrupt masks
+ *   INEP(n) / OUTEP(n)  per-endpoint control (CTL), interrupt (INT) and
+ *         transfer size (TSIZ) registers, n = 0..3
+ *   FIFO(n)  a 4 KB window per endpoint: every 32-bit WRITE pushes one word
+ *         into EP n's TX FIFO, every READ (any n, we use 0) pops one word
+ *         from the shared RX FIFO. The address inside the window does not
+ *         matter, only the access.
+ *   PCGCCTL  power and clock gating (0 = PHY clock running). */
 #define OTG         USB_OTG_FS
 #define DEV         ((USB_OTG_DeviceTypeDef *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_DEVICE_BASE))
 #define INEP(n)     ((USB_OTG_INEndpointTypeDef *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_IN_ENDPOINT_BASE + (n) * USB_OTG_EP_REG_SIZE))
@@ -45,41 +75,66 @@
 #define FIFO(n)     (*(__IO uint32_t *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_FIFO_BASE + (n) * USB_OTG_FIFO_SIZE))
 #define PCGCCTL     (*(__IO uint32_t *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_PCGCCTL_BASE))
 
+/* FIFO RAM split, in 32-bit words (total 320 = 1.25 KB). Rules from RM0090
+ * 34.13.1 "FIFO RAM allocation, device mode" (p. 1249):
+ *   RX  >= 10 (SETUP) + 1 (global OUT NAK) + 2 x (64/4 + 1) (two packets
+ *          back to back) + 1 per OUT endpoint = 47; 128 leaves room for 8.
+ *   TX  >= one max-size packet of that endpoint (64 B = 16 words).
+ * EP1 gets 8 packets so the interrupt refills it less often. */
 #define RX_WORDS    128u
 #define EP0_WORDS   16u
 #define EP1_WORDS   128u
 #define N_EPS       4u                  /* OTG_FS has endpoints 0..3 */
-#define EPINT_ALL   0xFB7Fu             /* every clearable endpoint interrupt flag */
-#define EPTYP_BULK  2u
-#define IRQ_PRIO    6u
+/* All write-1-to-clear flags of DIEPINTx / DOEPINTx. Bit 7 is left out:
+ * in DIEPINT it is TXFE, a read-only "FIFO empty" status (p. 1306). */
+#define EPINT_ALL   0xFB7Fu
+#define EPTYP_BULK  2u                  /* DIEPCTL/DOEPCTL EPTYP: 0 control, 1 iso, 2 bulk, 3 interrupt */
+#define IRQ_PRIO    6u                  /* below audio DMA (1/2) and Bluetooth UART (5) */
 
-/* GRXSTSP packet status values (RM0090 OTG_FS_GRXSTSP, device mode) */
+/* GRXSTSP packet status values (RM0090 OTG_FS_GRXSTSP, device mode, p. 1275):
+ *   1 global OUT NAK effective   2 OUT data packet received
+ *   3 OUT transfer completed     4 SETUP transaction completed
+ *   6 SETUP data packet received
+ * Only 2 and 6 carry bytes that must be popped from the FIFO; the others are
+ * markers (the matching XFRC / STUP interrupts do the work). */
 #define PKT_OUT_DATA    2u
 #define PKT_SETUP_DATA  6u
 
+/* Power-up stages, stepped by usb_poll() (picture: docs/images/usb_connect.svg):
+ *   PH_OFF        clock off, pins inputs, computer sees nothing
+ *   PH_MODE_WAIT  core reset and forced to device mode, waiting >= 25 ms
+ *   PH_ON         registers set, D+ pull-up on, interrupt running */
 enum { PH_OFF = 0, PH_MODE_WAIT, PH_ON };
 
 static uint8_t  s_phase;                /* peripheral power-up stage */
 static uint32_t s_t_mode;               /* when device mode was forced (needs 25 ms) */
-static uint8_t  s_enabled = 1;
-static uint8_t  s_vbus, s_vbus_raw;
-static uint32_t s_vbus_t;
+static uint8_t  s_enabled = 1;          /* usb_enable(): app allows USB (setting + not held) */
+static uint8_t  s_vbus, s_vbus_raw;     /* debounced / last raw VBUS pin level */
+static uint32_t s_vbus_t;               /* when the raw level last changed (ms) */
 
 static usb_std_state_t s_std;           /* config + halt flags, shared with usb_std.c */
-static volatile uint8_t s_suspended;
-static uint8_t  s_setup[8] __attribute__((aligned(4)));
+static volatile uint8_t s_suspended;    /* computer asleep (no bus activity for 3 ms) */
+static uint8_t  s_setup[8] __attribute__((aligned(4)));   /* last SETUP packet */
 static uint8_t  s_ep0_data_sent;        /* EP0 IN data stage in flight: OUT status follows */
 
+/* Hand-over between the main loop (usb_msc.c) and the interrupt. The main
+ * loop writes a buffer address and length with the interrupt masked; the
+ * interrupt moves the bytes and sets *_done; the main loop reads and clears
+ * *_done. volatile: both sides read them. */
 /* EP1 IN: ISR fills the FIFO from here */
-static const uint8_t *volatile s_in_ptr;
-static volatile uint32_t s_in_left;
-static volatile uint8_t  s_in_done;
+static const uint8_t *volatile s_in_ptr;    /* next byte to push */
+static volatile uint32_t s_in_left;         /* bytes not yet in the FIFO */
+static volatile uint8_t  s_in_done;         /* transfer complete (all packets acked) */
 /* EP1 OUT: ISR stores packets here */
-static uint8_t *volatile s_out_ptr;
-static volatile uint32_t s_out_cap, s_out_got;
-static volatile uint8_t  s_out_done, s_out_armed;
+static uint8_t *volatile s_out_ptr;         /* destination buffer */
+static volatile uint32_t s_out_cap, s_out_got;  /* buffer size / bytes received (may exceed cap) */
+static volatile uint8_t  s_out_done, s_out_armed;   /* transfer complete / a buffer is waiting */
 
 /* ------------------------------------------------------------ helpers */
+/* Busy-wait until bits clear / set, at most 200000 reads (a few ms at
+ * 168 MHz). The core answers in microseconds; a timeout means it is stuck
+ * (e.g. its clock is off). Then -1 is returned and the caller carries on:
+ * a hung USB core must never hang the player. */
 static int wait_clear(__IO uint32_t *reg, uint32_t mask)
 {
     for (uint32_t n = 0; n < 200000u; n++) if (!(*reg & mask)) return 0;
@@ -92,8 +147,10 @@ static int wait_set(__IO uint32_t *reg, uint32_t mask)
     return -1;
 }
 
-/* RM0090 OTG_FS_GRSTCTL: flush only while the AHB side is idle. */
-static void flush_tx(uint32_t fifo)     /* fifo 0x10 = all TX FIFOs */
+/* Empty a TX FIFO (data queued for a reply nobody wants any more) or the RX
+ * FIFO. RM0090 OTG_FS_GRSTCTL (p. 1265): flush only while the AHB side is
+ * idle (AHBIDL), and wait until the core clears the flush bit. */
+static void flush_tx(uint32_t fifo)     /* fifo = endpoint number; 0x10 = all TX FIFOs */
 {
     (void)wait_set(&OTG->GRSTCTL, USB_OTG_GRSTCTL_AHBIDL);
     OTG->GRSTCTL = USB_OTG_GRSTCTL_TXFFLSH | (fifo << USB_OTG_GRSTCTL_TXFNUM_Pos);
@@ -131,13 +188,25 @@ static void fifo_read(uint8_t *p, uint32_t n, uint32_t cap)
 }
 
 /* ------------------------------------------------------------ EP0 */
-/* Arm EP0 OUT for SETUP packets (up to 3 back-to-back, RM0090 34.17.5). */
+/* A control transfer has 2 or 3 stages (USB 2.0 8.5.3, p. 253 of the USB pdf):
+ *   SETUP (8 bytes, computer -> device)
+ *   [DATA IN: our reply, e.g. a descriptor]
+ *   STATUS: an empty packet in the other direction (OUT after a DATA IN,
+ *           IN when there was no data stage)
+ * EP0 is always ready for a SETUP: the core accepts one even while the
+ * endpoint is NAKing or stalled. */
+
+/* Arm EP0 OUT for SETUP packets (up to 3 back-to-back, RM0090 34.17.5).
+ * DOEPTSIZ0 (p. 1310): STUPCNT = 3 SETUPs, PKTCNT = 1, XFRSIZ = 3 x 8 bytes. */
 static void ep0_setup_arm(void)
 {
     OUTEP(0)->DOEPTSIZ = (3u << USB_OTG_DOEPTSIZ_STUPCNT_Pos) | (1u << USB_OTG_DOEPTSIZ_PKTCNT_Pos) | (3u * 8u);
 }
 
-/* EP0 IN: one packet (every reply is < 64 bytes) or a zero-length status. */
+/* EP0 IN: one packet (every reply is < 64 bytes) or a zero-length status.
+ * Program size and packet count (DIEPTSIZ0), enable the endpoint, then push
+ * the bytes; the core sends them at the computer's next IN token.
+ * If a reply ever grows past 64 bytes, this must send several packets. */
 static void ep0_send(const uint8_t *d, uint32_t len)
 {
     INEP(0)->DIEPTSIZ = (1u << USB_OTG_DIEPTSIZ_PKTCNT_Pos) | len;
@@ -152,6 +221,7 @@ static void ep0_status_out_arm(void)
     OUTEP(0)->DOEPCTL |= USB_OTG_DOEPCTL_CNAK | USB_OTG_DOEPCTL_EPENA;
 }
 
+/* Unsupported request: STALL both directions of EP0. */
 static void ep0_stall(void)
 {
     /* cleared by the core when the next SETUP arrives */
@@ -160,6 +230,7 @@ static void ep0_stall(void)
 }
 
 /* ------------------------------------------------------------ EP1 (bulk) */
+/* Forget any transfer in progress (software side only; registers untouched). */
 static void ep1_reset_sw(void)
 {
     s_in_left = 0;
@@ -171,6 +242,12 @@ static void ep1_reset_sw(void)
     s_std.halt_out = 0;
 }
 
+/* SET_CONFIGURATION 1: activate EP1 IN and OUT as 64-byte bulk endpoints
+ * (RM0090 "Endpoint initialization on SetConfiguration", p. 1342).
+ * DIEPCTL1 / DOEPCTL1 fields (p. 1299): MPSIZ = 64, EPTYP = bulk,
+ * TXFNUM = 1 (IN uses TX FIFO 1 = DIEPTXF1), SD0PID = start with DATA0,
+ * USBAEP = endpoint active, SNAK = answer NAK until a transfer is armed.
+ * DAINTMSK (p. 1295): bit n = IN endpoint n, bit 16 + n = OUT endpoint n. */
 static void ep1_open(void)
 {
     INEP(1)->DIEPCTL = USB_BULK_SIZE | (EPTYP_BULK << USB_OTG_DIEPCTL_EPTYP_Pos) | (1u << USB_OTG_DIEPCTL_TXFNUM_Pos) |
@@ -204,6 +281,8 @@ static void ep1_in_disable(void)
     INEP(1)->DIEPINT = USB_OTG_DIEPINT_EPDISD;
 }
 
+/* SET_CONFIGURATION 0, bus reset or power-down: stop both EP1 directions,
+ * mask their interrupts, drop queued IN data. */
 static void ep1_close(void)
 {
     DEV->DAINTMSK &= ~((1u << 1) | (1u << 17));
@@ -219,7 +298,9 @@ static void ep1_close(void)
 }
 
 /* Fill EP1's TX FIFO with as many whole packets as fit (ISR, and once from
- * usbd_in_start with the interrupt masked). */
+ * usbd_in_start with the interrupt masked). DTXFSTS1.INEPTFSAV (p. 1312) is
+ * the free space in 32-bit words. When the FIFO is full we return; the TXFE
+ * interrupt (FIFO half empty, GAHBCFG.TXFELVL = 0) calls us again. */
 static void ep1_fill(void)
 {
     while (s_in_left) {
@@ -232,6 +313,10 @@ static void ep1_fill(void)
     DEV->DIEPEMPMSK &= ~(1u << 1);                  /* everything is in the FIFO */
 }
 
+/* Start an IN transfer of len bytes on EP1 (len 0 = one empty packet).
+ * PKTCNT = number of packets the core will send; the last one is short
+ * unless len is a multiple of 64. The interrupt is masked while we set up,
+ * because the ISR also calls ep1_fill() and reads s_in_*. */
 void usbd_in_start(const uint8_t *buf, uint32_t len)
 {
     uint32_t pk = len ? (len + USB_BULK_SIZE - 1u) / USB_BULK_SIZE : 1u;
@@ -248,6 +333,7 @@ void usbd_in_start(const uint8_t *buf, uint32_t len)
     NVIC_EnableIRQ(OTG_FS_IRQn);
 }
 
+/* Main loop: 1 once after the IN transfer completed (then cleared). */
 int usbd_in_done(void)
 {
     if (!s_in_done) return 0;
@@ -275,6 +361,8 @@ void usbd_out_start(uint8_t *buf, uint32_t len)
     NVIC_EnableIRQ(OTG_FS_IRQn);
 }
 
+/* Main loop: 1 once after the OUT transfer completed; *got = bytes the
+ * computer sent (can be more than the buffer: usb_msc.c checks it). */
 int usbd_out_done(uint32_t *got)
 {
     if (!s_out_done) return 0;
@@ -300,6 +388,8 @@ int usbd_halted(uint8_t ep)
     return ep & 0x80u ? st->halt_in : st->halt_out;
 }
 
+/* CLEAR_FEATURE(ENDPOINT_HALT) from the computer, already allowed by
+ * msc_on_clear_halt(). */
 static void ep1_clear_stall(uint8_t ep)
 {
     /* clearing a halt also resets the data toggle to DATA0 (USB 2.0 9.4.5) */
@@ -328,6 +418,10 @@ void usbd_abort(void)
 }
 
 /* ------------------------------------------------------------ interrupt */
+/* A SETUP packet arrived on EP0 (DOEPINT0.STUP). usb_std_setup() (portable,
+ * unit-tested) decides the answer; here it is carried out on the registers:
+ *   1. register side effects (address, open / close EP1, clear / set halt)
+ *   2. then the reply: STALL, DATA IN (+ OUT status later), or IN status. */
 static void handle_setup(void)
 {
     usb_ctrl_t c;
@@ -371,6 +465,11 @@ static void handle_setup(void)
     if (!s_ep0_data_sent) ep0_setup_arm();
 }
 
+/* RXFLVL: the RX FIFO holds at least one entry. Pop the status word
+ * (GRXSTSP, p. 1275): endpoint, byte count, packet type; then pop exactly
+ * that many bytes, or the FIFO gets out of step. SETUP bytes go to
+ * s_setup, EP1 OUT bytes to the buffer of usbd_out_start(). (RM0090 34.17.6
+ * "Packet read from FIFO", p. 1343.) */
 static void rx_fifo_level(void)
 {
     uint32_t st = OTG->GRXSTSP;                     /* pop the status entry */
@@ -392,6 +491,9 @@ static void rx_fifo_level(void)
     /* other entries (OUT transfer complete, SETUP complete, global NAK) carry no data */
 }
 
+/* OEPINT: an OUT endpoint has an event. DAINT bits 16 + n say which
+ * endpoint; its DOEPINT says what: XFRC = transfer complete, STUP = SETUP
+ * stage done (the 8 bytes are already in s_setup). */
 static void out_ep_irq(void)
 {
     uint32_t eps = (DEV->DAINT & DEV->DAINTMSK) >> 16;
@@ -411,6 +513,11 @@ static void out_ep_irq(void)
     }
 }
 
+/* IEPINT: an IN endpoint has an event. DAINT bit n = endpoint n.
+ *   EP0 XFRC: our reply was sent -> arm the OUT status stage
+ *   EP1 XFRC: whole IN transfer sent and acknowledged -> usbd_in_done()
+ *   EP1 TXFE: FIFO half empty -> push the next packets (only while
+ *             DIEPEMPMSK bit 1 is set, i.e. data is still waiting) */
 static void in_ep_irq(void)
 {
     uint32_t eps = DEV->DAINT & DEV->DAINTMSK & 0xFFFFu;
@@ -435,6 +542,10 @@ static void in_ep_irq(void)
     }
 }
 
+/* USBRST: the computer reset the bus (after attach, and on errors). Back to
+ * address 0, unconfigured, only EP0 ready for SETUP. RM0090 34.17.5
+ * "Endpoint initialization on USB reset" (p. 1341): NAK all OUT endpoints,
+ * unmask EP0 interrupts, arm EP0 for 3 SETUPs. Also resets the BOT state. */
 static void bus_reset(void)
 {
     DEV->DCTL &= ~USB_OTG_DCTL_RWUSIG;
@@ -459,6 +570,11 @@ static void bus_reset(void)
     msc_reset();
 }
 
+/* The one OTG_FS interrupt (vector OTG_FS_IRQn, priority 6). GINTSTS holds
+ * the global flags (p. 1267); only unmasked ones are handled. The RX FIFO is
+ * drained first so a SETUP is read before its STUP event is processed. Each
+ * call is short (at most 16 FIFO entries, a few 64-byte copies), so it never
+ * delays audio. */
 void OTG_FS_IRQHandler(void)
 {
     uint32_t st = OTG->GINTSTS & OTG->GINTMSK;
@@ -491,8 +607,11 @@ void OTG_FS_IRQHandler(void)
 
 /* ------------------------------------------------------------ power up/down */
 /* Stage 1: clock, pins, core reset, force device mode. The core needs 25 ms
- * after FDMOD before it may be programmed (RM0090 OTG_FS_GUSBCFG), so the
- * rest runs from usb_poll() later instead of blocking the audio loop. */
+ * after FDMOD before it may be programmed (RM0090 OTG_FS_GUSBCFG, p. 1263),
+ * so the rest runs from usb_poll() later instead of blocking the audio loop.
+ * Order follows RM0090 34.17.1 "Core initialization" (p. 1323).
+ * TRDT = 6: USB turnaround time for an AHB clock >= 32 MHz (table 204, p. 1264;
+ * ours is 168 MHz). */
 static void core_start(void)
 {
     RCC->AHB2ENR |= RCC_AHB2ENR_OTGFSEN;
@@ -518,7 +637,11 @@ static void core_start(void)
     s_phase = PH_MODE_WAIT;
 }
 
-/* Stage 2: device registers, FIFOs, interrupts, then the D+ pull-up. */
+/* Stage 2: device registers, FIFOs, interrupts, then the D+ pull-up.
+ * RM0090 34.17.3 "Device initialization" (p. 1324): DCFG speed, interrupt
+ * masks; FIFO sizes per 34.13.1 (p. 1249). Clearing DCTL.SDIS (p. 1291) is
+ * last: it switches on the internal 1.5 k pull-up on D+, which is how a
+ * full-speed device tells the computer "I am here" (USB 2.0 7.1.7.3). */
 static void core_init(void)
 {
     PCGCCTL = 0;                                    /* PHY clock running */
@@ -580,6 +703,9 @@ static void core_stop(void)
 }
 
 /* ------------------------------------------------------------ public */
+/* Once at start-up: serial number from the chip's 96-bit unique ID (at
+ * 0x1FFF7A10; BOT 4.1.1 wants at least 12 hex digits, we give 24), pins as
+ * inputs. The core itself stays off until a cable appears (usb_poll). */
 void usb_init(void)
 {
     char sn[25];
@@ -597,6 +723,7 @@ void usb_init(void)
 
 void usb_enable(int on) { s_enabled = (uint8_t)(on != 0); }
 
+/* Before STOP mode / power off: everything off now, and stay off. */
 void usb_shutdown(void)
 {
     s_enabled = 0;
@@ -608,6 +735,9 @@ int usb_connected(void)  { return s_phase == PH_ON; }
 int usb_configured(void) { return s_phase == PH_ON && s_std.config; }
 int usb_suspended(void)  { return s_suspended; }
 
+/* Main loop, every pass. Debounce VBUS, step the power-up stages, and once
+ * the computer has configured us, run the mass-storage state machine (a few
+ * steps per pass so the player keeps its timing; each SD access ~1-2 ms). */
 void usb_poll(void)
 {
     /* VBUS debounce: 50 ms stable (a cable bounces while it slides in) */

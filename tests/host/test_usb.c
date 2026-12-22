@@ -12,6 +12,12 @@
  *
  * Not covered here (needs the board): the OTG_FS registers, FIFOs,
  * interrupts and real enumeration by Windows / macOS / Linux.
+ *
+ * HINT: to reproduce a problem seen on a real computer, capture the traffic
+ *       (Linux: usbmon / Wireshark, Windows: USBPcap), take the CBW bytes of
+ *       the failing command and replay them here with cmd(): the CDB is
+ *       CBW bytes 15.., H = bytes 8..11, direction = bit 7 of byte 12.
+ * Background: docs/usb_drive.md sections 7-8 (BOT, the 13 cases, sense codes).
  */
 #include <stdio.h>
 #include <string.h>
@@ -25,6 +31,8 @@ static int *s_pass, *s_fail;
 #define CHECK(cond, ...) do { if (cond) (*s_pass)++; else { (*s_fail)++; printf("  FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 /* ------------------------------------------------------------ RAM disk (sd_*) */
+/* Replaces drv/sdcard.c. g_present = card in the slot, g_ready = initialised,
+ * g_fail_* = make the next read / write fail, g_inits / g_syncs = counters. */
 #define DISK_SECTORS 300u
 static uint8_t  g_disk[DISK_SECTORS * 512u];
 static int      g_present = 1, g_ready = 1, g_fail_read, g_fail_write, g_inits, g_syncs;
@@ -48,6 +56,10 @@ int sd_write(const uint8_t *buf, uint32_t sector, uint32_t count)
 }
 
 /* ------------------------------------------------------------ fake bulk endpoints */
+/* Replaces the usbd_*() calls of drv/usb_otg.c. Instead of moving packets,
+ * it records what usb_msc.c asked for; the "computer" code below (host_out,
+ * host_clear, cmd) plays the other side. stalls_* count STALLs so a test can
+ * check that the device stalled exactly when BOT 6.7 says it must. */
 static struct {
     uint8_t       *out_buf;
     uint32_t       out_cap, out_got;
@@ -100,7 +112,13 @@ static xfer_t X;
 
 static uint32_t rd_le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-/* Send one command like a computer would; out = data for a write. */
+/* Send one command like a computer's mass-storage driver would:
+ *   1. wait until the device has armed EP1 OUT for a CBW, send the CBW
+ *   2. loop: run msc_poll(); clear any STALL at once (as a real host does);
+ *      collect IN data; feed OUT data (write) in the chunk sizes asked for
+ *   3. stop at the 13-byte CSW and decode it into X
+ * cdb / cdb_len = SCSI command, hlen = H (bytes the host expects to move),
+ * dir_in = 1 for device -> host, out = data for a write. */
 static void cmd(const uint8_t *cdb, uint8_t cdb_len, uint32_t hlen, int dir_in, const uint8_t *out)
 {
     static uint32_t tag = 0x1000;
@@ -165,6 +183,10 @@ static void rw(int write, uint32_t lba, uint16_t n, uint32_t hlen, const uint8_t
 }
 
 /* ------------------------------------------------------------ usb_std tests */
+/* Build an 8-byte SETUP packet and ask usb_std_setup() what to do.
+ * rt = bmRequestType (0x80 = standard, device, IN; 0x02 = standard, endpoint,
+ * OUT; 0xA1 / 0x21 = class, interface, IN / OUT), req = bRequest,
+ * val = wValue, idx = wIndex, len = wLength. */
 static void setup(usb_ctrl_t *c, const usb_std_state_t *st, uint8_t rt, uint8_t req, uint16_t val, uint16_t idx, uint16_t len)
 {
     uint8_t p[8] = { rt, req, (uint8_t)val, (uint8_t)(val >> 8), (uint8_t)idx, (uint8_t)(idx >> 8), (uint8_t)len, (uint8_t)(len >> 8) };

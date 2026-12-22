@@ -18,6 +18,19 @@
  * HINT: if Windows shows "Device descriptor request failed", the problem is
  *       in usb_otg.c (EP0 FIFO handling) or the 48 MHz clock, not here: this
  *       file is covered by the host unit tests.
+ *
+ * Why a separate file: this is pure logic (8 bytes in, a decision out) with
+ * no registers, so tests/host/test_usb.c can feed it real SETUP packets on a
+ * PC. usb_otg.c applies the decision to the hardware.
+ *
+ * Sources (docs/datasheets/, page = PDF page):
+ *   USB_2.0_specification.pdf  chapter 9: requests 9.4 (p. 278), table 9-4
+ *     request codes, GET_STATUS 9.4.5 (p. 282), descriptors 9.6 (p. 289)
+ *   USB_MSC_Bulk_Only_Transport_1.0.pdf  class requests 3.1 / 3.2 (p. 7),
+ *     descriptors 4.1-4.4 (pp. 9-12)
+ *   USB_MSC_Specification_Overview_1.4.pdf  subclass 06h (p. 11),
+ *     protocol 50h (p. 12)
+ * More: docs/usb_drive.md section 6.
  */
 #include "usb_std.h"
 #include <string.h>
@@ -56,6 +69,8 @@
 #define LO(x) (uint8_t)((x) & 0xFFu)
 #define HI(x) (uint8_t)(((x) >> 8) & 0xFFu)
 
+/* Device descriptor (USB 2.0 9.6.1, p. 289): who we are. The host reads it
+ * first, at address 0, often asking for only 8 or 64 bytes. */
 static const uint8_t k_dev_desc[18] = {
     18, DT_DEVICE,
     0x00, 0x02,                 /* bcdUSB 2.00 */
@@ -67,6 +82,10 @@ static const uint8_t k_dev_desc[18] = {
     1                           /* one configuration */
 };
 
+/* Configuration descriptor + everything below it, sent as one block
+ * (USB 2.0 9.6.3, p. 292): 9 bytes configuration, 9 interface, 7 + 7 for
+ * the two endpoints = 32. The host first asks for 9 bytes to learn
+ * wTotalLength, then for all 32. */
 #define CFG_TOTAL 32u
 static const uint8_t k_cfg_desc[CFG_TOTAL] = {
     /* configuration */
@@ -76,14 +95,23 @@ static const uint8_t k_cfg_desc[CFG_TOTAL] = {
     0,                          /* no string */
     0xC0,                       /* self-powered (battery) ... */
     250,                        /* ... but the charger takes up to 500 mA (2 mA units) */
-    /* interface 0: mass storage, SCSI transparent, Bulk-Only */
+    /* USB 2.0 9.6.3 (p. 293): "A device configuration that uses power from
+     * the bus and a local source reports a non-zero value in bMaxPower ...
+     * and sets D6." That is us: battery + charging from VBUS. */
+    /* interface 0: mass storage, SCSI transparent, Bulk-Only
+     * length, type 4, number 0, alt setting 0, 2 endpoints,
+     * class 08h mass storage, subclass 06h SCSI transparent command set,
+     * protocol 50h Bulk-Only (BBB), no string */
     9, 4, 0, 0, 2, 0x08, 0x06, 0x50, 0,
-    /* EP1 IN bulk 64 */
+    /* EP1 IN bulk 64: length, type 5, address 0x81, attributes 2 = bulk,
+     * max packet 64 (little-endian), interval 0 (unused for bulk) */
     7, 5, USB_EP_MSC_IN, 0x02, LO(USB_BULK_SIZE), HI(USB_BULK_SIZE), 0,
-    /* EP1 OUT bulk 64 */
+    /* EP1 OUT bulk 64: address 0x01 */
     7, 5, USB_EP_MSC_OUT, 0x02, LO(USB_BULK_SIZE), HI(USB_BULK_SIZE), 0,
 };
 
+/* String 0 is not text but the list of languages (USB 2.0 9.6.7, p. 301):
+ * 0409h = English (US). Strings 1..3 are UTF-16LE text, built on demand. */
 static const uint8_t k_lang[4] = { 4, DT_STRING, 0x09, 0x04 };   /* English (US) */
 static const char   *const k_strings[3] = { "AudioBuddy", "AudioBuddy SD card", 0 /* serial */ };
 
@@ -91,6 +119,9 @@ static char    s_serial[25] = "000000000000";
 static uint8_t s_str[2 + 2 * 24];      /* UTF-16LE string descriptor being sent */
 static uint8_t s_two[2];               /* GET_STATUS / GET_CONFIGURATION / GET_INTERFACE reply */
 
+/* Set the serial number string (24 hex digits of the chip ID, from
+ * usb_init()). The computer uses it to recognise the same device on the next
+ * plug-in (BOT 4.1.1: its last 12 digits must be unique per VID/PID). */
 void usb_std_init(const char *serial)
 {
     if (!serial || !serial[0]) return;
@@ -112,6 +143,8 @@ static uint16_t make_string(const char *s)
     return s_str[0];
 }
 
+/* Answer with a data stage. wLength is the most the host will accept;
+ * sending fewer bytes is normal (the short packet ends the transfer). */
 static void reply(usb_ctrl_t *o, const uint8_t *d, uint16_t len, uint16_t wlength)
 {
     o->kind = USBC_DATA_IN;
@@ -119,8 +152,11 @@ static void reply(usb_ctrl_t *o, const uint8_t *d, uint16_t len, uint16_t wlengt
     o->len  = len < wlength ? len : wlength;   /* never send more than asked */
 }
 
+/* Endpoint addresses a request may name besides EP0. */
 static int valid_ep(uint8_t ep) { return ep == USB_EP_MSC_IN || ep == USB_EP_MSC_OUT; }
 
+/* GET_DESCRIPTOR (USB 2.0 9.4.3, p. 281): wValue high byte = type,
+ * low byte = index. Anything we do not have is answered with a STALL. */
 static void get_descriptor(uint16_t wvalue, uint16_t wlength, usb_ctrl_t *o)
 {
     uint8_t type = HI(wvalue), index = LO(wvalue);
@@ -134,6 +170,10 @@ static void get_descriptor(uint16_t wvalue, uint16_t wlength, usb_ctrl_t *o)
     /* DEVICE_QUALIFIER (6), OTHER_SPEED_CONFIG (7), BOS (15), ...: stall */
 }
 
+/* Standard requests (USB 2.0 9.4, p. 278). Every request is checked for the
+ * exact bmRequestType / wValue / wIndex / wLength the spec allows; anything
+ * else is a "request error" = STALL (9.2.7, p. 275). Returning without
+ * touching *o means STALL (usb_std_setup cleared it). */
 static void standard(const uint8_t *p, uint16_t wvalue, uint16_t windex, uint16_t wlength,
                      const usb_std_state_t *st, usb_ctrl_t *o)
 {
@@ -216,6 +256,11 @@ static void standard(const uint8_t *p, uint16_t wvalue, uint16_t windex, uint16_
     }
 }
 
+/* Entry point, called by the OTG interrupt for every SETUP packet.
+ * Class requests (BOT 3.1 / 3.2, p. 7) are only accepted once configured
+ * and addressed to interface 0:
+ *   Get Max LUN (A1h, FEh): one byte, 0 = one drive (LUN 0)
+ *   Bulk-Only Mass Storage Reset (21h, FFh): restart the BOT state machine */
 void usb_std_setup(const uint8_t setup[8], const usb_std_state_t *st, usb_ctrl_t *out)
 {
     uint16_t wvalue  = (uint16_t)(setup[2] | (setup[3] << 8));
