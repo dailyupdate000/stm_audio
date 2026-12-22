@@ -201,4 +201,4 @@ USB needs exactly 48 MHz from the same PLL. The STM32F429I-DISC1 board was
 not chosen for the prototype: its LCD and SDRAM use many of our pins and its
 USB socket is on OTG_HS, which would mean a second pin map and USB driver.
 A feature that must run on the Discovery prototype still has to fit in the
-F407's 128 KB SRAM. Details: [architecture.md, section 6b](architecture.md#two-chips).
+F407's 128 KB SRAM. Details: [architecture.md, section 6a](architecture.md#two-chips).

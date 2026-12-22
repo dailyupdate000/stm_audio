@@ -297,7 +297,7 @@ LQFP-100 封装相同，网络相同，电容相同。
 | 存储器 | 闪存 0x0800 0000–0x081F FFFF，SRAM 0x2000 0000–0x2002 FFFF，CCM 64 KB | figure 19 (p. 86) |
 
 F429 额外的模块（LCD-TFT、SDRAM 控制器、SAI、DMA2D）未被使用。固件的改动以及时钟为何仍保持 168 MHz：
-[`docs/architecture.md`，第 6b 节](../docs/architecture.zh-CN.md#two-chips)。
+[`docs/architecture.md`，第 6a 节](../docs/architecture.zh-CN.md#two-chips)。
 Discovery 原型继续使用 STM32F407（STM32F429I-DISC1 板需要不同的引脚表，
 而且它的 USB 插座连接的是另一个 USB 控制器 OTG_HS）。
 

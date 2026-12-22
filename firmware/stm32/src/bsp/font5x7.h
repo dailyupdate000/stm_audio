@@ -1,4 +1,5 @@
-/* font5x7.h -- classic 5x7 ASCII font (0x20..0x7E), column-major, bit 0 = top row. */
+/* font5x7.h -- classic 5x7 ASCII font (0x20..0x7E), column-major, bit 0 = top row.
+ * font5x7.h —— 经典 5x7 ASCII 字体（0x20..0x7E），按列存储，bit 0 = 最上一行。 */
 #ifndef FONT5X7_H
 #define FONT5X7_H
 #include <stdint.h>

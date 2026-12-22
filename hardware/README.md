@@ -325,7 +325,7 @@ What was checked, all against
 
 The F429's extra blocks (LCD-TFT, SDRAM controller, SAI, DMA2D) are not
 used. Firmware changes and why the clock stays at 168 MHz:
-[`docs/architecture.md`, section 6b](../docs/architecture.md#two-chips).
+[`docs/architecture.md`, section 6a](../docs/architecture.md#two-chips).
 The Discovery prototype keeps its STM32F407 (the STM32F429I-DISC1 board
 would need a different pin map and its USB socket is on the other USB
 controller, OTG_HS).

@@ -28,7 +28,7 @@ FSC-BT1036C，无 Wi-Fi），由 STM32 通过 AT 命令控制。本页介绍模�
 * **STM32F429**（PCB）或 **STM32F407**（Discovery）承担全部音频处理：
   解码、变速、混音、录音以及对比。它还负责运行
   用户界面和设置。两者均以 168 MHz 运行同一份代码；二者的差异见
-  第 6b 节。
+  [第 6a 节](#two-chips)。
 * **FSC-BT1036C** 使用 Feasycom 自己的固件运行蓝牙协议栈：
   无需另外编写第二套固件。它通过 I2S3（固定 48 kHz）接收
   要发送给耳机的 PCM（A2DP/SBC 或 HFP 语音），并回传
@@ -202,7 +202,7 @@ RESULT          UI shows score, timeline, segments, or the melody view (MENU);
   CCM（允许，因为 SD 驱动不使用 DMA；但这样 CCM 就需要减小
   栈，只有在重新测量 minimp3 的最坏情况之后才安全）。
 
-## <a id="6b-two-chips-stm32f429-pcb-and-stm32f407-discovery"></a><a id="two-chips"></a>6b. 两种芯片：STM32F429（PCB）和 STM32F407（Discovery）
+## <a id="6a-two-chips-stm32f429-pcb-and-stm32f407-discovery"></a><a id="two-chips"></a>6a. 两种芯片：STM32F429（PCB）和 STM32F407（Discovery）
 
 PCB（硬件版本 rev 0.3）使用 **STM32F429VIT6**。Discovery 原型
 沿用 STM32F407G-DISC1 板上的 **STM32F407VGT6**。同一套源码
@@ -244,7 +244,7 @@ PLLI2S 音频表以及 5 个闪存等待周期（RM0090 p. 81, tables 11 and
 位于 PE2–PE6（按键），FMC 数据线位于端口 D（LED、
 编码器、USB-C 控制），见 DS9405 table 12。
 
-## <a id="6a-usb-drive"></a><a id="usb-drive"></a>6a. U盘
+## <a id="6b-usb-drive"></a><a id="usb-drive"></a>6b. U盘
 
 ```
 computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
@@ -275,7 +275,7 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
 * 已在 PC 上用模拟主机和 RAM 盘测试（`tests/host/test_usb.c`）；
   寄存器驱动目前仅经过编译检查。
 
-## <a id="6b-usb-keyboard-and-mouse-host-mode"></a><a id="usb-keyboard"></a>6b. USB 键盘和鼠标（主机模式）
+## <a id="6c-usb-keyboard-and-mouse-host-mode"></a><a id="usb-keyboard"></a>6c. USB 键盘和鼠标（主机模式）
 
 ```
 OTG adapter + keyboard -> usb_port_poll(): host cable? (PCB: TUSB320 ID pin, Discovery: PA10)
