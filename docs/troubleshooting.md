@@ -11,7 +11,7 @@ Keil defines (0 off, 1 errors, 2 info = default, 3 verbose).
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | Nothing on the UART | wrong pins or baud rate; firmware not running | Check TX/RX crossing. Use the Keil debugger: does it reach `main`? |
-| `ASSERT ... HardFault (stack overflow? ...)` right after an MP3 starts | Stack_Size not set to 0x6000 | [keil_setup.md](keil_setup.md#3-one-time-step-stack-size-0x6000) |
+| `ASSERT ... HardFault (stack overflow? ...)` right after an MP3 starts | Stack_Size not 0x6000 (a startup file in `keil/RTE/Device/` was replaced) | [keil_setup.md](keil_setup.md#3-stack-size-0x6000-already-set-nothing-to-do) |
 | `ASSERT ... HardFault` elsewhere | bug: a bad pointer, or a DMA buffer in CCM | Decode CFSR (RM0090 / ARM ARM): `PRECISERR` + BFAR shows the address. In Keil, *Peripherals → Fault Reports*, and *Call Stack* at the breakpoint. |
 | Resets every few seconds | brown-out: battery low, or LDO overloaded (speaker at full volume + motor) | Measure 3V3 with a scope while the speaker plays loud; see "Note on the LDO" in `hardware/README.md`. |
 | `codec MISSING` | WM8960 not on I2C | `i2c` scan: 0x1A should be listed. Check the pull-ups, power, and MCLK (the codec needs MCLK before it answers on some boards). |

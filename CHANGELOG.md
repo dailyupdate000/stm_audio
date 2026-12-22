@@ -121,8 +121,11 @@ compile check for both boards.
   * Keil: target AudioBuddy_PCB = STM32F429VITx (2 MB algorithm,
     `AudioBuddy_F429.sct`), Discovery = STM32F407VGTx
     (`AudioBuddy_F407.sct`, renamed from `AudioBuddy.sct`). Device strings
-    from the 2.17.1 pack's `.pdsc`. Set the stack size in both startup files
-    (keil_setup.md section 3).
+    from the 2.17.1 pack's `.pdsc`.
+  * Keil: the stack size no longer has to be set by hand. Both startup
+    files (`keil/RTE/Device/<device>/`, pack 2.17.1 copies) are committed
+    with Stack_Size = 0x6000 and listed in the project's RTE section; the
+    compile check fails if either goes back to another value.
   * CMSIS: ST's `stm32f429xx.h` added, the same v2.6.12 release as the
     vendored `stm32f407xx.h`.
   * compile check: the PCB build uses `-DSTM32F429xx`.

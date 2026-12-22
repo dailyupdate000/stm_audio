@@ -18,7 +18,10 @@ its own device, memory sizes, flash algorithm and scatter file:
 (both: 64 KB CCM for the stack and AB_CCM data). RTE components:
 CMSIS:CORE and Device:Startup (startup_stm32f429xx.s or startup_stm32f407xx.s
 + system_stm32f4xx.c from the Keil.STM32F4xx_DFP pack), one copy per target
-under keil/RTE/Device/<device>/. See docs/keil_setup.md.
+under keil/RTE/Device/<device>/. Those copies are COMMITTED, already set to
+Stack_Size = 0x6000, and listed in the RTE <files> section below (the way
+Keil's own pack examples do it), so uVision uses them instead of making
+fresh 0x400 copies. See docs/keil_setup.md section 3.
 
 Device strings below are copied from Keil.STM32F4xx_DFP.pdsc in pack 2.17.1
 (devices STM32F429VI and STM32F407VG: memory, algorithm and svd entries).
@@ -48,6 +51,13 @@ F429 = chip('STM32F429VITx', 'STM32F429xx', 0x200000, 0x30000, 'STM32F4xx_2048',
             'AudioBuddy_F429.sct')
 F407 = chip('STM32F407VGTx', 'STM32F407xx', 0x100000, 0x20000, 'STM32F4xx_1024', 'STM32F407.svd',
             'AudioBuddy_F407.sct')
+
+# RTE config files of component Device:Startup 2.6.3 (pdsc: file attr="config"
+# version="2.6.8"). The startup file has a per-chip condition, the system file
+# has none. Instances live in keil/RTE/Device/<device>/.
+STARTUP_VERSION = '2.6.8'
+TEMPLATES = 'Drivers\\CMSIS\\Device\\ST\\STM32F4xx\\Source\\Templates\\'
+
 
 # (target name, BOARD_DISCOVERY, chip)
 TARGETS = [('AudioBuddy_PCB', 0, F429), ('Discovery', 1, F407)]
@@ -298,6 +308,24 @@ def target_xml(name, discovery, c):
     </Target>'''
 
 
+def rte_files_xml():
+    """The committed RTE config files, one set per target (each target has its
+    own device and therefore its own RTE/Device/<device>/ folder)."""
+    out = []
+    for tname, _, c in TARGETS:
+        startup = 'startup_%s.s' % c['define'].lower()            # startup_stm32f429xx.s
+        for name, cond in (('arm\\' + startup, ' condition="%s_ARMCC"' % c['define']),
+                           ('system_stm32f4xx.c', '')):
+            base = name.split('\\')[-1]
+            out.append(f'''      <file attr="config" category="source"{cond} name="{TEMPLATES}{name}" version="{STARTUP_VERSION}">
+        <instance index="0">RTE\\Device\\{c['device']}\\{base}</instance>
+        <component Cclass="Device" Cgroup="Startup" Cvendor="Keil" Cversion="2.6.3" condition="STM32F4 CMSIS"/>
+        <package name="STM32F4xx_DFP" schemaVersion="1.7.2" url="http://www.keil.com/pack/" vendor="Keil" version="2.17.1"/>
+        <targetInfos><targetInfo name="{tname}"/></targetInfos>
+      </file>''')
+    return '\n'.join(out)
+
+
 def rte_xml():
     infos = ''.join('<targetInfo name="%s"/>' % t for t, _, _ in TARGETS)
     return f'''  <RTE>
@@ -312,7 +340,9 @@ def rte_xml():
         <targetInfos>{infos}</targetInfos>
       </component>
     </components>
-    <files/>
+    <files>
+{rte_files_xml()}
+    </files>
   </RTE>'''
 
 

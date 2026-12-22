@@ -12,8 +12,9 @@ __pycache__/
 *.pyc
 
 # ---- Keil MDK ----
-# Keep: keil/AudioBuddy.uvprojx, keil/AudioBuddy.sct, keil/AudioBuddy.uvoptx
-# (debugger choice), keil/RTE/Device/** (startup file with Stack_Size = 0x6000).
+# Keep: keil/AudioBuddy.uvprojx, keil/AudioBuddy_F429.sct, keil/AudioBuddy_F407.sct,
+# keil/AudioBuddy.uvoptx (debugger choice), keil/RTE/Device/** (startup files
+# with Stack_Size = 0x6000, one per chip).
 keil/Objects/
 keil/Listings/
 keil/DebugConfig/

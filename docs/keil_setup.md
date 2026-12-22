@@ -31,33 +31,46 @@ the project (see [offline_setup.md](offline_setup.md)). Then use
    * **Discovery**: STM32F407G-DISC1 prototype, MCU **STM32F407VGT6**,
      `BOARD_DISCOVERY=1`.
      The wiring is described in `hardware/README.md`, "Prototype without a PCB".
-4. **One-time step: set the stack size**, once per target (see section 3).
+4. Nothing to set up: the stack size (0x6000) is already in the committed
+   startup files (section 3).
 5. Build with F7. Output goes to `keil/Objects/<target>/AudioBuddy.axf`, `.hex`
    and `.bin` (the `.bin` is made by `fromelf` as an after-build step).
 
-## 3. One-time step: stack size 0x6000
+## 3. Stack size 0x6000 (already set, nothing to do)
 
-The RTE copies one startup file per device, so there are two, and **both**
-need this change:
+The firmware needs a 24 KB stack. The pack's startup files give only 1 KB
+(0x400), so the repository already contains both startup files with the
+stack set to **0x6000**:
 
-| Target | Startup file |
+| Target | Startup file (committed) |
 |---|---|
 | AudioBuddy_PCB | `keil/RTE/Device/STM32F429VITx/startup_stm32f429xx.s` |
 | Discovery | `keil/RTE/Device/STM32F407VGTx/startup_stm32f407xx.s` |
 
-(The PCB one appears after you select the AudioBuddy_PCB target once.) Open
-the file, click the *Configuration Wizard* tab at the bottom of the editor,
-and set:
+Each folder also holds `system_stm32f4xx.c`. All four files are the pack
+2.17.1 copies (`Drivers/CMSIS/Device/ST/STM32F4xx/Source/Templates/`,
+version 2.6.8), byte for byte, except the `Stack_Size` line and a comment
+under it. `AudioBuddy.uvprojx` lists them in its RTE section as the
+configuration files of component *Device:Startup*, the same way Keil's own
+pack examples do. So µVision uses these files and does not make fresh 0x400
+copies. Heap stays at the pack's `0x200` (the firmware does not use
+`malloc`; MicroLIB needs a little).
 
-* **Stack Size**: `0x6000` (24 KB)
-* **Heap Size**: `0x200` (the firmware does not use `malloc`; MicroLIB needs a little)
+Why 24 KB: the MP3 decoder (minimp3) keeps a 16.7 KB scratch area on the
+stack, and the worst call chain, including an interrupt, is about 19 KB.
+The scatter file puts the stack in the 64 KB CCM RAM, so it costs no normal
+SRAM.
 
-Why: the MP3 decoder (minimp3) keeps a 16.7 KB scratch area on the stack, and
-the worst call chain, including an interrupt, is about 19 KB. The scatter file
-puts the stack in the 64 KB CCM RAM, so it costs no normal SRAM.
+To check it: open the startup file, click the *Configuration Wizard* tab
+at the bottom of the editor; *Stack Configuration → Stack Size* shows
+`0x00006000`. `tests/target/compile_check.ps1` also fails if either file goes
+back to another value.
 
-Commit the edited startup file (`keil/RTE/Device/...`). `.gitignore` keeps
-that folder and ignores only the generated `RTE/_<target>/` folders.
+If µVision ever offers to **update** these configuration files (it does
+that after a pack update), the new copy comes with 0x400 again. Either
+keep the current file, or set *Stack Size* to `0x6000` in the new one and
+commit it. `.gitignore` keeps `keil/RTE/Device/` and ignores only the
+generated `RTE/_<target>/` folders.
 
 > If the stack is left at the default 0x400, the device hard-faults on the
 > first MP3 frame. The debug UART then prints
@@ -166,5 +179,5 @@ and warnings on a PC without Keil. See [testing.md](testing.md).
 | `L6406E ... RW_IRAM2` | CCM full: the stack plus `AB_CCM` data exceed 64 KB. |
 | `L6218E: Undefined symbol SystemInit` | The RTE component Device:Startup is missing. Re-select it in *Manage Run-Time Environment*. |
 | `cannot open source input file "stm32f4xx.h"` | The STM32F4xx_DFP pack is not installed, or the RTE is not resolved. |
-| HardFault on the first MP3 | Stack size not set (section 3). |
+| HardFault on the first MP3 | Stack size is not 0x6000: a startup file was replaced, e.g. by a µVision config-file update (section 3). |
 | `#error "Unknown compiler"` in cmsis_compiler.h | ARM Compiler 5 is selected. Switch to version 6. |

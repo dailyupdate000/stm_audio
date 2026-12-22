@@ -16,6 +16,8 @@
 # Vendored third-party code: keep byte for byte as released
 firmware/stm32/third_party/** -text
 docs/vendor/**                -text
+# Keil RTE config files: pack 2.17.1 copies (CRLF), only Stack_Size edited
+keil/RTE/**                   -text
 
 # Binary
 *.wav    binary

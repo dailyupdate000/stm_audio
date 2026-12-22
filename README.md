@@ -68,7 +68,7 @@ firmware is one Keil project: the module needs no firmware of its own.
 |---|---|
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each version, and since the last one |
 | [docs/user_manual.md](docs/user_manual.md) | use the device: buttons, practice, settings, `config.ini` |
-| [docs/keil_setup.md](docs/keil_setup.md) | build and flash with Keil (**includes one required step: the stack size**) |
+| [docs/keil_setup.md](docs/keil_setup.md) | build and flash with Keil (stack size already set in the committed startup files) |
 | [docs/offline_setup.md](docs/offline_setup.md) | prepare a PC with no internet (checked on a clean setup, see its section 7) |
 | [docs/architecture.md](docs/architecture.md) | understand the firmware structure, timing and memory |
 | [docs/usb_drive.md](docs/usb_drive.md) | the USB drive: STM32 OTG_FS registers, enumeration, Bulk-Only / SCSI, card hand-over, PCB and Discovery wiring, debugging; page references into the standards in `docs/datasheets/` |
@@ -93,7 +93,7 @@ firmware is one Keil project: the module needs no firmware of its own.
 powershell -ExecutionPolicy Bypass -File tests\host\build.ps1
 # 2. Firmware compile check, no Keil needed
 powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1
-# 3. Keil: open keil\AudioBuddy.uvprojx, set Stack_Size = 0x6000 once (docs/keil_setup.md), F7
+# 3. Keil: open keil\AudioBuddy.uvprojx, pick the target, F7 (docs/keil_setup.md)
 # 4. Bluetooth module: nothing to build; the STM32 configures it (docs/bt_module.md)
 ```
 

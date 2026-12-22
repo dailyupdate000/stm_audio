@@ -15,8 +15,8 @@
 ; NEVER mark a DMA buffer AB_CCM: DMA1/DMA2 cannot access CCM.
 ;
 ; The STACK section comes from the RTE startup file
-; (RTE/Device/STM32F429VITx/startup_stm32f429xx.s). Set Stack_Size there to
-; 0x6000 (24 KB): minimp3 needs ~16.7 KB in mp3dec_decode_frame. The section
+; (RTE/Device/STM32F429VITx/startup_stm32f429xx.s, committed with Stack_Size =
+; 0x6000 = 24 KB): minimp3 needs ~16.7 KB in mp3dec_decode_frame. The section
 ; is NOINIT, so the C library zeroes only the AB_CCM variables, not the stack.
 ;
 ; Budget at the time of writing (see docs/architecture.md, "Memory"):

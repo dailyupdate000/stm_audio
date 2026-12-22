@@ -41,5 +41,15 @@ foreach ($s in $srcs) {
     elseif ($text) { $warn++; Write-Host "WARN $($s.Name)"; Write-Host $text }
     else { Write-Host "ok   $($s.Name)" }
 }
+# The Keil startup file of this board (committed in keil/RTE/Device/) must
+# give a 24 KB stack: minimp3 needs ~16.7 KB, the worst chain ~19 KB. The
+# pack default is 0x400, which hard-faults on the first MP3 frame.
+$dev = if ($Discovery) { 'STM32F407VGTx\startup_stm32f407xx.s' } else { 'STM32F429VITx\startup_stm32f429xx.s' }
+$startup = Join-Path $root "keil\RTE\Device\$dev"
+if (-not (Test-Path $startup)) { $fail++; Write-Host "FAIL $startup is missing (docs/keil_setup.md section 3)" }
+elseif (-not (Select-String -Path $startup -Pattern '^Stack_Size\s+EQU\s+0x0*6000\b' -Quiet)) {
+    $fail++; Write-Host "FAIL $startup`: Stack_Size is not 0x6000 (docs/keil_setup.md section 3)" }
+else { Write-Host "ok   Stack_Size 0x6000 in keil\RTE\Device\$dev" }
+
 Write-Host "`n$mcu, BOARD_DISCOVERY=$([int]$Discovery.IsPresent): $($srcs.Count) files, $fail failed, $warn with warnings"
 if ($fail) { exit 1 }

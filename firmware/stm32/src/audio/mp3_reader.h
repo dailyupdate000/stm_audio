@@ -6,7 +6,7 @@
  *
  * Needs about 16.7 KB of STACK inside mp3dec_decode_frame (minimp3 scratch,
  * measured with clang -Wframe-larger-than). Worst chain incl. callers and an
- * ISR is about 19 KB, so the startup file sets Stack_Size = 0x6000 (24 KB,
+ * ISR is about 19 KB, so the startup files (committed in keil/RTE/Device/) set Stack_Size = 0x6000 (24 KB,
  * placed in CCM by keil/AudioBuddy.sct). See docs/keil_setup.md.
  */
 #ifndef MP3_READER_H
