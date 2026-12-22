@@ -14,7 +14,9 @@ committed so that nobody has to set the stack size by hand.
 
 Why 0x6000, and what to do if µVision offers to update these files:
 [`docs/keil_setup.md`, section 3](../../docs/keil_setup.md#3-stack-size-0x6000-already-set-nothing-to-do).
-`tests/target/compile_check.ps1` checks the value.
+The scatter files make the link fail if the stack is smaller
+(`ScatterAssert` on region `RW_STACK`), `tests/target/compile_check.ps1`
+checks the value, and the firmware prints the linked size at boot.
 
 `system_stm32f4xx.c` is not used for the clock setup (`sys/clock.c` sets the
 PLL itself), but the startup code calls its `SystemInit()`.

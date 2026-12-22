@@ -7,6 +7,13 @@
 ;   SRAM   0x20000000  128 KB  .data/.bss, heap, ALL DMA buffers
 ;   CCM    0x10000000  64 KB   stack + AB_CCM data (CPU only, NOT reachable by DMA)
 ;
+; CCM is split into two execution regions so the linker can check the stack
+; on its own: RW_IRAM2 (AB_CCM data) and RW_STACK (the startup file's STACK
+; area). The ScatterAssert lines at the end make the build FAIL if the stack
+; is smaller than 0x6000 (e.g. a startup file replaced by the pack's 0x400
+; copy) or if data + stack no longer fit in the 64 KB CCM. sys/stackcheck.c
+; prints the linked size at boot from Image$$RW_STACK$$ZI$$Base/Limit.
+;
 ; AB_CCM (port/platform.h) puts a variable in section ".bss.ccmram".
 ; NEVER mark a DMA buffer AB_CCM: DMA1/DMA2 cannot access CCM.
 ;
@@ -32,8 +39,18 @@ LR_IROM1 0x08000000 0x00100000  {
   RW_IRAM1 0x20000000 0x00020000  {
     .ANY (+RW +ZI)
   }
-  RW_IRAM2 0x10000000 0x00010000  {
+  RW_IRAM2 0x10000000 0x00010000  {   ; CCM, part 1: AB_CCM data
     *(.bss.ccmram)
-    *(STACK)
   }
+  RW_STACK +0  {                      ; CCM, part 2: the stack, right after part 1
+    *(STACK)                          ; AREA STACK of the startup file
+  }
+
+  ; Checked by armlink after the link; a false expression is a link ERROR
+  ; (armlink User Guide 100070_0611, 8.6.4 ScatterAssert, p. 8-188).
+  ; ImageLength = Image$$RW_STACK$$Length + Image$$RW_STACK$$ZI$$Length, so it
+  ; includes the (zero-init / NOINIT) stack; ImageLimit = base + both lengths
+  ; (table 8-2, p. 8-187).
+  ScatterAssert(ImageLength(RW_STACK) >= 0x6000)    ; Stack_Size 0x6000 in keil/RTE/Device/.../startup_*.s
+  ScatterAssert(ImageLimit(RW_STACK) <= 0x10010000) ; data + stack still inside the 64 KB CCM
 }

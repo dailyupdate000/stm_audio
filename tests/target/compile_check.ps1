@@ -50,6 +50,11 @@ if (-not (Test-Path $startup)) { $fail++; Write-Host "FAIL $startup is missing (
 elseif (-not (Select-String -Path $startup -Pattern '^Stack_Size\s+EQU\s+0x0*6000\b' -Quiet)) {
     $fail++; Write-Host "FAIL $startup`: Stack_Size is not 0x6000 (docs/keil_setup.md section 3)" }
 else { Write-Host "ok   Stack_Size 0x6000 in keil\RTE\Device\$dev" }
+# ...and the board's scatter file must still make armlink check it (link error if < 0x6000)
+$sct = Join-Path $root ("keil\" + $(if ($Discovery) { 'AudioBuddy_F407.sct' } else { 'AudioBuddy_F429.sct' }))
+if (-not (Select-String -Path $sct -Pattern '^\s*ScatterAssert\(ImageLength\(RW_STACK\)\s*>=\s*0x6000\)' -Quiet)) {
+    $fail++; Write-Host "FAIL $sct`: the ScatterAssert on RW_STACK (>= 0x6000) is missing" }
+else { Write-Host "ok   ScatterAssert(ImageLength(RW_STACK) >= 0x6000) in $(Split-Path $sct -Leaf)" }
 
 Write-Host "`n$mcu, BOARD_DISCOVERY=$([int]$Discovery.IsPresent): $($srcs.Count) files, $fail failed, $warn with warnings"
 if ($fail) { exit 1 }

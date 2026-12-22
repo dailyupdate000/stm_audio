@@ -20,7 +20,8 @@
   /* Core Coupled Memory: 64 KB, zero wait state, NOT reachable by DMA.
    * Use it for large DSP work buffers only (never for I2S/SPI DMA buffers).
    * The ".bss." prefix makes armclang treat it as zero-initialised data;
-   * keil/AudioBuddy.sct places .bss.ccmram in RW_IRAM2 (0x10000000). */
+   * keil/AudioBuddy_F429.sct / _F407.sct place .bss.ccmram in RW_IRAM2
+   * (0x10000000); the stack follows in RW_STACK. */
   #define AB_CCM  __attribute__((section(".bss.ccmram")))
   #define AB_FAST                   /* per-function optimisation is set in Keil per file */
   #include "cmsis_compiler.h"

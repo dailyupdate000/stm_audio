@@ -95,7 +95,7 @@ UART open (115200) the whole time.
 
 | # | Step | Pass when |
 |---|---|---|
-| 1 | Power, SWD, flash | Keil downloads (target AudioBuddy_PCB for the STM32F429 board, Discovery for the STM32F407G-DISC1); UART shows `AudioBuddy v2.0 (Audio Buddy PCB, STM32F429VIT6) - type 'help'` (Discovery: `(STM32F407G-DISC1, STM32F407VGT6)`) |
+| 1 | Power, SWD, flash | Keil downloads (target AudioBuddy_PCB for the STM32F429 board, Discovery for the STM32F407G-DISC1); UART shows `I stack: 0x6000 bytes in CCM, ok (needs 0x6000)` and `AudioBuddy v2.0 (Audio Buddy PCB, STM32F429VIT6) - type 'help'` (Discovery: `(STM32F407G-DISC1, STM32F407VGT6)`) |
 | 2 | Clocks | the boot log says `core 168000000 Hz`; `time` advances in real seconds |
 | 3 | I2C | `i2c` lists 0x1A (WM8960) and 0x3C (OLED) |
 | 4 | Display | the start screen is shown; no garbage at the left edge (SH1106 vs SSD1306 offset) |

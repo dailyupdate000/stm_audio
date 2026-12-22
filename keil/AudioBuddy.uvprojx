@@ -214,6 +214,11 @@
               <FilePath>..\firmware\stm32\src\sys\gpio.c</FilePath>
             </File>
             <File>
+              <FileName>stackcheck.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\sys\stackcheck.c</FilePath>
+            </File>
+            <File>
               <FileName>systime.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\sys\systime.c</FilePath>
@@ -697,6 +702,11 @@
               <FileName>gpio.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\sys\gpio.c</FilePath>
+            </File>
+            <File>
+              <FileName>stackcheck.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\sys\stackcheck.c</FilePath>
             </File>
             <File>
               <FileName>systime.c</FileName>

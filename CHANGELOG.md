@@ -126,6 +126,11 @@ compile check for both boards.
     files (`keil/RTE/Device/<device>/`, pack 2.17.1 copies) are committed
     with Stack_Size = 0x6000 and listed in the project's RTE section; the
     compile check fails if either goes back to another value.
+  * Stack check at link time: the stack has its own CCM region `RW_STACK` in
+    both scatter files, and `ScatterAssert(ImageLength(RW_STACK) >= 0x6000)`
+    makes the Keil link fail if a startup file ever comes back with a
+    smaller stack (a second assert keeps data + stack inside the 64 KB CCM).
+    New `sys/stackcheck.c` prints the linked stack size at boot.
   * CMSIS: ST's `stm32f429xx.h` added, the same v2.6.12 release as the
     vendored `stm32f407xx.h`.
   * compile check: the PCB build uses `-DSTM32F429xx`.

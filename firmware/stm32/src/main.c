@@ -27,6 +27,7 @@
 #include "board.h"
 #include "app.h"
 #include "debug.h"
+#include "stackcheck.h"
 
 int main(void)
 {
@@ -34,6 +35,7 @@ int main(void)
     /* SystemCoreClock is set by clock_init() to SYSCLK_HZ (168 MHz), so this
      * line also confirms the PLL setup ran. */
     LOGI("main", "boot, core %lu Hz", (unsigned long)SystemCoreClock);
+    stackcheck_report();        /* "stack 0x6000 bytes in CCM, ok": see sys/stackcheck.h */
     app_init();
     /* HINT: never put a long blocking call here or inside app_loop(): the
      *       audio output FIFO drains in tens of ms and underruns are audible. */

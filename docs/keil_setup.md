@@ -61,10 +61,19 @@ stack, and the worst call chain, including an interrupt, is about 19 KB.
 The scatter file puts the stack in the 64 KB CCM RAM, so it costs no normal
 SRAM.
 
-To check it: open the startup file, click the *Configuration Wizard* tab
-at the bottom of the editor; *Stack Configuration → Stack Size* shows
-`0x00006000`. `tests/target/compile_check.ps1` also fails if either file goes
-back to another value.
+Three checks make sure it stays that way; none needs Keil to be opened by
+hand:
+
+| Check | When | What happens if the stack is not 0x6000 |
+|---|---|---|
+| `ScatterAssert(ImageLength(RW_STACK) >= 0x6000)` in both scatter files. The stack has its own CCM execution region `RW_STACK`, so armlink can measure it (armlink User Guide 100070_0611, 8.6.4, p. 8-188) | every Keil build, at link time | **the build fails** with an error from armlink about the failed `ScatterAssert`; no image is made |
+| `tests/target/compile_check.ps1` | when you run it | it reports FAIL for the startup file (and for a scatter file without the assert) |
+| `sys/stackcheck.c` | at every boot | the debug UART prints `[    0.0xx] I stack: 0x6000 bytes in CCM, ok (needs 0x6000)` (an E line instead if it were smaller) |
+
+A second `ScatterAssert` checks that the CCM data plus the stack still fit
+in the 64 KB CCM. (You can still look by hand: open the startup file and
+click the *Configuration Wizard* tab; *Stack Configuration → Stack Size*
+shows `0x00006000`.)
 
 If µVision ever offers to **update** these configuration files (it does
 that after a pack update), the new copy comes with 0x400 again. Either
@@ -176,7 +185,9 @@ and warnings on a PC without Keil. See [testing.md](testing.md).
 | `L6406E: No space in execution regions ... RW_IRAM1` | Static SRAM grew past 192 KB (PCB) or 128 KB (Discovery). Look at "Image component sizes" in the map file and move CPU-only buffers to `AB_CCM` (not DMA buffers!). |
 | `#error "Audio Buddy PCB needs the STM32F429xx define"` (or the Discovery one) | The target's device define does not match its board. Run `tools/keil/gen_keil_project.py` again, or fix *Options → C/C++ → Define*. |
 | Flash download fails or erases the wrong size | The target's device or flash algorithm does not match the chip on the board: AudioBuddy_PCB is for the STM32F429VIT6, Discovery for the STM32F407VGT6. |
-| `L6406E ... RW_IRAM2` | CCM full: the stack plus `AB_CCM` data exceed 64 KB. |
+| `L6406E ... RW_IRAM2` | CCM full: the `AB_CCM` data exceed 64 KB. |
+| A failed `ScatterAssert(ImageLength(RW_STACK) >= 0x6000)` | The startup file's stack is smaller than 0x6000, usually because µVision replaced `keil/RTE/Device/.../startup_*.s` with the pack copy. Set *Stack Size* back to `0x6000` (section 3). |
+| A failed `ScatterAssert(ImageLimit(RW_STACK) <= 0x10010000)` | CCM full: `AB_CCM` data plus the 24 KB stack exceed 64 KB. Move a CPU-only buffer from `AB_CCM` to normal SRAM (the PCB has ~65 KB free there). |
 | `L6218E: Undefined symbol SystemInit` | The RTE component Device:Startup is missing. Re-select it in *Manage Run-Time Environment*. |
 | `cannot open source input file "stm32f4xx.h"` | The STM32F4xx_DFP pack is not installed, or the RTE is not resolved. |
 | HardFault on the first MP3 | Stack size is not 0x6000: a startup file was replaced, e.g. by a µVision config-file update (section 3). |
