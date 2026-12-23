@@ -82,6 +82,7 @@
 #include "i2s_audio.h"
 #include "board.h"
 #include "clock.h"
+#include "testpoint.h"
 #include <string.h>
 
 #define BUF_SAMPLES (I2S_HALF_FRAMES * 2u * 2u)       /* two halves, stereo / 两半，立体声 */
@@ -178,11 +179,17 @@ static void pins_init(void)
 static void half_done(I2S_HandleTypeDef *hi2s, uint32_t offset)
 {
     i2s_port_t p = (i2s_port_t)(hi2s - s_hi2s);
+    /* Scope TP1 (AB_TESTPOINTS=1): high while the codec port refills; pulse
+     * width = refill time, pulse spacing = half-buffer period.
+     * 示波器 TP1（AB_TESTPOINTS=1）：编解码器端口补充数据期间为高电平；
+     * 脉冲宽度 = 补充耗时，脉冲间距 = 半缓冲区周期。 */
+    if (p == I2S_PORT_CODEC) TP1_HIGH();
     /* TX first: a late TX refill is audible, a late RX only delays the
      * recording a little.
      * 先处理 TX：TX 补充数据迟了会听得出来，RX 迟了只会让录音稍有延迟。 */
     i2s_tx_fill(p, s_tx[p] + offset, I2S_HALF_FRAMES);
     i2s_rx_data(p, s_rx[p] + offset, I2S_HALF_FRAMES);
+    if (p == I2S_PORT_CODEC) TP1_LOW();
 }
 static void cb_half(I2S_HandleTypeDef *hi2s) { half_done(hi2s, 0u); }                       /* 1st half / 前半部分 */
 static void cb_full(I2S_HandleTypeDef *hi2s) { half_done(hi2s, I2S_HALF_FRAMES * 2u); }     /* 2nd half / 后半部分 */

@@ -121,6 +121,7 @@ Options:
 | `-Discovery` | STM32F407G-DISC1 build (STM32F407VGT6) instead of the PCB (STM32F429VIT6) |
 | `-Only a.c,b.c` | compile only these firmware files: quick check after editing a few files (no HAL, no link step) |
 | `-Out <dir>` | folder for the `.o` files (default `build\compile_check`, or `build\compile_check_disco` with `-Discovery`), e.g. to run both boards at the same time |
+| `-Define <name=value>` | extra defines, e.g. `-Define AB_TESTPOINTS=1` to build with the [scope test points](testpoints.md) on |
 | `-Cmsis <dir>` | use another folder holding all CMSIS headers instead of `firmware/stm32/third_party/cmsis` |
 
 The compiler messages are captured even when the script's output is
@@ -130,6 +131,10 @@ redirected (`*> file`, `| ...`), so warnings are not lost in a log.
 
 Do it in this order. Each step needs only the previous ones. Keep the debug
 UART open (115200) the whole time.
+
+For timing questions (clicks, crackle, USB disturbing audio) build with the
+scope test points on: TP1 shows each audio refill, TP2 the USB interrupt.
+Pins, scope settings and what the readings mean: [testpoints.md](testpoints.md).
 
 The drivers now run on the STM32Cube HAL ([design decision D6](design_decisions.md#d6-drivers-on-the-stm32cube-hal)),
 and that version has not run on a board yet. Look at these first:

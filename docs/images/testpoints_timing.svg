@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif" font-size="13">
+  <title>Scope test points: TP1 audio refill, TP2 USB interrupt / 示波器测试点：TP1 音频补充，TP2 USB 中断</title>
+  <rect width="900" height="430" fill="#ffffff"/>
+  <text x="20" y="28" font-size="17" font-weight="bold" fill="#222">Scope test points at 44.1 kHz / 44.1 kHz 时的示波器测试点</text>
+  <text x="20" y="48" fill="#555">not to scale: the TP1 pulses are drawn wider than they are / 未按比例：TP1 脉冲画得比实际宽</text>
+
+  <!-- grid -->
+  <g stroke="#e4e4e4">
+    <line x1="150" y1="70" x2="150" y2="330"/><line x1="300" y1="70" x2="300" y2="330"/>
+    <line x1="450" y1="70" x2="450" y2="330"/><line x1="600" y1="70" x2="600" y2="330"/>
+    <line x1="750" y1="70" x2="750" y2="330"/>
+  </g>
+
+  <!-- word clock (dense) -->
+  <text x="20" y="98" fill="#666" font-weight="bold">PB12 WS</text>
+  <text x="20" y="113" fill="#666">word clock / 字时钟</text>
+  <path fill="none" stroke="#888" stroke-width="1.2"
+    d="M150,105 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14 h4 v-14 h4 v14"/>
+  <text x="760" y="98" fill="#888">44.1 kHz</text>
+
+  <!-- TP1 -->
+  <text x="20" y="168" fill="#c0392b" font-weight="bold">TP1 (ch 1)</text>
+  <text x="20" y="183" fill="#c0392b">audio refill / 音频补充</text>
+  <path fill="none" stroke="#c0392b" stroke-width="2.2"
+    d="M150,185 h40 v-40 h18 v40 h232 v-40 h18 v40 h232 v-40 h18 v40 h52"/>
+  <!-- width -->
+  <line x1="190" y1="135" x2="208" y2="135" stroke="#c0392b" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="212" y="133" fill="#c0392b">w = refill time / 补充耗时</text>
+  <!-- period -->
+  <line x1="190" y1="200" x2="440" y2="200" stroke="#333" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="160" y="216" fill="#333">T = 240 frames / 帧 ÷ 44.1 kHz = 5.44 ms</text>
+  <!-- margin -->
+  <line x1="208" y1="232" x2="440" y2="232" stroke="#27ae60" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="215" y="248" fill="#27ae60">margin / 余量 = T − w</text>
+
+  <!-- TP2 -->
+  <text x="20" y="290" fill="#2471a3" font-weight="bold">TP2 (ch 2)</text>
+  <text x="20" y="305" fill="#2471a3">USB interrupt / USB 中断</text>
+  <path fill="none" stroke="#2471a3" stroke-width="2.2"
+    d="M150,310 h80 v-30 h6 v30 h70 v-30 h6 v30 h96 v-30 h56 v30 h104 v-30 h6 v30 h90 v-30 h6 v30 h70 v-30 h6 v30 h54"/>
+  <!-- annotation: TP1 inside TP2 -->
+  <rect x="434" y="140" width="38" height="178" fill="none" stroke="#7d3c98" stroke-dasharray="5,4"/>
+  <text x="20" y="345" fill="#7d3c98">Dashed box: TP1 rises while TP2 is high. Audio (priority 1) pre-empts USB (priority 6): normal, TP2 just lasts longer.</text>
+  <text x="20" y="362" fill="#7d3c98">虚线框：TP2 为高时 TP1 上升。音频（优先级 1）抢占 USB（优先级 6）：正常现象，TP2 只是变长。</text>
+  
+  <text x="20" y="397" fill="#333">Trigger: ch 1 rising edge, ~1.6 V. Start at 1 ms/div, then zoom into one TP1 pulse (10–50 µs/div) to read w.</text>
+  <text x="20" y="417" fill="#333">触发：通道 1 上升沿，约 1.6 V。先用 1 ms/div，再放大到一个 TP1 脉冲（10–50 µs/div）读取 w。</text>
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,2 L10,5 L0,8 z" fill="#333"/>
+    </marker>
+  </defs>
+</svg>

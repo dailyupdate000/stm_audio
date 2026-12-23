@@ -21,16 +21,18 @@
 #          [-Only a.c,b.c] [-Out <dir>]
 #   -Only        compile only these firmware files (no HAL, no link step)
 #   -Out         folder for the .o files (default build\compile_check[_disco])
+#   -Define      extra defines, e.g. -Define AB_TESTPOINTS=1 (scope test points)
 #   (no switch)  Audio Buddy PCB:   STM32F429VIT6, -DSTM32F429xx -DBOARD_DISCOVERY=0
 #   -Discovery   STM32F407G-DISC1:  STM32F407VGT6, -DSTM32F407xx -DBOARD_DISCOVERY=1
 # Same MCU per board as the two Keil targets (tools/keil/gen_keil_project.py).
 # 用法：见上面的命令行。
 #   -Only        只编译这些固件文件（不编译 HAL，不做链接检查）
 #   -Out         .o 文件的输出文件夹（默认 build\compile_check[_disco]）
+#   -Define      额外的宏定义，例如 -Define AB_TESTPOINTS=1（示波器测试点）
 #   （不加开关）  Audio Buddy PCB：  STM32F429VIT6，-DSTM32F429xx -DBOARD_DISCOVERY=0
 #   -Discovery    STM32F407G-DISC1：STM32F407VGT6，-DSTM32F407xx -DBOARD_DISCOVERY=1
 # 每块板子使用的 MCU 与两个 Keil 目标相同（tools/keil/gen_keil_project.py）。
-param([string]$Cmsis = '', [switch]$Discovery, [string[]]$Only = @(), [string]$Out = '')
+param([string]$Cmsis = '', [switch]$Discovery, [string[]]$Only = @(), [string]$Out = '', [string[]]$Define = @())
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $fw = Join-Path $root 'firmware\stm32'
@@ -47,6 +49,7 @@ $flags = @('-target', 'arm-linux-musleabihf', '-mcpu=cortex_m4', '-mthumb', '-mf
            '-std=c11', '-O2', '-c', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers',
            '-ffreestanding', '-ffunction-sections', '-fdata-sections',
            "-D$mcu", '-DUSE_HAL_DRIVER', '-DHSE_VALUE=8000000', "-DBOARD_DISCOVERY=$([int]$Discovery.IsPresent)")
+$flags += @($Define | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { "-D$($_.Trim())" })
 # Same defines as the Keil targets (USE_HAL_DRIVER HSE_VALUE=8000000). One
 # section per function / object, like armclang, so the link step can drop
 # what is not used the way armlink does.
@@ -134,5 +137,6 @@ if (-not $Only.Count -and -not $fail) {
     if ($LASTEXITCODE -ne 0) { $fail++ }
 }
 
-Write-Host "`n$mcu, BOARD_DISCOVERY=$([int]$Discovery.IsPresent): $($srcs.Count) files, $fail failed, $warn with warnings"
+$extra = if ($Define.Count) { ' ' + ($Define -join ' ') } else { '' }
+Write-Host "`n$mcu, BOARD_DISCOVERY=$([int]$Discovery.IsPresent)$($extra): $($srcs.Count) files, $fail failed, $warn with warnings"
 if ($fail) { exit 1 }

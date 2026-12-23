@@ -186,6 +186,14 @@
 /* 必须置于空闲状态的板载器件 */
 #define PIN_CS43L22_RESET   GPIOD, 4    /* drive LOW: on-board DAC off I2S3 / 驱动为低：让板载 DAC 脱离 I2S3 */
 #define PIN_LIS3DSH_CS      GPIOE, 3    /* drive HIGH: accelerometer off SPI1 / 驱动为高：让加速度计脱离 SPI1 */
+/* Scope test points (sys/testpoint.h, docs/testpoints.md): both on header P1,
+ * no on-board use (MB997 E01 schematic: only the MCU and P1 connect to them).
+ * 示波器测试点（sys/testpoint.h，docs/testpoints.zh-CN.md）：都在插针 P1 上，
+ * 板上没有其他用途（MB997 E01 原理图：只连到 MCU 和 P1）。 */
+#define PIN_TP1             GPIOE, 13   /* MCU pin 44 */
+#define PIN_TP2             GPIOE, 14   /* MCU pin 45 */
+#define TP1_WHERE           "PE13 (P1)"
+#define TP2_WHERE           "PE14 (P1)"
 #else
 /* ===== Custom Audio Buddy PCB ============================================ */
 /* 自制 Audio Buddy PCB */
@@ -229,6 +237,27 @@
 #define PIN_TC_EN           GPIOD, 6    /* U10 TUSB320 EN_N, internal pull-up: low = chip on (DRP), high = Rd only / U10 TUSB320 EN_N，内部上拉：低电平 = 芯片工作（DRP），高电平 = 仅 Rd */
 #define PIN_TC_ID           GPIOD, 7    /* U10 TUSB320 ID (open drain), 200k pull-up: low = we are the host (DFP) / U10 TUSB320 ID（开漏），200k 上拉：低电平 = 我们是主机（DFP） */
 #define TUSB320_ADDR        0x60u       /* ADDR pin to GND (TUSB320 datasheet pin table, p. 4) / ADDR 引脚接 GND（TUSB320 数据手册引脚表，p. 4） */
+/* Scope test points (sys/testpoint.h, docs/testpoints.md). TP1 = PB3, the SWO
+ * line, reachable on J1 pin 6 (netlist: SWO = U1.89(PB3), J1.6); while the test
+ * points are on, SWO trace cannot be used (SWD debugging still works: it uses
+ * PA13/PA14). TP2 = PE13: unused, no pad; probe IC pin 44 or solder a wire.
+ * 示波器测试点（sys/testpoint.h，docs/testpoints.zh-CN.md）。TP1 = PB3，即 SWO
+ * 线，可在 J1 第 6 脚测量（网表：SWO = U1.89(PB3)，J1.6）；测试点打开时不能使用
+ * SWO 跟踪（SWD 调试仍可用：它用的是 PA13/PA14）。TP2 = PE13：未使用，没有焊盘；
+ * 直接测芯片第 44 脚，或焊一根细导线。 */
+#define PIN_TP1             GPIOB, 3    /* MCU pin 89, J1.6 */
+#define PIN_TP2             GPIOE, 13   /* MCU pin 44 */
+#define TP1_WHERE           "PB3 (J1 pin 6)"
+#define TP2_WHERE           "PE13 (IC pin 44)"
+#endif
+
+/* ---------------- Scope test points -------------------------------------- */
+/* 1 = TP1/TP2 driven (sys/testpoint.h). Default 0: no code, pins untouched.
+ * Set it in Keil (Options for Target -> C/C++ -> Define: AB_TESTPOINTS=1) or here.
+ * 示波器测试点。1 = 驱动 TP1/TP2（sys/testpoint.h）。默认 0：不产生代码，不动引脚。
+ * 可在 Keil 中设置（Options for Target -> C/C++ -> Define：AB_TESTPOINTS=1）或在此处修改。 */
+#ifndef AB_TESTPOINTS
+#define AB_TESTPOINTS       0
 #endif
 
 /* ---------------- Battery ------------------------------------------------ */

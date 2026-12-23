@@ -52,6 +52,7 @@
 #include "clock.h"
 #include "systime.h"
 #include "debug.h"
+#include "testpoint.h"
 
 #if BOARD_DISCOVERY
 /* Push-pull output, no pull, medium speed (what the old gpio_out() set).
@@ -91,6 +92,7 @@ void board_init(void)
     __HAL_RCC_GPIOD_CLK_ENABLE();
     __HAL_RCC_GPIOE_CLK_ENABLE();
     __HAL_RCC_GPIOH_CLK_ENABLE();
+    testpoint_init();           /* scope test points, only with AB_TESTPOINTS=1 / 示波器测试点，仅在 AB_TESTPOINTS=1 时 */
 
     /* SD card-detect switch (low = card present): pull-up set here, long before
      * the first sd_present() call, so the pin never reads floating.
@@ -115,14 +117,17 @@ void board_init(void)
     park_out(AB_GPIO_PORT(PIN_LIS3DSH_CS), AB_GPIO_MASK(PIN_LIS3DSH_CS), GPIO_PIN_SET);   /* CS high = LIS3DSH ignores SPI1 (SD card bus) / CS 高 = LIS3DSH 忽略 SPI1（SD 卡总线） */
     /* USB device mode on CN5: the board's own VBUS power switch must stay
      * off, or it would drive 5 V into the computer's port and make VBUS
-     * (PA9) read "cable present" all the time. Sources (docs/datasheets/):
-     * MB997 E01 schematic sheet 6: PC0 = OTG_FS_PowerSwitchOn -> U6 EN;
-     * STMPS2141 datasheet table 1: the STMPS2141 enable is active low.
+     * (PA9) read "cable present" all the time. Sources: MB997 E01 schematic
+     * sheet 6 (from st.com, see docs/datasheets/README.md): PC0 =
+     * OTG_FS_PowerSwitchOn -> U6 EN; STMPS2141 datasheet table 1
+     * (docs/datasheets/): the STMPS2141 enable is active low.
      * CN5 上的 USB 设备模式：板子自己的 VBUS 电源开关必须保持关闭，否则它会向电脑端口
-     * 输出 5 V，并使 VBUS（PA9）一直读成"有线缆"。来源（docs/datasheets/）：
-     * MB997 E01 原理图第 6 页：PC0 = OTG_FS_PowerSwitchOn -> U6 EN；
-     * STMPS2141 数据手册 table 1：STMPS2141 的使能为低电平有效。 */
+     * 输出 5 V，并使 VBUS（PA9）一直读成"有线缆"。来源：MB997 E01 原理图第 6 页
+     * （从 st.com 获取，见 docs/datasheets/README.zh-CN.md）：PC0 =
+     * OTG_FS_PowerSwitchOn -> U6 EN；STMPS2141 数据手册 table 1
+     * （docs/datasheets/）：STMPS2141 的使能为低电平有效。 */
     park_out(AB_GPIO_PORT(PIN_OTG_VBUS_SW), AB_GPIO_MASK(PIN_OTG_VBUS_SW), GPIO_PIN_SET);
 #endif
     debug_init();
+    testpoint_report();         /* boot log: "test points on: TP1 ..." (only with AB_TESTPOINTS=1) / 启动日志："test points on: TP1 ..."（仅在 AB_TESTPOINTS=1 时） */
 }

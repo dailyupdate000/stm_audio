@@ -119,6 +119,7 @@
 #include "platform.h"                   /* AB_CCM */
 #include "systime.h"
 #include "debug.h"
+#include "testpoint.h"
 #include <string.h>
 
 /* FIFO RAM split, in 32-bit words (total 320 = 1.25 KB). Rules from RM0090
@@ -601,8 +602,10 @@ void HAL_PCD_DisconnectCallback(PCD_HandleTypeDef *hpcd) { (void)hpcd; }
  * 每次调用都很短（一个 RX FIFO 条目、几次 64 字节拷贝），因此不会延误音频。 */
 void OTG_FS_IRQHandler(void)
 {
+    TP2_HIGH();     /* scope TP2 (AB_TESTPOINTS=1): high while this interrupt runs / 示波器 TP2（AB_TESTPOINTS=1）：本中断运行期间为高电平 */
     if (USB_GetMode(USB_OTG_FS) == USB_OTG_MODE_HOST) HAL_HCD_IRQHandler(&usb_core.hcd);
     else HAL_PCD_IRQHandler(&usb_core.pcd);
+    TP2_LOW();
 }
 
 /* ------------------------------------------------------------ power up/down */

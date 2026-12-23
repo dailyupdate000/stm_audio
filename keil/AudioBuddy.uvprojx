@@ -218,6 +218,11 @@
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\sys\systime.c</FilePath>
             </File>
+            <File>
+              <FileName>testpoint.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\sys\testpoint.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -852,6 +857,11 @@
               <FileName>systime.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\stm32\src\sys\systime.c</FilePath>
+            </File>
+            <File>
+              <FileName>testpoint.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\stm32\src\sys\testpoint.c</FilePath>
             </File>
           </Files>
         </Group>

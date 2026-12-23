@@ -95,6 +95,7 @@ STM32F407xx, BOARD_DISCOVERY=1: 50 files, 0 failed, 0 with warnings
 | `-Discovery` | 构建 STM32F407G-DISC1 版本（STM32F407VGT6），而不是 PCB 版本（STM32F429VIT6） |
 | `-Only a.c,b.c` | 只编译这些固件文件：修改少数文件后做快速检查（不编译 HAL，不做链接检查） |
 | `-Out <dir>` | `.o` 文件的输出文件夹（默认 `build\compile_check`，使用 `-Discovery` 时为 `build\compile_check_disco`），例如可同时检查两块板子 |
+| `-Define <name=value>` | 额外的宏定义，例如 `-Define AB_TESTPOINTS=1`：打开[示波器测试点](testpoints.zh-CN.md)进行编译 |
 | `-Cmsis <dir>` | 改用另一个包含全部 CMSIS 头文件的文件夹，而不是 `firmware/stm32/third_party/cmsis` |
 
 即使脚本的输出被重定向（`*> 文件`、`| ...`），编译器消息也会被捕获，因此警告不会在日志中丢失。
@@ -102,6 +103,8 @@ STM32F407xx, BOARD_DISCOVERY=1: 50 files, 0 failed, 0 with warnings
 ## <a id="3-on-hardware-bring-up-checklist"></a>3. 硬件实测：上电调试检查清单
 
 请按此顺序进行。每一步只依赖前面的步骤。全程保持调试 UART 打开（115200）。
+
+遇到时序问题（咔嗒声、噼啪声、USB 干扰音频）时，打开示波器测试点进行编译：TP1 显示每次音频补充，TP2 显示 USB 中断。引脚、示波器设置以及读数的含义见 [testpoints.zh-CN.md](testpoints.zh-CN.md)。
 
 驱动现在基于 STM32Cube HAL（[设计决策 D6](design_decisions.zh-CN.md#d6-drivers-on-the-stm32cube-hal)），而这个版本还没有在板子上运行过。请首先关注：启动日志（第 1 步：没有 `HAL_PCD_Init failed` / `HAL_HCD_Init failed`；第 2 步：`core 168000000 Hz`），**两个** I2S 端口上的音频（第 7 步和第 14–15 步：有线和蓝牙；出现 `E engine: rate ... not supported` 表示音频 PLL 没有锁定），SD 卡读取速度（第 6–8 步：MP3 播放时 `underruns 0`；HAL 版本估算为每个扇区约 330 µs，尚未实测），U盘枚举（第 27 步）以及 USB 键盘（第 28 步：主机模式现在由中断驱动）。
 

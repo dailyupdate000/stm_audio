@@ -76,6 +76,7 @@ Keil 工程中：该模块不需要单独的固件。
 | [docs/practice_features.md](docs/practice_features.zh-CN.md) | 学习功能（字幕、间隙模式、旋律、复习、手机端结果），附图片 |
 | [docs/algorithms.md](docs/algorithms.zh-CN.md) | 理解变速不变调、比较、音高、语调、字幕和复习排程 |
 | [docs/testing.md](docs/testing.zh-CN.md) | 运行测试；硬件调试上电检查清单 |
+| [docs/testpoints.md](docs/testpoints.zh-CN.md) | 示波器测试点 TP1 / TP2：音频补充耗时与余量、USB 中断、引脚和示波器设置 |
 | [docs/troubleshooting.md](docs/troubleshooting.zh-CN.md) | 排除故障 |
 | [docs/bt_module.md](docs/bt_module.zh-CN.md) | 蓝牙模块：接线、AT 命令、耳机按键、**第一块板上需要验证的内容**、调试上电 |
 | [docs/ble_gatt.md](docs/ble_gatt.zh-CN.md) | 编写智能手表或手机应用 |

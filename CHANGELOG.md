@@ -13,6 +13,13 @@ compile check for both boards.
 
 ### New
 
+* **Scope test points.** With `AB_TESTPOINTS=1`, TP1 is high while the codec's
+  audio buffer is refilled and TP2 while the USB interrupt runs, so an
+  oscilloscope shows the refill time, the margin before a click, and whether
+  USB delays audio. PCB: TP1 = PB3 on J1 pin 6, TP2 = PE13; Discovery: PE13 /
+  PE14 on header P1. Off by default (no code, pins untouched); about 350 bytes
+  of flash when on. Compile check option `-Define`. Guide with scope settings
+  and a timing picture → [testpoints.md](docs/testpoints.md)
 * **Chinese documentation.** Every Markdown document now has a full Simplified
   Chinese version next to it (`NAME.zh-CN.md`, 22 files), with an
   English | 简体中文 switch on the first line. Links in the Chinese pages go to

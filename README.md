@@ -79,6 +79,7 @@ firmware is one Keil project: the module needs no firmware of its own.
 | [docs/practice_features.md](docs/practice_features.md) | the learning features (subtitles, gap mode, melody, review, phone results), with pictures |
 | [docs/algorithms.md](docs/algorithms.md) | understand time-stretching, the comparison, pitch, intonation, subtitles and review scheduling |
 | [docs/testing.md](docs/testing.md) | run the tests; hardware bring-up checklist |
+| [docs/testpoints.md](docs/testpoints.md) | oscilloscope test points TP1 / TP2: audio refill time and margin, USB interrupt, pins and scope settings |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | fix a problem |
 | [docs/bt_module.md](docs/bt_module.md) | the Bluetooth module: wiring, AT commands, headset keys, **what to verify on the first board**, bring-up |
 | [docs/ble_gatt.md](docs/ble_gatt.md) | write a smartwatch or phone app |
