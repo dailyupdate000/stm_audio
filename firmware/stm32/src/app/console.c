@@ -335,13 +335,21 @@ void console_exec(char *line)
      * lists it as a RAM saving candidate (print line by line instead)
      * config：静态 1.8 KB 缓冲区（不在栈上）；docs/architecture.md 把它列为可节省 RAM 的
      * 候选项（改为逐行打印） */
-    else if (!strcmp(cmd, "config"))   { static char b[1800]; settings_print(b, sizeof b); debug_write(b, (uint32_t)strlen(b)); }
+    else if (!strcmp(cmd, "config")) {
+        /* One line at a time from a stack buffer: a static 1800-byte buffer
+         * here cost SRAM the HAL handles need on the STM32F407 board.
+         * 每次从栈上缓冲区输出一行：此处原来 1800 字节的静态缓冲区占用了
+         * STM32F407 板上 HAL 句柄所需的 SRAM。 */
+        char line[160];
+        int n;
+        for (unsigned i = 0; (n = settings_print_line(i, line, sizeof line)) >= 0; i++) debug_write(line, (uint32_t)n);
+    }
     /* i2c: probe every valid 7-bit address (0x08..0x77; the rest are
      * reserved). Expect the WM8960 codec (0x1A) and the OLED (0x3C/0x3D).
      * i2c：探测每个有效的 7 位地址（0x08..0x77；其余为保留地址）。
      * 应能看到 WM8960 编解码器（0x1A）和 OLED（0x3C/0x3D）。 */
     else if (!strcmp(cmd, "i2c"))      { for (uint8_t a = 0x08; a < 0x78; a++) if (i2c_probe(a) == 0) debug_printf("  device at 0x%02X\r\n", a); }
-    else if (!strcmp(cmd, "reboot"))   NVIC_SystemReset();
+    else if (!strcmp(cmd, "reboot"))   HAL_NVIC_SystemReset();    /* HAL reset, stm32f4xx_hal_cortex.c / HAL 复位，stm32f4xx_hal_cortex.c */
     else debug_printf("unknown command '%s' - type help\r\n", cmd);
 }
 

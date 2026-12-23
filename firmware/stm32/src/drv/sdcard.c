@@ -7,6 +7,8 @@
  * then 21 MHz (SD default-speed limit is 25 MHz).
  * Supports SDSC v1, SDSC v2 (byte addressing) and SDHC/SDXC (block addressing).
  * Caller: FatFs via diskio.c, main loop only.
+ * Driven through the STM32Cube HAL (stm32f4xx_hal_spi.c, polling calls with
+ * timeouts; stm32f4xx_hal_gpio.c for CS and card detect).
  *
  * SPI-mode protocol in short:
  *   command = 6 bytes: 0x40|cmd, 32-bit arg (MSB first), CRC7<<1|1.
@@ -19,8 +21,8 @@
  * HINT: on a scope, CS must go low around each command and SCK must only run
  * while MOSI idles high (0xFF). If CMD0 never returns 0x01: check CS pin, MISO
  * pull-up and 3.3 V at the card. Random read errors at 21 MHz but not at the
- * slow speed -> long wires / missing series resistors: lower spi_speed(1) to
- * BR=2 (10.5 MHz) as a test.
+ * slow speed -> long wires / missing series resistors: lower SD_SPI_FAST to
+ * SPI_BAUDRATEPRESCALER_8 (10.5 MHz) as a test.
  *
  * sdcard.c —— 参见 sdcard.h
  *
@@ -31,6 +33,8 @@
  * （SD 默认速度上限为 25 MHz）。
  * 支持 SDSC v1、SDSC v2（字节寻址）和 SDHC/SDXC（块寻址）。
  * 调用者：经 diskio.c 的 FatFs，仅在主循环中。
+ * 通过 STM32Cube HAL 驱动（stm32f4xx_hal_spi.c，带超时的轮询调用；CS 和卡检测用
+ * stm32f4xx_hal_gpio.c）。
  *
  * SPI 模式协议简述：
  *   命令 = 6 字节：0x40|cmd，32 位参数（高位在前），CRC7<<1|1。
@@ -43,12 +47,11 @@
  * 提示：用示波器看时，每条命令前后 CS 必须为低，并且 SCK 只能在 MOSI 空闲为高（0xFF）
  * 时运行。如果 CMD0 一直不返回 0x01：检查 CS 引脚、MISO 上拉以及卡上的 3.3 V。
  * 在 21 MHz 下随机出现读错误、低速下却没有 -> 导线过长 / 缺少串联电阻：作为测试，
- * 把 spi_speed(1) 降到 BR=2（10.5 MHz）。
+ * 把 SD_SPI_FAST 降到 SPI_BAUDRATEPRESCALER_8（10.5 MHz）。
  */
 #include "sdcard.h"
 #include "board.h"
-#include "gpio.h"
-#include "systime.h"
+#include <string.h>
 
 #define CMD0   0u   /* GO_IDLE_STATE */
 #define CMD8   8u   /* SEND_IF_COND */
@@ -65,42 +68,94 @@
 /* Pass ACMDs to send_cmd() as (0x80 | n): it sends CMD55 first.
  * 把 ACMD 以 (0x80 | n) 的形式传给 send_cmd()：它会先发送 CMD55。 */
 
+/* SPI1 baud rate = PCLK2 (84 MHz) / prescaler.
+ * SPI1 波特率 = PCLK2（84 MHz）/ 预分频。 */
+#define SD_SPI_SLOW  SPI_BAUDRATEPRESCALER_256   /* 84/256 = 328 kHz */
+#define SD_SPI_FAST  SPI_BAUDRATEPRESCALER_4     /* 84/4  = 21 MHz  */
+/* HAL polling timeouts (ms). Before there were none (a dead SPI hung forever).
+ * One byte at the slow clock takes 24 us, a 512-byte block 12.5 ms; the HAL
+ * check is ">= Timeout" against a 1 ms tick, so 1 ms could expire at once.
+ * HAL 轮询超时（ms）。以前没有超时（SPI 失效时会永远卡住）。低速时一个字节需要 24 us，
+ * 一个 512 字节的块需要 12.5 ms；HAL 的判断是对 1 ms tick 做 ">= Timeout"，
+ * 所以 1 ms 可能立刻到期。 */
+#define SD_BYTE_TIMEOUT_MS   5u
+#define SD_BLOCK_TIMEOUT_MS 50u
+
+/* SPI1 handle (92 B). Instance is set statically so that a call before
+ * sd_init() (e.g. sd_sync()) gets HAL_BUSY from the HAL (handle state RESET)
+ * instead of touching address 0 -- before, it hung in xfer().
+ * SPI1 句柄（92 B）。Instance 静态赋值，这样在 sd_init() 之前的调用（例如 sd_sync()）
+ * 会从 HAL 得到 HAL_BUSY（句柄状态为 RESET），而不是访问地址 0——以前它会卡在 xfer() 里。 */
+static SPI_HandleTypeDef s_hspi = { .Instance = SPI1 };
 static int      s_ready;
 static int      s_block_addr;      /* SDHC/SDXC: sector addressing / SDHC/SDXC：按扇区寻址 */
 static uint32_t s_sectors;
 
-/* SPI1 baud rate: CR1.BR divides PCLK2 (84 MHz) by 2^(BR+1). SPE must be 0
- * while BR changes.
- * SPI1 波特率：CR1.BR 把 PCLK2（84 MHz）除以 2^(BR+1)。修改 BR 时 SPE 必须为 0。 */
+/* Change the SPI clock: HAL_SPI_Init clears SPE, rewrites CR1 with the new
+ * BaudRatePrescaler (BR may only change while SPE = 0), and the next HAL
+ * transfer sets SPE again. Mode 0, 8 bit, MSB first, master; NSS = SPI_NSS_SOFT
+ * (SSM + SSI via SPI_MODE_MASTER), so master mode does not fault (MODF); CS is
+ * the separate GPIO.
+ * 修改 SPI 时钟：HAL_SPI_Init 清除 SPE，用新的 BaudRatePrescaler 重写 CR1（只能在
+ * SPE = 0 时修改 BR），下一次 HAL 传输会再次置位 SPE。模式 0，8 位，高位在前，主模式；
+ * NSS = SPI_NSS_SOFT（SSM + SSI，由 SPI_MODE_MASTER 设置），使主模式不会出错（MODF）；
+ * CS 是独立的 GPIO。 */
 static void spi_speed(int fast)
 {
-    SPI1->CR1 &= ~SPI_CR1_SPE;
-    SPI1->CR1 = (SPI1->CR1 & ~SPI_CR1_BR) | (fast ? (1u << SPI_CR1_BR_Pos)    /* 84/4  = 21 MHz  */
-                                                  : (7u << SPI_CR1_BR_Pos));  /* 84/256 = 328 kHz */
-    SPI1->CR1 |= SPI_CR1_SPE;
+    s_hspi.Instance               = SPI1;
+    s_hspi.Init.Mode              = SPI_MODE_MASTER;
+    s_hspi.Init.Direction         = SPI_DIRECTION_2LINES;
+    s_hspi.Init.DataSize          = SPI_DATASIZE_8BIT;
+    s_hspi.Init.CLKPolarity       = SPI_POLARITY_LOW;
+    s_hspi.Init.CLKPhase          = SPI_PHASE_1EDGE;
+    s_hspi.Init.NSS               = SPI_NSS_SOFT;
+    s_hspi.Init.BaudRatePrescaler = fast ? SD_SPI_FAST : SD_SPI_SLOW;
+    s_hspi.Init.FirstBit          = SPI_FIRSTBIT_MSB;
+    s_hspi.Init.TIMode            = SPI_TIMODE_DISABLE;
+    s_hspi.Init.CRCCalculation    = SPI_CRCCALCULATION_DISABLE;
+    s_hspi.Init.CRCPolynomial     = 7u;               /* reset value, unused / 复位值，未使用 */
+    (void)HAL_SPI_Init(&s_hspi);
 }
 
-/* Full-duplex exchange of one byte. DR is accessed as 8 bits (on the F4 a
- * 16-bit access works too, but STM32s with an SPI FIFO need 8-bit: port-safe).
- * No timeout: if SPI1 is not clocked/enabled this spins forever.
- * 全双工交换一个字节。DR 按 8 位访问（在 F4 上 16 位访问也可以，但带 SPI FIFO 的
- * STM32 需要 8 位访问：便于移植）。没有超时：若 SPI1 未开时钟/未使能，这里会永远空转。 */
+/* Full-duplex exchange of one byte (HAL_SPI_TransmitReceive, 8-bit DR access).
+ * On a HAL error/timeout it returns 0xFF ("no answer"): every caller then
+ * fails on its own (no R1, no data token, data not accepted).
+ * 全双工交换一个字节（HAL_SPI_TransmitReceive，8 位访问 DR）。HAL 出错/超时时返回
+ * 0xFF（"无应答"）：每个调用者随后都会自行失败（没有 R1、没有数据令牌、数据未被接受）。 */
 static uint8_t xfer(uint8_t b)
 {
-    while (!(SPI1->SR & SPI_SR_TXE)) { }
-    *(volatile uint8_t *)&SPI1->DR = b;
-    while (!(SPI1->SR & SPI_SR_RXNE)) { }
-    return *(volatile uint8_t *)&SPI1->DR;
+    uint8_t r;
+    if (HAL_SPI_TransmitReceive(&s_hspi, &b, &r, 1u, SD_BYTE_TIMEOUT_MS) != HAL_OK) return 0xFF;
+    return r;
 }
 
-static void cs(int active) { gpio_write(PIN_SD_CS, !active); }   /* CS is active low / CS 低电平有效 */
+/* Receive `len` bytes while sending 0xFF (the card needs MOSI high during a
+ * data read). One HAL call for the whole block: the buffer is filled with
+ * 0xFF first and used as both tx and rx buffer (safe: the HAL sends byte i
+ * before it stores received byte i). HAL_SPI_Receive does the same tx = rx
+ * trick, but would send whatever the buffer held.
+ * 在发送 0xFF 的同时接收 `len` 个字节（读数据期间卡要求 MOSI 为高）。整个块只用一次
+ * HAL 调用：先把缓冲区填满 0xFF，再同时作为发送和接收缓冲区（安全：HAL 先发送第 i 个
+ * 字节，再存入接收到的第 i 个字节）。HAL_SPI_Receive 也用同样的 tx = rx 技巧，
+ * 但会发出缓冲区里原有的内容。 */
+static int rx_bytes(uint8_t *buf, uint16_t len)
+{
+    memset(buf, 0xFF, len);
+    return HAL_SPI_TransmitReceive(&s_hspi, buf, buf, len, SD_BLOCK_TIMEOUT_MS) == HAL_OK;
+}
+
+/* CS is active low / CS 低电平有效 */
+static void cs(int active)
+{
+    HAL_GPIO_WritePin(AB_GPIO_PORT(PIN_SD_CS), AB_GPIO_MASK(PIN_SD_CS), active ? GPIO_PIN_RESET : GPIO_PIN_SET);
+}
 
 /* Clock 0xFF until the card releases MISO (reads 0xFF) or `ms` passes. 1 = ready.
  * 持续发送 0xFF，直到卡释放 MISO（读到 0xFF）或经过 `ms` 毫秒。1 = 就绪。 */
 static int wait_ready(uint32_t ms)
 {
-    uint32_t t0 = millis();
-    do { if (xfer(0xFF) == 0xFF) return 1; } while ((uint32_t)(millis() - t0) < ms);
+    uint32_t t0 = HAL_GetTick();
+    do { if (xfer(0xFF) == 0xFF) return 1; } while ((uint32_t)(HAL_GetTick() - t0) < ms);
     return 0;
 }
 
@@ -147,17 +202,17 @@ static uint8_t send_cmd(uint8_t cmd, uint32_t arg)
 
 /* Read one data block of `len` bytes after a read command / CMD9.
  * Waits max 200 ms for the 0xFE start token. 1 = ok.
+ * Data and CRC are each one HAL call (rx_bytes) instead of one per byte.
  * 在读命令 / CMD9 之后读取一个 `len` 字节的数据块。最多等待 200 ms 的 0xFE 起始令牌。
- * 1 = 成功。 */
-static int rx_block(uint8_t *buf, uint32_t len)
+ * 1 = 成功。数据和 CRC 各用一次 HAL 调用（rx_bytes），而不是每个字节调用一次。 */
+static int rx_block(uint8_t *buf, uint16_t len)
 {
     uint8_t token;
-    uint32_t t0 = millis();
-    do { token = xfer(0xFF); } while (token == 0xFF && (uint32_t)(millis() - t0) < 200u);
+    uint32_t t0 = HAL_GetTick();
+    do { token = xfer(0xFF); } while (token == 0xFF && (uint32_t)(HAL_GetTick() - t0) < 200u);
     if (token != 0xFE) return 0;               /* 0x0X here would be a data-error token / 此处若为 0x0X 则是数据错误令牌 */
-    for (uint32_t i = 0; i < len; i++) buf[i] = xfer(0xFF);
-    xfer(0xFF); xfer(0xFF);                    /* CRC */
-    return 1;
+    uint8_t crc[2];
+    return rx_bytes(buf, len) && rx_bytes(crc, 2u);   /* CRC read and ignored / 读取并忽略 CRC */
 }
 
 /* Send one 512-byte block with `token` (0xFE single, 0xFC multi), or only the
@@ -165,14 +220,20 @@ static int rx_block(uint8_t *buf, uint32_t len)
  * goes busy; the NEXT select_card()/wait_ready() waits for it.
  * 用 `token`（0xFE 单块，0xFC 多块）发送一个 512 字节的块，或者只发送 0xFD 停止令牌
  * （不使用 buf）。1 = 卡已接受数据。随后卡进入忙状态；由下一次
- * select_card()/wait_ready() 等待它。 */
+ * select_card()/wait_ready() 等待它。
+ * Data + dummy CRC go out with HAL_SPI_Transmit (transmit only, back to back
+ * on TXE; it clears the resulting RX overrun at the end, so the next xfer()
+ * reads fresh data).
+ * 数据 + 虚设 CRC 用 HAL_SPI_Transmit 发出（只发送，按 TXE 连续发送；它在结束时清除
+ * 由此产生的接收溢出，因此下一次 xfer() 读到的是新数据）。 */
 static int tx_block(const uint8_t *buf, uint8_t token)
 {
+    static const uint8_t crc[2] = { 0xFF, 0xFF };  /* dummy CRC (CRC is off in SPI mode) / 虚设 CRC（SPI 模式下 CRC 关闭） */
     if (!wait_ready(500)) return 0;
     xfer(token);
     if (token == 0xFD) return 1;               /* stop-tran token / 停止传输令牌 */
-    for (uint32_t i = 0; i < 512u; i++) xfer(buf[i]);
-    xfer(0xFF); xfer(0xFF);                    /* dummy CRC (CRC is off in SPI mode) / 虚设 CRC（SPI 模式下 CRC 关闭） */
+    if (HAL_SPI_Transmit(&s_hspi, buf, 512u, SD_BLOCK_TIMEOUT_MS) != HAL_OK) return 0;
+    if (HAL_SPI_Transmit(&s_hspi, crc, 2u, SD_BYTE_TIMEOUT_MS) != HAL_OK) return 0;
     return (xfer(0xFF) & 0x1Fu) == 0x05u;      /* data accepted / 数据已被接受 */
 }
 
@@ -191,7 +252,7 @@ static int tx_block(const uint8_t *buf, uint8_t token)
 int sd_present(void)
 {
 #if SD_HAS_DETECT
-    int p = !gpio_read(PIN_SD_DETECT);
+    int p = HAL_GPIO_ReadPin(AB_GPIO_PORT(PIN_SD_DETECT), AB_GPIO_MASK(PIN_SD_DETECT)) == GPIO_PIN_RESET;
     if (!p) s_ready = 0;
     return p;
 #else
@@ -226,25 +287,32 @@ uint32_t sd_sector_count(void) { return s_sectors; }
 int sd_init(void)
 {
     s_ready = 0;
-    RCC->APB2ENR |= RCC_APB2ENR_SPI1EN;
-    gpio_af(PIN_SPI1_SCK, 5, GPIO_SPEED_HIGH);
-    gpio_af(PIN_SPI1_MISO, 5, GPIO_PULLUP);    /* idle reads 0xFF when nothing drives MISO / 无器件驱动 MISO 时空闲读到 0xFF */
-    gpio_af(PIN_SPI1_MOSI, 5, GPIO_SPEED_HIGH);
-    gpio_out(PIN_SD_CS, GPIO_PP);
-    gpio_in(PIN_SD_DETECT, GPIO_PULLUP);
-    cs(0);
-    /* SSM + SSI: NSS handled in software and held "high", so master mode
-     * does not fault (MODF); CS is the separate GPIO above.
-     * SSM + SSI：NSS 由软件处理并保持为"高"，使主模式不会出错（MODF）；
-     * CS 是上面那个独立的 GPIO。 */
-    SPI1->CR1 = SPI_CR1_MSTR | SPI_CR1_SSM | SPI_CR1_SSI;   /* mode 0, 8-bit, MSB first / 模式 0，8 位，高位在前 */
+    __HAL_RCC_SPI1_CLK_ENABLE();
+    GPIO_InitTypeDef g = { 0 };
+    g.Mode      = GPIO_MODE_AF_PP;
+    g.Alternate = GPIO_AF5_SPI1;
+    g.Pull      = GPIO_NOPULL;
+    g.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;      /* SCK, MOSI: fast edges for 21 MHz / SCK、MOSI：21 MHz 需要快边沿 */
+    g.Pin = AB_GPIO_MASK(PIN_SPI1_SCK);  HAL_GPIO_Init(AB_GPIO_PORT(PIN_SPI1_SCK), &g);
+    g.Pin = AB_GPIO_MASK(PIN_SPI1_MOSI); HAL_GPIO_Init(AB_GPIO_PORT(PIN_SPI1_MOSI), &g);
+    g.Pull      = GPIO_PULLUP;                    /* MISO: idle reads 0xFF when nothing drives it / MISO：无器件驱动时空闲读到 0xFF */
+    g.Speed     = GPIO_SPEED_FREQ_MEDIUM;
+    g.Pin = AB_GPIO_MASK(PIN_SPI1_MISO); HAL_GPIO_Init(AB_GPIO_PORT(PIN_SPI1_MISO), &g);
+    cs(0);                                        /* CS high before the pin becomes an output / 引脚变为输出前先把 CS 置高 */
+    g.Mode      = GPIO_MODE_OUTPUT_PP;
+    g.Pull      = GPIO_NOPULL;
+    g.Alternate = 0;
+    g.Pin = AB_GPIO_MASK(PIN_SD_CS);     HAL_GPIO_Init(AB_GPIO_PORT(PIN_SD_CS), &g);
+    g.Mode      = GPIO_MODE_INPUT;
+    g.Pull      = GPIO_PULLUP;
+    g.Pin = AB_GPIO_MASK(PIN_SD_DETECT); HAL_GPIO_Init(AB_GPIO_PORT(PIN_SD_DETECT), &g);
     spi_speed(0);
 
     if (!sd_present()) return -1;
     for (int i = 0; i < 10; i++) xfer(0xFF);  /* >= 74 clocks with CS high / CS 为高时 >= 74 个时钟 */
 
     if (send_cmd(CMD0, 0) != 1u) { deselect(); return -2; }
-    uint32_t t0 = millis();
+    uint32_t t0 = HAL_GetTick();
     uint8_t ocr[4];
     /* CMD8 arg 0x1AA: VHS = 1 (2.7-3.6 V), check pattern 0xAA.
      * CMD8 参数 0x1AA：VHS = 1（2.7-3.6 V），校验模式 0xAA。 */
@@ -252,7 +320,7 @@ int sd_init(void)
         for (int i = 0; i < 4; i++) ocr[i] = xfer(0xFF);
         if (ocr[2] != 0x01 || ocr[3] != 0xAA) { deselect(); return -3; }
         while (send_cmd(0x80u | ACMD41, 1uL << 30)) {        /* HCS */
-            if ((uint32_t)(millis() - t0) > 1000u) { deselect(); return -4; }
+            if ((uint32_t)(HAL_GetTick() - t0) > 1000u) { deselect(); return -4; }
         }
         if (send_cmd(CMD58, 0)) { deselect(); return -5; }
         for (int i = 0; i < 4; i++) ocr[i] = xfer(0xFF);
@@ -261,7 +329,7 @@ int sd_init(void)
         /* CMD8 rejected (illegal command): old SDSC card. MMC is not supported.
          * CMD8 被拒绝（非法命令）：老式 SDSC 卡。不支持 MMC。 */
         while (send_cmd(0x80u | ACMD41, 0)) {
-            if ((uint32_t)(millis() - t0) > 1000u) { deselect(); return -6; }
+            if ((uint32_t)(HAL_GetTick() - t0) > 1000u) { deselect(); return -6; }
         }
         s_block_addr = 0;
         if (send_cmd(CMD16, 512)) { deselect(); return -7; }

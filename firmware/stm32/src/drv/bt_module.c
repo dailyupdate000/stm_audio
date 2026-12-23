@@ -48,16 +48,28 @@
  *   USART2 115200 8N1: PA2 TX -> module RX, PA3 RX <- module TX (AF7);
  *   RTS/CTS on PA1/PA0 only on the PCB (BT_FLOW_CONTROL; PA0 is the user
  *   button on DISC1). Module RESET: PC0 (PCB) / PD8 (DISC1), low = reset.
- *   RX: DMA1 Stream5 Channel4 into a 1 KiB circular buffer, no interrupt;
- *       bt_poll() reads up to the DMA write position (from NDTR).
- *   TX: software ring, sent byte by byte by USART2_IRQHandler (TXE, prio 5).
+ *   All on the STM32Cube HAL (stm32f4xx_hal_uart.c, stm32f4xx_hal_dma.c).
+ *   RX: HAL_UART_Receive_DMA, DMA1 Stream5 Channel4, circular, into a 1 KiB
+ *       buffer; bt_poll() reads up to the DMA write position (from NDTR,
+ *       __HAL_DMA_GET_COUNTER). The DMA interrupt (prio 5) is only there for
+ *       the HAL (half/complete callbacks, end of an abort). A UART error
+ *       (overrun, framing, noise) makes the HAL stop the DMA; bt_poll() then
+ *       restarts the reception (rx_restart).
+ *   TX: software ring, sent in contiguous chunks by HAL_UART_Transmit_IT
+ *       (TXE interrupt in USART2_IRQHandler, prio 5); the Tx-complete
+ *       callback starts the next chunk.
  * 硬件（引脚见 board.h）：
  *   USART2 115200 8N1：PA2 TX -> 模块 RX，PA3 RX <- 模块 TX（AF7）；
  *   RTS/CTS 位于 PA1/PA0，仅 PCB 上使用（BT_FLOW_CONTROL；DISC1 上 PA0 是用户
  *   按键）。模块 RESET：PC0（PCB）/ PD8（DISC1），低电平 = 复位。
- *   RX：DMA1 Stream5 Channel4 写入 1 KiB 循环缓冲区，不使用中断；
- *       bt_poll() 读取到 DMA 写入位置为止（由 NDTR 得出）。
- *   TX：软件环形缓冲区，由 USART2_IRQHandler 逐字节发送（TXE，优先级 5）。
+ *   全部基于 STM32Cube HAL（stm32f4xx_hal_uart.c、stm32f4xx_hal_dma.c）。
+ *   RX：HAL_UART_Receive_DMA，DMA1 Stream5 Channel4，循环模式，写入 1 KiB
+ *       缓冲区；bt_poll() 读取到 DMA 写入位置为止（由 NDTR 得出，
+ *       __HAL_DMA_GET_COUNTER）。DMA 中断（优先级 5）只是为 HAL 服务（半传输/
+ *       传输完成回调、中止结束）。UART 错误（溢出、帧错误、噪声）会使 HAL 停止
+ *       DMA；随后由 bt_poll() 重新启动接收（rx_restart）。
+ *   TX：软件环形缓冲区，由 HAL_UART_Transmit_IT 按连续段发送（USART2_IRQHandler
+ *       中的 TXE 中断，优先级 5）；发送完成回调启动下一段。
  *
  * HINT: at 115200 baud the 1 KiB RX ring fills in ~90 ms. If the main loop
  * stalls longer than that (e.g. a long SD operation), unread bytes are
@@ -88,7 +100,6 @@
   #define BTERR(...)  ((void)0)
 #else
   #include "board.h"
-  #include "gpio.h"
   #include "systime.h"
   #include "debug.h"
   static uint32_t now_ms(void) { return millis(); }
@@ -129,6 +140,7 @@
 #if !defined(HOST_BUILD)
 static uint8_t  s_tx[TX_SIZE];
 static volatile uint32_t s_tx_head, s_tx_tail;
+static volatile uint32_t s_tx_len;              /* chunk in flight in the HAL, 0 = idle / HAL 正在发送的段长，0 = 空闲 */
 #endif
 static AB_CCM uint8_t s_q[Q_SIZE];              /* CPU only: core-coupled RAM / 仅 CPU 访问：内核耦合 RAM（CCM） */
 static uint32_t s_q_head, s_q_tail, s_q_drops;
@@ -235,83 +247,238 @@ static void mac_to_bda(const char *mac, uint8_t bda[6])
 #if !defined(HOST_BUILD)
 /* RM0090 30.6.6: CTSE = the USART stops sending while CTS (module RTS) is
  * high; RTSE = our RTS goes high while our receive register is full.
+ * HAL: UART_InitTypeDef.HwFlowCtl = UART_HWCONTROL_RTS_CTS sets both bits.
  * RM0090 30.6.6：CTSE = CTS（模块的 RTS）为高电平时 USART 停止发送；
- * RTSE = 我们的接收寄存器满时我们的 RTS 变为高电平。 */
+ * RTSE = 我们的接收寄存器满时我们的 RTS 变为高电平。
+ * HAL：UART_InitTypeDef.HwFlowCtl = UART_HWCONTROL_RTS_CTS 会同时设置这两位。 */
 #if BT_FLOW_CONTROL
-  #define BT_FLOW_BITS (USART_CR3_CTSE | USART_CR3_RTSE)
+  #define BT_HWFLOW UART_HWCONTROL_RTS_CTS
 #else
-  #define BT_FLOW_BITS 0u
+  #define BT_HWFLOW UART_HWCONTROL_NONE
 #endif
 
+static UART_HandleTypeDef s_uart;               /* USART2 / USART2 */
+static DMA_HandleTypeDef  s_dma_rx;             /* DMA1 Stream5 Channel4, USART2_RX / DMA1 Stream5 Channel4，USART2_RX */
 static uint8_t s_rx[RX_SIZE];                   /* DMA target: must be in SRAM / DMA 目标：必须位于 SRAM */
 static uint32_t s_rx_tail;
+static volatile uint8_t s_rx_restart;           /* set by uart_error: DMA stopped, restart it / 由 uart_error 置位：DMA 已停止，需重新启动 */
 
-/* USART2 + RX DMA setup. USART2 is on APB1 (42 MHz), 16x oversampling, so
- * BRR = PCLK1 / baud, rounded (42e6 / 115200 = 364.6 -> 365: 0.1 % error).
- * 配置 USART2 + 接收 DMA。USART2 位于 APB1（42 MHz），16 倍过采样，因此
- * BRR = PCLK1 / 波特率，四舍五入（42e6 / 115200 = 364.6 -> 365：误差 0.1 %）。 */
-static void uart_init(void)
+/* Mask the two interrupts that use the HAL handles, so main-loop HAL calls
+ * never interleave with the callbacks. Only these two: audio interrupts
+ * are not delayed.
+ * 屏蔽使用这两个 HAL 句柄的两个中断，使主循环中的 HAL 调用绝不会与回调交错。
+ * 只屏蔽这两个：音频中断不会被延迟。 */
+static void hal_lock(void)   { HAL_NVIC_DisableIRQ(USART2_IRQn); HAL_NVIC_DisableIRQ(DMA1_Stream5_IRQn); }
+static void hal_unlock(void) { HAL_NVIC_EnableIRQ(DMA1_Stream5_IRQn); HAL_NVIC_EnableIRQ(USART2_IRQn); }
+
+/* Start sending the next contiguous part of the TX ring if the HAL is idle.
+ * Runs in the USART2 interrupt (tx_done) or in the main loop inside
+ * hal_lock(). tail moves only when the chunk is complete, so uart_write()
+ * never overwrites bytes the HAL is still reading.
+ * 如果 HAL 空闲，则开始发送 TX 环形缓冲区中下一段连续数据。它在 USART2 中断中
+ * （tx_done）运行，或在主循环中于 hal_lock() 内运行。只有整段发完才推进 tail，
+ * 因此 uart_write() 绝不会覆盖 HAL 仍在读取的字节。 */
+static void tx_kick(void)
 {
-    RCC->APB1ENR |= RCC_APB1ENR_USART2EN;
-    RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;
-    gpio_af(PIN_BT_TX, 7, GPIO_SPEED_HIGH);
-    gpio_af(PIN_BT_RX, 7, GPIO_PULLUP);
-    USART2->CR1 = 0;
-    USART2->BRR = (PCLK1_HZ + BT_UART_BAUD / 2u) / BT_UART_BAUD;
-    USART2->CR3 = USART_CR3_DMAR | BT_FLOW_BITS;
-    USART2->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
-
-    DMA_Stream_TypeDef *s = DMA1_Stream5;        /* USART2_RX: DMA1 Stream5 Channel4 */
-    s->CR &= ~DMA_SxCR_EN;
-    while (s->CR & DMA_SxCR_EN) { }
-    DMA1->HIFCR = 0x3Du << 6;                    /* clear the stream 5 flags / 清除 stream 5 的标志 */
-    s->PAR = (uint32_t)&USART2->DR;
-    s->M0AR = (uint32_t)s_rx;
-    s->NDTR = RX_SIZE;
-    s->CR = (4u << DMA_SxCR_CHSEL_Pos) | DMA_SxCR_MINC | DMA_SxCR_CIRC | DMA_SxCR_PL_0;
-    /* CHSEL = 4, PL = 01 (medium, below the I2S streams), byte-sized transfers,
-     * DIR = 00 peripheral -> memory, circular, no interrupts.
-     * CHSEL = 4，PL = 01（中等，低于 I2S 的 stream），按字节传输，
-     * DIR = 00 外设 -> 内存，循环模式，不使用中断。 */
-    s->CR |= DMA_SxCR_EN;
-    s_rx_tail = 0;
-#if BT_FLOW_CONTROL
-    gpio_af(PIN_BT_CTS, 7, GPIO_PULLDOWN);       /* pulled low (= "send") if the module does not drive it / 模块不驱动时被下拉为低电平（= "可以发送"） */
-    gpio_af(PIN_BT_RTS, 7, GPIO_SPEED_HIGH);
-#endif
-    NVIC_SetPriority(USART2_IRQn, 5);
-    NVIC_EnableIRQ(USART2_IRQn);
+    if (s_tx_len != 0u) return;                          /* chunk in flight / 有一段正在发送 */
+    uint32_t head = s_tx_head, tail = s_tx_tail;
+    if (head == tail) return;                            /* ring empty / 环形缓冲区为空 */
+    uint32_t n = (head > tail ? head : TX_SIZE) - tail;  /* up to head or the array end / 到 head 或数组末尾为止 */
+    s_tx_len = n;
+    /* stm32f4xx_hal_uart.c, HAL_UART_Transmit_IT: one byte per TXE
+     * interrupt, TxCpltCallback after TC of the last byte. With CTSE the
+     * USART itself holds a byte back while CTS is high.
+     * stm32f4xx_hal_uart.c，HAL_UART_Transmit_IT：每次 TXE 中断发送一个字节，
+     * 最后一个字节的 TC 之后调用 TxCpltCallback。启用 CTSE 时，CTS 为高电平期间
+     * 由 USART 自己暂缓发送。 */
+    if (HAL_UART_Transmit_IT(&s_uart, &s_tx[tail], (uint16_t)n) != HAL_OK) s_tx_len = 0;
 }
 
-/* TX only: send the next byte from the ring; switch TXEIE off when it is
- * empty, otherwise TXE would re-trigger this interrupt forever.
- * 仅处理发送：从环形缓冲区发送下一个字节；缓冲区为空时关闭 TXEIE，否则 TXE 会
- * 无休止地再次触发此中断。 */
+/* HAL Tx-complete callback (USART2 interrupt): chunk sent, next one.
+ * HAL 发送完成回调（USART2 中断）：这一段已发完，发送下一段。 */
+static void tx_done(UART_HandleTypeDef *h)
+{
+    (void)h;
+    s_tx_tail = (s_tx_tail + s_tx_len) % TX_SIZE;
+    s_tx_len = 0;
+    tx_kick();
+}
+
+/* HAL error callback (USART2 or DMA1 Stream5 interrupt).
+ * stm32f4xx_hal_uart.c, HAL_UART_IRQHandler: in DMA reception every error
+ * (ORE, FE, NE) is "blocking": the HAL clears DMAR and EIE, sets RxState =
+ * READY and aborts the stream with HAL_DMA_Abort_IT; this callback runs
+ * when the abort is complete (UART_DMAAbortOnError). A DMA transfer error
+ * ends the same way (UART_DMAError). The old code just cleared ORE and the
+ * DMA kept running; here bt_poll() first reads the bytes the DMA had
+ * already stored, then restarts the reception (rx_restart), so nothing
+ * already received is lost. Until then, the byte in DR holds RXNE: with
+ * RTS/CTS (PCB) our RTS stays high and the module waits; without flow
+ * control (Discovery) bytes arriving in that gap are lost, as with any
+ * overrun.
+ * HAL 错误回调（USART2 或 DMA1 Stream5 中断）。stm32f4xx_hal_uart.c，
+ * HAL_UART_IRQHandler：DMA 接收时每种错误（ORE、FE、NE）都是"阻塞性"的：HAL
+ * 清除 DMAR 和 EIE，置 RxState = READY，并用 HAL_DMA_Abort_IT 中止 stream；
+ * 中止完成后调用本回调（UART_DMAAbortOnError）。DMA 传输错误也以同样方式结束
+ * （UART_DMAError）。旧代码只是清除 ORE，DMA 继续运行；这里由 bt_poll() 先读出
+ * DMA 已存入的字节，再重新启动接收（rx_restart），因此已收到的数据不会丢失。
+ * 在此之前，DR 中的字节使 RXNE 保持置位：有 RTS/CTS（PCB）时我们的 RTS 保持
+ * 高电平，模块会等待；没有流控（Discovery）时，这段间隙中到达的字节会丢失，
+ * 与任何溢出一样。 */
+static void uart_error(UART_HandleTypeDef *h)
+{
+    if (h->RxState == HAL_UART_STATE_READY) s_rx_restart = 1;
+}
+
+/* (Re)start the circular DMA reception at s_rx[0]. Main loop only.
+ * stm32f4xx_hal_uart.c, HAL_UART_Receive_DMA / UART_Start_Receive_DMA:
+ * HAL_DMA_Start_IT (TC, HT, TE, DME interrupts), clears ORE, sets EIE and
+ * DMAR. In circular mode the stream reloads NDTR and never stops by itself
+ * (UART_DMAReceiveCplt keeps RxState BUSY).
+ * 在 s_rx[0] 处（重新）启动循环 DMA 接收。仅限主循环调用。
+ * stm32f4xx_hal_uart.c，HAL_UART_Receive_DMA / UART_Start_Receive_DMA：
+ * HAL_DMA_Start_IT（TC、HT、TE、DME 中断），清除 ORE，设置 EIE 和 DMAR。循环
+ * 模式下 stream 会重新装载 NDTR，自己永远不会停止（UART_DMAReceiveCplt 保持
+ * RxState 为 BUSY）。 */
+static void rx_start(void)
+{
+    hal_lock();
+    s_rx_restart = 0;
+    s_rx_tail = 0;
+    (void)HAL_UART_Receive_DMA(&s_uart, s_rx, (uint16_t)RX_SIZE);
+    hal_unlock();
+}
+
+/* USART2 + RX DMA setup. USART2 is on APB1 (42 MHz), 16x oversampling.
+ * stm32f4xx_hal_uart.c, UART_SetConfig computes BRR from
+ * HAL_RCC_GetPCLK1Freq(): 42e6 / 115200 = 22.79 -> 22 + 12/16 (BRR 364,
+ * 0.17 % error; the old rounded divisor was 365, 0.1 %). Both are far
+ * inside the UART tolerance.
+ * 配置 USART2 + 接收 DMA。USART2 位于 APB1（42 MHz），16 倍过采样。
+ * stm32f4xx_hal_uart.c 的 UART_SetConfig 由 HAL_RCC_GetPCLK1Freq() 计算 BRR：
+ * 42e6 / 115200 = 22.79 -> 22 + 12/16（BRR 364，误差 0.17 %；旧代码四舍五入的
+ * 分频值为 365，误差 0.1 %）。两者都远在 UART 容差之内。 */
+static void uart_init(void)
+{
+    if (s_uart.Instance != NULL) {
+        /* Again (bt_poll -> bt_init after DEAD_MS): stop the running
+         * transfers first (stm32f4xx_hal_uart.c, HAL_UART_Abort: TX IT and
+         * RX DMA, blocking), otherwise HAL_UART_Receive_DMA below would find
+         * RxState BUSY. The two interrupts stay masked until the end of this
+         * function. Unsent TX bytes are dropped: the module is reset next.
+         * 再次调用（DEAD_MS 后 bt_poll -> bt_init）：先停止正在进行的传输
+         * （stm32f4xx_hal_uart.c，HAL_UART_Abort：TX 中断与 RX DMA，阻塞方式），
+         * 否则下面的 HAL_UART_Receive_DMA 会发现 RxState 为 BUSY。两个中断保持
+         * 屏蔽，直到本函数结束。未发送的 TX 字节被丢弃：接下来模块会被复位。 */
+        hal_lock();
+        (void)HAL_UART_Abort(&s_uart);
+        s_tx_len = 0;
+        s_tx_tail = s_tx_head;
+    }
+    __HAL_RCC_USART2_CLK_ENABLE();
+    __HAL_RCC_DMA1_CLK_ENABLE();
+
+    GPIO_InitTypeDef io = {0};
+    io.Mode      = GPIO_MODE_AF_PP;
+    io.Alternate = GPIO_AF7_USART2;
+    io.Pin   = AB_GPIO_MASK(PIN_BT_TX);
+    io.Pull  = GPIO_NOPULL;
+    io.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_BT_TX), &io);
+    io.Pin   = AB_GPIO_MASK(PIN_BT_RX);
+    io.Pull  = GPIO_PULLUP;
+    io.Speed = GPIO_SPEED_FREQ_MEDIUM;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_BT_RX), &io);
+#if BT_FLOW_CONTROL
+    io.Pin   = AB_GPIO_MASK(PIN_BT_CTS);
+    io.Pull  = GPIO_PULLDOWN;                    /* pulled low (= "send") if the module does not drive it / 模块不驱动时被下拉为低电平（= "可以发送"） */
+    io.Speed = GPIO_SPEED_FREQ_MEDIUM;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_BT_CTS), &io);
+    io.Pin   = AB_GPIO_MASK(PIN_BT_RTS);
+    io.Pull  = GPIO_NOPULL;
+    io.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_BT_RTS), &io);
+#endif
+
+    /* USART2_RX: DMA1 Stream5 Channel4 (RM0090 table 42). Medium priority
+     * (below the I2S streams), byte-sized, peripheral -> memory, circular,
+     * direct mode (no FIFO).
+     * USART2_RX：DMA1 Stream5 Channel4（RM0090 表 42）。中等优先级（低于 I2S 的
+     * stream），按字节传输，外设 -> 内存，循环模式，直接模式（不用 FIFO）。 */
+    s_dma_rx.Instance                 = DMA1_Stream5;
+    s_dma_rx.Init.Channel             = DMA_CHANNEL_4;
+    s_dma_rx.Init.Direction           = DMA_PERIPH_TO_MEMORY;
+    s_dma_rx.Init.PeriphInc           = DMA_PINC_DISABLE;
+    s_dma_rx.Init.MemInc              = DMA_MINC_ENABLE;
+    s_dma_rx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
+    s_dma_rx.Init.MemDataAlignment    = DMA_MDATAALIGN_BYTE;
+    s_dma_rx.Init.Mode                = DMA_CIRCULAR;
+    s_dma_rx.Init.Priority            = DMA_PRIORITY_MEDIUM;
+    s_dma_rx.Init.FIFOMode            = DMA_FIFOMODE_DISABLE;
+    (void)HAL_DMA_Init(&s_dma_rx);               /* also disables the stream and clears its flags / 同时关闭该 stream 并清除其标志 */
+
+    s_uart.Instance          = USART2;
+    s_uart.Init.BaudRate     = BT_UART_BAUD;
+    s_uart.Init.WordLength   = UART_WORDLENGTH_8B;
+    s_uart.Init.StopBits     = UART_STOPBITS_1;
+    s_uart.Init.Parity       = UART_PARITY_NONE;
+    s_uart.Init.Mode         = UART_MODE_TX_RX;
+    s_uart.Init.HwFlowCtl    = BT_HWFLOW;
+    s_uart.Init.OverSampling = UART_OVERSAMPLING_16;
+    (void)HAL_UART_Init(&s_uart);                /* MSP = the HAL's empty weak default / MSP = HAL 的空弱定义 */
+    __HAL_LINKDMA(&s_uart, hdmarx, s_dma_rx);
+    /* USE_HAL_UART_REGISTER_CALLBACKS = 1: per-handle callbacks, registered
+     * after HAL_UART_Init (it resets them to the weak defaults).
+     * USE_HAL_UART_REGISTER_CALLBACKS = 1：每个句柄单独注册回调，必须在
+     * HAL_UART_Init 之后注册（它会把回调重置为弱定义的默认函数）。 */
+    HAL_UART_RegisterCallback(&s_uart, HAL_UART_TX_COMPLETE_CB_ID, tx_done);
+    HAL_UART_RegisterCallback(&s_uart, HAL_UART_ERROR_CB_ID, uart_error);
+
+    HAL_NVIC_SetPriority(USART2_IRQn, 5, 0);
+    HAL_NVIC_SetPriority(DMA1_Stream5_IRQn, 5, 0);   /* same level as USART2: the two never preempt each other / 与 USART2 同级：两者互不抢占 */
+    HAL_NVIC_EnableIRQ(USART2_IRQn);
+    HAL_NVIC_EnableIRQ(DMA1_Stream5_IRQn);
+    rx_start();
+}
+
+/* USART2 interrupt: the HAL handler sends the TX chunk (TXE/TC) and handles
+ * receive errors (EIE).
+ * USART2 中断：HAL 处理函数发送 TX 段（TXE/TC）并处理接收错误（EIE）。 */
 void USART2_IRQHandler(void)
 {
-    if ((USART2->CR1 & USART_CR1_TXEIE) && (USART2->SR & USART_SR_TXE)) {
-        if (s_tx_tail != s_tx_head) {
-            USART2->DR = s_tx[s_tx_tail];
-            s_tx_tail = (s_tx_tail + 1u) % TX_SIZE;
-        } else {
-            USART2->CR1 &= ~USART_CR1_TXEIE;
-        }
-    }
+    HAL_UART_IRQHandler(&s_uart);
+}
+
+/* DMA1 Stream5 interrupt (USART2_RX): half/complete of the circular ring
+ * (nothing to do, bt_poll reads NDTR) and the end of an abort after an error.
+ * DMA1 Stream5 中断（USART2_RX）：循环缓冲区的半传输/传输完成（无需处理，
+ * bt_poll 读取 NDTR），以及错误后中止的结束。 */
+void DMA1_Stream5_IRQHandler(void)
+{
+    HAL_DMA_IRQHandler(&s_dma_rx);
 }
 
 static void module_reset_pulse(void)
 {
-    gpio_out(PIN_BT_RESET, GPIO_PP);
-    gpio_write(PIN_BT_RESET, 0);
+    /* low first, then output: the pin goes straight to "reset"
+     * 先写低电平再设为输出：引脚直接进入"复位"状态 */
+    HAL_GPIO_WritePin(AB_GPIO_PORT(PIN_BT_RESET), AB_GPIO_MASK(PIN_BT_RESET), GPIO_PIN_RESET);
+    GPIO_InitTypeDef io = {0};
+    io.Pin   = AB_GPIO_MASK(PIN_BT_RESET);
+    io.Mode  = GPIO_MODE_OUTPUT_PP;
+    io.Pull  = GPIO_NOPULL;
+    io.Speed = GPIO_SPEED_FREQ_MEDIUM;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_BT_RESET), &io);
     delay_ms(20);                                /* datasheet: low for more than 15 ms / 数据手册：低电平需超过 15 ms */
-    gpio_write(PIN_BT_RESET, 1);
+    HAL_GPIO_WritePin(AB_GPIO_PORT(PIN_BT_RESET), AB_GPIO_MASK(PIN_BT_RESET), GPIO_PIN_SET);
 }
 #endif
 
-/* Copy bytes into the TX ring and start the interrupt. Main loop only:
- * if the ring is full it busy-waits for the ISR (so never call from an ISR).
- * 把字节复制到发送环形缓冲区并启动中断。仅限主循环调用：缓冲区满时会忙等待
- * 中断服务程序（因此绝不能在中断中调用）。 */
+/* Copy bytes into the TX ring and start the HAL transfer. Main loop only:
+ * if the ring is full it busy-waits for the interrupt to send a chunk (so
+ * never call from an ISR).
+ * 把字节复制到发送环形缓冲区并启动 HAL 传输。仅限主循环调用：缓冲区满时会忙等待
+ * 中断发完一段（因此绝不能在中断中调用）。 */
 static void uart_write(const char *s, uint32_t n)
 {
 #if defined(HOST_BUILD)
@@ -319,11 +486,13 @@ static void uart_write(const char *s, uint32_t n)
 #else
     for (uint32_t i = 0; i < n; i++) {
         uint32_t next = (s_tx_head + 1u) % TX_SIZE;
-        while (next == s_tx_tail) { USART2->CR1 |= USART_CR1_TXEIE; }   /* full: wait for the ISR / 已满：等待中断服务程序 */
+        while (next == s_tx_tail) { hal_lock(); tx_kick(); hal_unlock(); }   /* full: wait for the ISR / 已满：等待中断服务程序 */
         s_tx[s_tx_head] = (uint8_t)s[i];
         s_tx_head = next;
     }
-    USART2->CR1 |= USART_CR1_TXEIE;
+    hal_lock();
+    tx_kick();
+    hal_unlock();
 #endif
 }
 
@@ -691,20 +860,31 @@ void bt_poll(bt_event_fn handler)
     s_handler = handler;
     uint32_t now = now_ms();
 #if !defined(HOST_BUILD)
-    uint32_t head = RX_SIZE - DMA1_Stream5->NDTR;            /* DMA write position / DMA 写入位置 */
-    /* NDTR counts down from RX_SIZE; it reloads to RX_SIZE at the wrap, hence the check
-     * NDTR 从 RX_SIZE 开始递减；回绕时重新装载为 RX_SIZE，因此需要这个检查 */
+    /* Read the restart flag BEFORE NDTR: if the error comes in between, the
+     * head below may still be a running value, so the restart waits for the
+     * next pass, which then reads the final NDTR of the stopped stream.
+     * 先读重启标志、再读 NDTR：如果错误恰好发生在两者之间，下面的 head 可能仍是
+     * 运行中的值，因此重启推迟到下一轮，那时读到的是已停止的 stream 的最终 NDTR。 */
+    uint8_t restart = s_rx_restart;
+    /* stm32f4xx_hal_dma.h, __HAL_DMA_GET_COUNTER = NDTR. It counts down from
+     * RX_SIZE and reloads to RX_SIZE at the wrap, hence the check. A stopped
+     * stream keeps its NDTR (RM0090 10.5.6), so after an error the bytes up
+     * to the stop are still read here.
+     * stm32f4xx_hal_dma.h，__HAL_DMA_GET_COUNTER = NDTR。它从 RX_SIZE 开始递减，
+     * 回绕时重新装载为 RX_SIZE，因此需要这个检查。已停止的 stream 保留其 NDTR
+     * （RM0090 10.5.6），因此出错后，停止之前的字节仍会在这里被读出。 */
+    uint32_t head = RX_SIZE - __HAL_DMA_GET_COUNTER(&s_dma_rx);   /* DMA write position / DMA 写入位置 */
     if (head >= RX_SIZE) head = 0;
     while (s_rx_tail != head) {
         char c = (char)s_rx[s_rx_tail];
         s_rx_tail = (s_rx_tail + 1u) & (RX_SIZE - 1u);
         rx_byte(c);
     }
-    /* Overrun (byte lost before the DMA took it): reading SR then DR clears ORE,
-     * the lost byte itself cannot be recovered.
-     * 溢出（字节在 DMA 取走之前丢失）：先读 SR 再读 DR 可清除 ORE，丢失的字节本身
-     * 无法恢复。 */
-    if (USART2->SR & USART_SR_ORE) (void)USART2->DR;
+    /* UART error (overrun etc.): the HAL stopped the DMA (uart_error). The
+     * byte lost in the overrun cannot be recovered; restart at s_rx[0].
+     * UART 错误（溢出等）：HAL 已停止 DMA（uart_error）。溢出中丢失的字节无法
+     * 恢复；从 s_rx[0] 重新开始。 */
+    if (restart) rx_start();
 #endif
     if (s_booting && (int32_t)(now - s_boot_at) >= 0) {       /* reset or reboot finished / 复位或重启完成 */
         s_booting = 0;
@@ -818,14 +998,29 @@ void bt_bridge(void)
     LOGI("bt", "bridge: debug UART <-> module UART at %u baud. Reset the board to leave.", (unsigned)BT_UART_BAUD);
     delay_ms(100);                                           /* let the log drain / 等待日志输出完毕 */
     __disable_irq();
-    DMA1_Stream5->CR &= ~DMA_SxCR_EN;
-    USART2->CR3 = BT_FLOW_BITS;
-    USART1->CR1 &= ~(USART_CR1_RXNEIE | USART_CR1_TXEIE);
+    /* stm32f4xx_hal_uart.c, HAL_UART_Abort: stops the TX interrupt transfer
+     * and the RX DMA (DMAR off, HAL_DMA_Abort; its 5 ms timeout is never
+     * needed, EN clears within a few cycles) and sets both states READY, so
+     * the polling HAL_UART_Receive / HAL_UART_Transmit are accepted.
+     * debug_raw_begin() does the same for USART1 (its handle is in debug.c).
+     * stm32f4xx_hal_uart.c，HAL_UART_Abort：停止 TX 中断传输和 RX DMA（关闭
+     * DMAR，HAL_DMA_Abort；它的 5 ms 超时用不上，EN 在几个周期内就会清零），并把
+     * 两个状态都置为 READY，使轮询方式的 HAL_UART_Receive / HAL_UART_Transmit
+     * 可以被接受。debug_raw_begin() 对 USART1 做同样的事（其句柄在 debug.c 中）。 */
+    (void)HAL_UART_Abort(&s_uart);
+    debug_raw_begin();
+    /* HAL_UART_Receive with timeout 0 checks RXNE once; reading DR after SR
+     * also clears ORE, so no separate overrun handling is needed.
+     * HAL_UART_Transmit waits for TXE (and CTS with flow control) and TC;
+     * its timeout cannot expire with interrupts off, like the old busy wait.
+     * 超时为 0 的 HAL_UART_Receive 只检查一次 RXNE；先读 SR 再读 DR 也会清除
+     * ORE，因此无需单独处理溢出。HAL_UART_Transmit 等待 TXE（有流控时还等 CTS）
+     * 和 TC；关中断时其超时不会到期，与原来的忙等待相同。 */
     for (;;) {
-        if (USART1->SR & USART_SR_RXNE) { uint8_t b = (uint8_t)USART1->DR; while (!(USART2->SR & USART_SR_TXE)) { } USART2->DR = b; }
-        if (USART2->SR & USART_SR_RXNE) { uint8_t b = (uint8_t)USART2->DR; while (!(USART1->SR & USART_SR_TXE)) { } USART1->DR = b; }
-        if (USART1->SR & USART_SR_ORE) (void)USART1->DR;
-        if (USART2->SR & USART_SR_ORE) (void)USART2->DR;
+        int c = debug_raw_getc();
+        if (c >= 0) { uint8_t b = (uint8_t)c; (void)HAL_UART_Transmit(&s_uart, &b, 1u, 100u); }
+        uint8_t r;
+        if (HAL_UART_Receive(&s_uart, &r, 1u, 0u) == HAL_OK) debug_raw_putc(r);
     }
 #endif
 }

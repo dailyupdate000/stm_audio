@@ -127,6 +127,31 @@ compile check for both boards.
 
 ### Changed
 
+* **Drivers now use the STM32Cube HAL** (design decision D6 replaced) →
+  [design_decisions.md](docs/design_decisions.md), [architecture.md](docs/architecture.md).
+  * HAL v1.8.6 (ST's stm32f4xx-hal-driver, BSD-3-Clause, the set STM32CubeF4
+    v1.29.0 pairs with the CMSIS device headers v2.6.12) vendored unchanged in
+    `firmware/stm32/third_party/stm32f4xx_hal_driver/`; configuration in
+    `board/stm32f4xx_hal_conf.h`; `USE_HAL_DRIVER` in Keil and the compile check.
+  * Every driver keeps its API: clock, SysTick, GPIO (sys/gpio.c removed, pins
+    via `AB_GPIO_PORT` / `AB_GPIO_MASK` in board.h), I2S + DMA, I2C, SPI (SD),
+    ADC, timers, RTC, both UARTs (+ Bluetooth RX DMA), USB device (HAL_PCD) and
+    host (HAL_HCD, now interrupt-driven). 361 HAL calls; direct register access
+    is left only where the HAL has no equivalent (fault registers, FPU enable,
+    DWT, a few USB core steps), each with a comment.
+  * Behaviour differences, all in the docs: audio refill now runs in the RX DMA
+    interrupt (priorities 1/2 swapped), a stuck I2C bus takes up to 25 ms to
+    report, SD sector reads ~330 µs instead of ~250 µs (estimate), the BT RX DMA
+    has its own interrupt (priority 5), USB host FIFO split 128/96/64 words.
+  * Memory: +31 KB flash; on the STM32F407 board 1436 bytes of SRAM stay free
+    (the console `config` command now prints line by line instead of using an
+    1800-byte buffer); the USB device/host handles share 1256 bytes of CCM.
+  * Compile check: also compiles the HAL and links everything for each board
+    (`tests/target/link_check.py`: duplicate / missing symbols, flash / SRAM /
+    CCM sizes); new `-Only` / `-Out`; warnings captured reliably →
+    [testing.md](docs/testing.md).
+  * Keil: new "hal" group; the repository's CMSIS headers come first in the
+    include path (the pack has older ones) → [keil_setup.md](docs/keil_setup.md).
 * **PCB rev 0.3: MCU STM32F429VIT6** instead of the STM32F407VGT6 (2 MB
   flash instead of 1 MB, 192 KB SRAM instead of 128 KB; the SRAM headroom
   goes from ~1.5 KB to ~65 KB). Same LQFP-100 footprint, pins and nets:

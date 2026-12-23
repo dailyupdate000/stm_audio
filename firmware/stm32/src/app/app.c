@@ -58,7 +58,6 @@
 #include "audio_engine.h"
 #include "recorder.h"
 #include "board.h"
-#include "gpio.h"
 #include "systime.h"
 #include "clock.h"
 #include "debug.h"
@@ -96,11 +95,36 @@ app_t g_app;
  * 提示：k_btn_pins 的大小是 IN_ENC + 1，GPIO 循环条件是 i <= IN_ENC，
  *       因此新的 GPIO 按键必须插在 IN_ENC 之前，并把它的引脚放在 k_btn_pins 中相同的位置。 */
 enum { IN_PLAY, IN_PREV, IN_NEXT, IN_PRACTICE, IN_MENU, IN_BT, IN_ENC, IN_HEADSET, IN_BTKEY, IN_COUNT };
-typedef struct { GPIO_TypeDef *port; uint32_t pin; } pin_t;
+/* port + HAL pin mask (GPIO_PIN_n), built from board.h "GPIOx, n" pairs
+ * 端口 + HAL 引脚掩码（GPIO_PIN_n），由 board.h 中的 "GPIOx, n" 对生成 */
+typedef struct { GPIO_TypeDef *port; uint16_t mask; } pin_t;
+/* BTN_PIN(PIN_X): PIN_X is already expanded to "GPIOx, n" here, so the
+ * two-argument forms of the board.h helpers are used.
+ * BTN_PIN(PIN_X)：此处 PIN_X 已展开为 "GPIOx, n"，因此使用 board.h 辅助宏的双参数形式。 */
+#define BTN_PIN(...) { AB_GPIO_PORT_(__VA_ARGS__), AB_GPIO_MASK_(__VA_ARGS__) }
 static const pin_t k_btn_pins[IN_ENC + 1] = {
-    { PIN_BTN_PLAY }, { PIN_BTN_PREV }, { PIN_BTN_NEXT }, { PIN_BTN_PRACTICE },
-    { PIN_BTN_MENU }, { PIN_BTN_BT }, { PIN_ENC_SW },
+    BTN_PIN(PIN_BTN_PLAY), BTN_PIN(PIN_BTN_PREV), BTN_PIN(PIN_BTN_NEXT), BTN_PIN(PIN_BTN_PRACTICE),
+    BTN_PIN(PIN_BTN_MENU), BTN_PIN(PIN_BTN_BT), BTN_PIN(PIN_ENC_SW),
 };
+
+/* 1 if the pin reads low (buttons, jack and charger status are active low)
+ * 引脚读为低电平时返回 1（按键、耳机插孔和充电状态都是低电平有效） */
+static int pin_low(GPIO_TypeDef *port, uint16_t mask)
+{
+    return HAL_GPIO_ReadPin(port, mask) == GPIO_PIN_RESET;
+}
+
+/* Input with pull-up (the old gpio_in(..., GPIO_PULLUP)); port clocks are on
+ * since board_init().
+ * 带上拉的输入（即旧的 gpio_in(..., GPIO_PULLUP)）；端口时钟在 board_init() 中已打开。 */
+static void pin_input_pullup(GPIO_TypeDef *port, uint16_t mask)
+{
+    GPIO_InitTypeDef g = {0};
+    g.Pin  = mask;
+    g.Mode = GPIO_MODE_INPUT;
+    g.Pull = GPIO_PULLUP;
+    HAL_GPIO_Init(port, &g);
+}
 static click_t  s_click[IN_COUNT];      /* one click detector per input / 每个输入一个点击检测器 */
 static int      s_hs_pressed, s_hs_no_mic;  /* wired headset: button level, "no mic" latch / 有线耳机：按键电平、"无麦克风"锁存标志 */
 static uint32_t s_hs_low_since;         /* millis() when the mic line went low, 0 = not low / 麦克风线变低时的 millis()，0 = 未变低 */
@@ -1003,7 +1027,7 @@ static void poll_inputs(void)
      * 这样无论通过哪条路径修改都能立即生效。 */
     if (g_set.double_click_ms != s_click_dbl_ms || g_set.long_press_ms != s_click_long_ms) apply_click_timing();
     for (int i = 0; i <= IN_ENC; i++)
-        on_button(i, click_update(&s_click[i], !gpio_read(k_btn_pins[i].port, k_btn_pins[i].pin), now));
+        on_button(i, click_update(&s_click[i], pin_low(k_btn_pins[i].port, k_btn_pins[i].mask), now));
     if (s_btkey_down && now - s_btkey_t > 150u) s_btkey_down = 0;    /* headset sent no release / 耳机没有发送松开 */
     on_button(IN_BTKEY, click_update(&s_click[IN_BTKEY], s_btkey_down, now));
     on_encoder(encoder_delta());
@@ -1171,7 +1195,7 @@ static void poll_battery(void)
     /* ADC 通过电阻分压器测量 VBAT（board.h VBAT_DIVIDER） */
     uint32_t mv = (uint32_t)((float)adc_read_mv(ADC_CH_VBAT) * VBAT_DIVIDER);
 #ifdef HAS_CHG_STAT
-    g_app.charging = !gpio_read(PIN_CHG_STAT);
+    g_app.charging = pin_low(AB_GPIO_PORT(PIN_CHG_STAT), AB_GPIO_MASK(PIN_CHG_STAT));
 #endif
     if (mv < 1000u) { g_app.battery_mv = 0; g_app.battery_pct = 100; return; }   /* no battery: USB powered board / 没有电池：由 USB 供电的电路板 */
     g_app.battery_mv = (uint16_t)mv;
@@ -1184,74 +1208,79 @@ static void poll_battery(void)
 
 /*
  * Make the PLAY button an EXTI wake-up source for STOP mode (falling edge =
- * press, since the button is active low). Register steps:
- *   SYSCFG->EXTICR[pin/4] : 4-bit field per line selects the port (0=A,1=B..)
- *   EXTI->FTSR            : falling-edge trigger
- *   EXTI->PR = bit        : clear a stale pending flag (write 1 to clear)
- *   EXTI->IMR             : unmask the interrupt line
- *   NVIC                  : enable the EXTI IRQ that serves this line
- * WFI only wakes on an enabled interrupt, hence the NVIC enable.
+ * press, since the button is active low). HAL_GPIO_Init with
+ * GPIO_MODE_IT_FALLING (stm32f4xx_hal_gpio.c) does the register steps:
+ * SYSCFG clock on, SYSCFG->EXTICR port select, EXTI->FTSR falling edge (RTSR
+ * cleared), EXTI->IMR unmasked; the pull-up stays. Then a stale pending flag
+ * is cleared (__HAL_GPIO_EXTI_CLEAR_IT, EXTI->PR write 1) and the EXTI IRQ
+ * enabled in the NVIC. WFI only wakes on an enabled interrupt, hence the
+ * NVIC enable. Priority 0, the NVIC reset value the old code left in place.
  * Only EXTI0/EXTI1 handlers exist below (PLAY is pin 1 on the Discovery,
- * pin 0 on the PCB); the #error under this function stops the build if PLAY
+ * pin 0 on the PCB); the #error above this function stops the build if PLAY
  * moves to another pin, because the startup file's default handler would
  * hang the core on wake-up. Add the matching EXTIx_IRQHandler then.
  * 把 PLAY 按键设为 STOP 模式的 EXTI 唤醒源（下降沿 = 按下，因为按键低电平有效）。
- * 寄存器步骤（见上表）：SYSCFG->EXTICR[pin/4] 中每条线一个 4 位字段，用于选择端口
- * （0=A，1=B……）；EXTI->FTSR 设置下降沿触发；EXTI->PR = bit 清除残留的挂起标志
- * （写 1 清零）；EXTI->IMR 取消该中断线的屏蔽；NVIC 使能服务这条线的 EXTI 中断。
- * WFI 只会被已使能的中断唤醒，因此需要使能 NVIC。
+ * 使用 GPIO_MODE_IT_FALLING 的 HAL_GPIO_Init（stm32f4xx_hal_gpio.c）完成寄存器步骤：
+ * 打开 SYSCFG 时钟、SYSCFG->EXTICR 选择端口、EXTI->FTSR 下降沿触发（清除 RTSR）、
+ * EXTI->IMR 取消屏蔽；上拉保持不变。然后清除残留的挂起标志（__HAL_GPIO_EXTI_CLEAR_IT，
+ * EXTI->PR 写 1），并在 NVIC 中使能 EXTI 中断。WFI 只会被已使能的中断唤醒，因此需要
+ * 使能 NVIC。优先级 0，即旧代码保留的 NVIC 复位值。
  * 下面只有 EXTI0/EXTI1 的处理函数（PLAY 在 Discovery 板上是引脚 1，在 PCB 上是引脚 0）；
- * 如果 PLAY 改到其他引脚，本函数下方的 #error 会让编译失败，因为启动文件中的默认处理函数
+ * 如果 PLAY 改到其他引脚，本函数上方的 #error 会让编译失败，因为启动文件中的默认处理函数
  * 会在唤醒时让内核卡死。那时请添加对应的 EXTIx_IRQHandler。
  */
-static void setup_wake_button(void)
-{
-    /* PLAY button = EXTI line <pin>, port index from the GPIO base address */
-    /* PLAY 按键 = EXTI 线 <pin>，端口编号由 GPIO 基地址计算 */
-    GPIO_TypeDef *port = k_btn_pins[IN_PLAY].port;
-    uint32_t pin = k_btn_pins[IN_PLAY].pin;
-    uint32_t idx = ((uint32_t)port - (uint32_t)GPIOA) / 0x400u;
-    RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
-    SYSCFG->EXTICR[pin / 4u] = (SYSCFG->EXTICR[pin / 4u] & ~(0xFu << (4u * (pin % 4u)))) | (idx << (4u * (pin % 4u)));
-    EXTI->FTSR |= 1u << pin;
-    EXTI->PR = 1u << pin;
-    EXTI->IMR |= 1u << pin;
-    NVIC_EnableIRQ(pin == 0u ? EXTI0_IRQn : pin == 1u ? EXTI1_IRQn : pin == 2u ? EXTI2_IRQn :
-                   pin == 3u ? EXTI3_IRQn : pin == 4u ? EXTI4_IRQn : pin < 10u ? EXTI9_5_IRQn : EXTI15_10_IRQn);
-}
 /* Compile-time check of the PLAY pin number. PIN_BTN_PLAY expands to
- * "GPIOx, n"; AB_PIN_NUMBER((PIN_BTN_PLAY)) expands the macro first, then
- * keeps the second argument n.
- * 编译期检查 PLAY 的引脚号。PIN_BTN_PLAY 展开为 "GPIOx, n"；AB_PIN_NUMBER((PIN_BTN_PLAY))
- * 先展开这个宏，再保留第二个参数 n。 */
-#define AB_PIN_NUMBER_(port, pin) pin
-#define AB_PIN_NUMBER(args)       AB_PIN_NUMBER_ args
-#if AB_PIN_NUMBER((PIN_BTN_PLAY)) > 1
+ * "GPIOx, n"; AB_GPIO_NUM (board.h) expands the macro first, then keeps n.
+ * 编译期检查 PLAY 的引脚号。PIN_BTN_PLAY 展开为 "GPIOx, n"；AB_GPIO_NUM（board.h）
+ * 先展开这个宏，再保留 n。 */
+#if AB_GPIO_NUM(PIN_BTN_PLAY) > 1
 #error "PLAY button is not on pin 0 or 1: add an EXTIx_IRQHandler for its EXTI line in app.c"
 #endif
+#define PLAY_EXTI_IRQn  (AB_GPIO_NUM(PIN_BTN_PLAY) == 0 ? EXTI0_IRQn : EXTI1_IRQn)
+
+static void setup_wake_button(void)
+{
+    GPIO_InitTypeDef g = {0};
+    g.Pin  = k_btn_pins[IN_PLAY].mask;
+    g.Mode = GPIO_MODE_IT_FALLING;
+    g.Pull = GPIO_PULLUP;
+    HAL_GPIO_Init(k_btn_pins[IN_PLAY].port, &g);
+    __HAL_GPIO_EXTI_CLEAR_IT(k_btn_pins[IN_PLAY].mask);
+    HAL_NVIC_ClearPendingIRQ(PLAY_EXTI_IRQn);
+    HAL_NVIC_SetPriority(PLAY_EXTI_IRQn, 0, 0);
+    HAL_NVIC_EnableIRQ(PLAY_EXTI_IRQn);
+}
 
 /* Wake-up only: clear the pending bit so the IRQ does not re-enter forever.
  * The actual work continues in app_power_off() after enter_stop() returns.
+ * Not HAL_GPIO_EXTI_IRQHandler(): it would call the global weak
+ * HAL_GPIO_EXTI_Callback, which nothing here needs.
  * 仅用于唤醒：清除挂起位，避免中断无限次重复进入。
- * 实际工作在 enter_stop() 返回后于 app_power_off() 中继续。 */
-void EXTI0_IRQHandler(void) { EXTI->PR = 1u << 0; }
-void EXTI1_IRQHandler(void) { EXTI->PR = 1u << 1; }
+ * 实际工作在 enter_stop() 返回后于 app_power_off() 中继续。
+ * 不用 HAL_GPIO_EXTI_IRQHandler()：它会调用全局弱定义的 HAL_GPIO_EXTI_Callback，
+ * 这里并不需要。 */
+void EXTI0_IRQHandler(void) { __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_0); }
+void EXTI1_IRQHandler(void) { __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_1); }
 
 /* Enter STOP mode (RM0090 5.3.5): all clocks in the 1.2 V domain stop,
- * SRAM and registers are kept, so execution continues after __WFI() when
+ * SRAM and registers are kept, so execution continues after the WFI when
  * an EXTI line (PLAY button or the RTC wake-up timer, EXTI 22) fires.
+ * HAL_PWR_EnterSTOPMode (stm32f4xx_hal_pwr.c) sets LPDS (regulator in
+ * low-power mode), clears PDDS (STOP, not STANDBY), sets SCB SLEEPDEEP, runs
+ * WFI and clears SLEEPDEEP again -- the same steps as before.
  * SysTick does not run in STOP, so millis() does not advance while asleep.
  * 进入 STOP 模式（RM0090 5.3.5）：1.2 V 域中的所有时钟停止，SRAM 和寄存器内容保持，
- * 因此当 EXTI 线（PLAY 按键或 RTC 唤醒定时器，EXTI 22）触发时，从 __WFI() 之后继续执行。
+ * 因此当 EXTI 线（PLAY 按键或 RTC 唤醒定时器，EXTI 22）触发时，从 WFI 之后继续执行。
+ * HAL_PWR_EnterSTOPMode（stm32f4xx_hal_pwr.c）设置 LPDS（稳压器处于低功耗模式）、
+ * 清除 PDDS（进入 STOP，而不是 STANDBY）、置位 SCB SLEEPDEEP、执行 WFI，然后再清除
+ * SLEEPDEEP —— 与以前的步骤相同。
  * SysTick 在 STOP 模式下不运行，因此睡眠期间 millis() 不会前进。 */
 static void enter_stop(void)
 {
-    PWR->CR |= PWR_CR_LPDS;                     /* regulator in low-power mode / 稳压器处于低功耗模式 */
-    PWR->CR &= ~PWR_CR_PDDS;                    /* STOP, not STANDBY / 进入 STOP，而不是 STANDBY */
-    SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;          /* WFI -> deep sleep (STOP) instead of SLEEP / WFI -> 深度睡眠（STOP）而不是 SLEEP */
-    __DSB();                                    /* finish all memory writes before sleeping / 睡眠前完成所有内存写入 */
-    __WFI();
-    SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;
+    /* The HAL has no barrier before its WFI: finish all memory writes first.
+     * HAL 在 WFI 之前没有屏障指令：先完成所有内存写入。 */
+    __DSB();
+    HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
     clock_init();                               /* STOP leaves us on HSI 16 MHz / 退出 STOP 后运行在 HSI 16 MHz 上 */
 }
 
@@ -1264,14 +1293,14 @@ static void enter_stop(void)
  * arm the PLAY wake-up, then sleep.
  * In the loop: an RTC wake-up (at most every hour, sooner if a vibration
  * timer is due) runs vt_update() and vibrates if a timer fired; a PLAY wake
- * needs the button held for 1 s, then NVIC_SystemReset() boots normally.
+ * needs the button held for 1 s, then HAL_NVIC_SystemReset() boots normally.
  * Called from the PLAY long hold, the menu (ui.c), auto-off and low battery.
  * "关机" = STOP 模式循环。永不返回：开机就是一次完整复位。
  * 顺序：停止练习/录音，保存设置和位置，用一次长振动淡出（手动驱动 vibra_update，700 ms），
  * 关闭显示屏、音频编解码器（codec）、I2S、蓝牙模块、LED 和振动电机，等待 PLAY 松开
  * （否则让我们关机的那次按键会立即把我们唤醒），设置 PLAY 唤醒，然后睡眠。
  * 在循环中：RTC 唤醒（最多每小时一次；若有振动计时器到期则更早）会运行 vt_update()，
- * 如果计时器触发就振动；PLAY 唤醒需要按住按键 1 s，然后 NVIC_SystemReset() 正常启动。
+ * 如果计时器触发就振动；PLAY 唤醒需要按住按键 1 s，然后 HAL_NVIC_SystemReset() 正常启动。
  * 由长按 PLAY、菜单（ui.c）、自动关机和电池电量低时调用。
  */
 void app_power_off(void)
@@ -1288,10 +1317,10 @@ void app_power_off(void)
     oled_power(0);
     wm8960_power_down();
     i2s_audio_stop();
-    gpio_write(PIN_BT_RESET, 0);                /* Bluetooth module held in reset (lowest current) / 蓝牙模块保持在复位状态（电流最小） */
+    HAL_GPIO_WritePin(AB_GPIO_PORT(PIN_BT_RESET), AB_GPIO_MASK(PIN_BT_RESET), GPIO_PIN_RESET);              /* Bluetooth module held in reset (lowest current) / 蓝牙模块保持在复位状态（电流最小） */
     led_set(0, 0, 0);
     vib_pwm_set(0);
-    while (!gpio_read(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].pin)) { }   /* wait for release / 等待松开 */
+    while (pin_low(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].mask)) { }   /* wait for release / 等待松开 */
     delay_ms(50);
     setup_wake_button();
 
@@ -1300,10 +1329,10 @@ void app_power_off(void)
         /* 0 = 不设 RTC 唤醒（计时器关闭）：只有 PLAY 能唤醒设备 */
         rtc_set_wakeup(vt_seconds_until_next() ? (vt_seconds_until_next() > 3600u ? 3600u : vt_seconds_until_next()) : 0u);
         enter_stop();
-        if (!gpio_read(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].pin)) {
+        if (pin_low(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].mask)) {
             uint32_t t0 = millis();                 /* must hold PLAY for 1 s to power on / 必须按住 PLAY 1 s 才能开机 */
-            while (!gpio_read(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].pin) && millis() - t0 < 1000u) { }
-            if (millis() - t0 >= 1000u) NVIC_SystemReset();   /* clean start, resumes the last file / 干净地重新启动，继续播放上一个文件 */
+            while (pin_low(k_btn_pins[IN_PLAY].port, k_btn_pins[IN_PLAY].mask) && millis() - t0 < 1000u) { }
+            if (millis() - t0 >= 1000u) HAL_NVIC_SystemReset();   /* clean start, resumes the last file / 干净地重新启动，继续播放上一个文件 */
             continue;
         }
         vt_event_t ev = vt_update();                /* woken by the RTC: timer due? / 被 RTC 唤醒：计时器到期了吗？ */
@@ -1518,10 +1547,10 @@ void app_init(void)
     g_app.last_score = 255;
     settings_defaults();
 
-    for (int i = 0; i <= IN_ENC; i++) gpio_in(k_btn_pins[i].port, k_btn_pins[i].pin, GPIO_PULLUP);
-    gpio_in(PIN_JACK_DETECT, GPIO_PULLUP);
+    for (int i = 0; i <= IN_ENC; i++) pin_input_pullup(k_btn_pins[i].port, k_btn_pins[i].mask);
+    pin_input_pullup(AB_GPIO_PORT(PIN_JACK_DETECT), AB_GPIO_MASK(PIN_JACK_DETECT));
 #ifdef HAS_CHG_STAT
-    gpio_in(PIN_CHG_STAT, GPIO_PULLUP);
+    pin_input_pullup(AB_GPIO_PORT(PIN_CHG_STAT), AB_GPIO_MASK(PIN_CHG_STAT));
 #endif
     led_init();
     led_set(0, 0, 1);
@@ -1644,7 +1673,7 @@ void app_loop(void)
          * pause on unplug (like a phone, never blast the speaker)
          * 耳机插孔：在耳机和扬声器之间切换 codec 输出，拔出时暂停
          * （像手机一样，绝不突然从扬声器大声外放） */
-        int jack = !gpio_read(PIN_JACK_DETECT);             /* low = plug inserted / 低电平 = 插头已插入 */
+        int jack = pin_low(AB_GPIO_PORT(PIN_JACK_DETECT), AB_GPIO_MASK(PIN_JACK_DETECT));            /* low = plug inserted / 低电平 = 插头已插入 */
         if (jack != g_app.jack) {
             g_app.jack = (uint8_t)jack;
             s_hs_no_mic = 0;

@@ -27,6 +27,11 @@
      接线方法见 `hardware/README.md` 中的 "Prototype without a PCB"（无 PCB 的原型）一节。
 4. 无需任何设置：栈大小（0x6000）已写在已提交的启动文件中（第 3 节）。
 5. 按 F7 编译。输出为 `keil/Objects/<target>/AudioBuddy.axf`、`.hex` 和 `.bin`（`.bin` 由 `fromelf` 作为编译后步骤生成）。
+6. **第一次编译后检查一次：实际使用的是哪套 CMSIS 头文件。** 固件使用 STM32Cube HAL v1.8.6（`hal` 组），它与 `firmware/stm32/third_party/cmsis` 中随仓库提供的 CMSIS 器件头文件 **v2.6.12** 配套。软件包 2.17.1 自带的是较旧的 v2.6.8。因此工程把仓库中的 CMSIS Core 和 Device 头文件路径排在**最前面**（第 4 节）。预计 µVision 会先把这些用户路径传给编译器，再传 RTE / 软件包路径，但这一点尚未在真实的 µVision 编译中得到确认。检查方法：
+   * *Options for Target → C/C++ (AC6)*（目标选项 → C/C++）：底部的 *Compiler control string*（编译器控制字符串）框显示命令行；以 `third_party/cmsis/Core/Include`、`third_party/cmsis/Device/ST/STM32F4xx/Include` 和 `third_party/stm32f4xx_hal_driver/Inc` 结尾的三个 `-I` 路径，必须排在任何指向软件包文件夹（`...\Arm\Packs\Keil\STM32F4xx_DFP\...`）或 `RTE\_<target>` 的路径之前；
+   * 或者打开本次编译的一个依赖文件（`keil/Objects/<target>/*.d`，例如 `main.d`）：包含 `stm32f4xx.h` 的那一行必须指向 `firmware/stm32/third_party/cmsis/Device/...`，而不是软件包。
+
+   如果选用的是软件包的头文件，编译用的就是 HAL 没有经过检查的头文件。请在同一个选项卡的 *Include Paths*（头文件路径）中把这三个仓库路径移到最前面；如果 µVision 仍把软件包路径放在前面，请连同编译器控制字符串一起报告此问题，以便修改生成器。不要在 RTE 中取消勾选 CMSIS:CORE 或 Device:Startup：启动文件和系统文件来自那里。
 
 ## <a id="3-stack-size-0x6000-already-set-nothing-to-do"></a>3. 栈大小 0x6000（已设置，无需操作）
 
@@ -80,25 +85,26 @@
 | 设置 | 值 |
 |---|---|
 | 编译器 | ARM Compiler 6，`-O2`（Optimization: `-O2`），语言 `gnu11`，警告 "AC5-like" |
-| 宏定义（两者） | `HSE_VALUE=8000000 BOARD_DISCOVERY=0/1`，再加上上面的器件宏定义 |
-| 头文件路径 | `firmware/stm32/src/{board,sys,drv,bsp,audio,practice,app,port}`、`firmware/stm32/third_party/{fatfs,minimp3}`、`shared` |
+| 宏定义（两者） | `USE_HAL_DRIVER HSE_VALUE=8000000 BOARD_DISCOVERY=0/1`，再加上上面的器件宏定义 |
+| 头文件路径 | 按此顺序：`firmware/stm32/third_party/cmsis/Core/Include`、`firmware/stm32/third_party/cmsis/Device/ST/STM32F4xx/Include`、`firmware/stm32/third_party/stm32f4xx_hal_driver/Inc`（排在最前，见第 2 节第 6 步），然后是 `firmware/stm32/src/{board,sys,drv,bsp,audio,practice,app,port}`、`firmware/stm32/third_party/{fatfs,minimp3}`、`shared` |
 | 库 | 启用 **MicroLIB**（`printf` 输出到 `fputc` → 调试 UART，见 `sys/debug.c`） |
 | 链接器 | 目标对应的分散加载文件（见上），`--map --info sizes,totals,unused,stack --callgraph` |
+| 源文件组 | `main`、`board`、`sys`、`drv`、`bsp`、`audio`、`practice`、`app`、`port`、`fatfs`，以及 **`hal`**：`firmware/stm32/third_party/stm32f4xx_hal_driver/Src` 中的 29 个 `.c` 文件（ST 的代码，未作修改；由 `firmware/stm32/src/board/stm32f4xx_hal_conf.h` 配置） |
 | RTE | CMSIS:CORE, Device:Startup |
 | 编译后 | `fromelf --bin` → `AudioBuddy.bin` |
 | 不编译 | `third_party/fatfs/ffsystem.c`（此配置下不需要）、`port/afile_stdio.c`（仅用于 PC 编译） |
 
 ### <a id="memory-map-keilaudiobuddy_f429sct-and-audiobuddy_f407sct"></a>存储器映射（keil/AudioBuddy_F429.sct 和 AudioBuddy_F407.sct）
 
-两个分散加载文件除闪存和 SRAM 大小外完全相同。"已用" 数据来自编译检查（见 [架构](architecture.zh-CN.md#6-memory)）。
+两个分散加载文件除闪存和 SRAM 大小外完全相同。"已用" 数据来自编译检查的链接步骤（见 [架构](architecture.zh-CN.md#6-memory)）；Keil 自己的数字会与之接近，但不完全相同。
 
 | 区域 | 地址 | PCB（STM32F429VIT6） | Discovery（STM32F407VGT6） | 内容，已用 |
 |---|---|---|---|---|
-| 闪存 | 0x08000000 | 2 MB | 1 MB | 代码 + 常量，已用约 220 KB |
-| SRAM | 0x20000000 | 192 KB（SRAM1 112 + SRAM2 16 + SRAM3 64，地址连续） | 128 KB（SRAM1 112 + SRAM2 16） | `.data`/`.bss` 以及 **所有 DMA 缓冲区**，已用约 126.5 KB |
-| CCM | 0x10000000 | 64 KB | 64 KB | 栈（24 KB）+ 标记为 `AB_CCM` 的变量，已用约 62.6 KB |
+| 闪存 | 0x08000000 | 2 MB | 1 MB | 代码 + 常量，已用约 246 KB（PCB；Discovery 约 243 KB），其中 HAL 约 31 KB |
+| SRAM | 0x20000000 | 192 KB（SRAM1 112 + SRAM2 16 + SRAM3 64，地址连续） | 128 KB（SRAM1 112 + SRAM2 16） | `.data`/`.bss` 以及 **所有 DMA 缓冲区**，已用约 126.6 KB |
+| CCM | 0x10000000 | 64 KB | 64 KB | 栈（24 KB）+ 标记为 `AB_CCM` 的变量，已用约 63.8 KB（剩余 216 B） |
 
-因此 PCB 约有 65 KB 空闲 SRAM，而 Discovery 板只有约 1.5 KB。需要可供 DMA 访问的 RAM 的新功能首先能放进 PCB 版本；如果它也必须在 Discovery 板上运行，就必须放进这 1.5 KB。
+因此 PCB 约有 65 KB 空闲 SRAM，而 Discovery 板只有约 1.4 KB（1436 B）。需要可供 DMA 访问的 RAM 的新功能首先能放进 PCB 版本；如果它也必须在 Discovery 板上运行，就必须放进这 1.4 KB。
 
 **绝不要** 把 DMA 缓冲区标记为 `AB_CCM`。DMA 无法访问 CCM：传输会悄无声息地读到全零，或者引发 DMA 传输错误。
 
@@ -121,7 +127,7 @@
 
 ## <a id="6-without-keil-ci-or-a-quick-check"></a>6. 不使用 Keil（CI 或快速检查）
 
-`tests/target/compile_check.ps1` 使用 clang（zig）为 Cortex-M4F 编译每个固件文件，所用 CMSIS 头文件位于 `firmware/stm32/third_party/cmsis`。它不进行链接。它可以在没有 Keil 的 PC 上发现编译错误和警告。见 [测试](testing.zh-CN.md)。
+`tests/target/compile_check.ps1` 使用 clang（zig）为 Cortex-M4F 编译每个固件文件，所用 CMSIS 头文件位于 `firmware/stm32/third_party/cmsis`，同时也编译 HAL 和 Keil 的 `system_stm32f4xx.c`。然后用 ld.lld 按本板子的闪存、SRAM 和 CCM 大小把所有文件链接起来（不是用 armlink，因此大小与 Keil 的接近但不完全相同）。它可以在没有 Keil 的 PC 上发现编译错误、警告、符号重复或缺失以及 RAM 溢出。见 [测试](testing.zh-CN.md)。
 
 ## <a id="7-common-problems"></a>7. 常见问题
 
@@ -135,6 +141,7 @@
 | `ScatterAssert(ImageLength(RW_STACK) >= 0x6000)` 失败 | 启动文件中的栈小于 0x6000，通常是因为 µVision 用软件包副本替换了 `keil/RTE/Device/.../startup_*.s`。把 *Stack Size* 改回 `0x6000`（第 3 节）。 |
 | `ScatterAssert(ImageLimit(RW_STACK) <= 0x10010000)` 失败 | CCM 已满：`AB_CCM` 数据加上 24 KB 栈超过 64 KB。把一个只由 CPU 使用的缓冲区从 `AB_CCM` 移到普通 SRAM（PCB 上那里约有 65 KB 空闲）。 |
 | `L6218E: Undefined symbol SystemInit`（未定义符号 SystemInit） | 缺少 RTE 组件 Device:Startup。在 *Manage Run-Time Environment*（管理运行时环境）中重新选择它。 |
-| `cannot open source input file "stm32f4xx.h"`（无法打开源文件） | 未安装 STM32F4xx_DFP 软件包，或 RTE 未解析。 |
+| `cannot open source input file "stm32f4xx.h"` 或 `"stm32f4xx_hal.h"`（无法打开源文件） | 头文件路径不完整（工程早于 HAL 转换）：重新运行 `tools/keil/gen_keil_project.py`。如果只缺少 RTE 文件，则是未安装 STM32F4xx_DFP 软件包，或 RTE 未解析。 |
+| 出现未知 HAL 名称（`HAL_...`、`__HAL_RCC_...`）的错误，或未定义 `USE_HAL_DRIVER` | 缺少 `hal` 组或 `USE_HAL_DRIVER` 宏定义：重新运行 `tools/keil/gen_keil_project.py`。如果 HAL 能编译，但提示缺少寄存器名或位名，说明选用了软件包中较旧的 CMSIS 头文件（第 2 节第 6 步）。 |
 | 第一个 MP3 就 HardFault | 栈大小不是 0x6000：某个启动文件被替换了，例如被 µVision 的配置文件更新替换（第 3 节）。 |
 | cmsis_compiler.h 中出现 `#error "Unknown compiler"`（未知编译器） | 选择了 ARM Compiler 5。请切换到版本 6。 |

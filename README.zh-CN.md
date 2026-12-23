@@ -48,13 +48,13 @@ Keil 工程中：该模块不需要单独的固件。
 
 | 路径 | 内容 |
 |---|---|
-| `firmware/stm32/` | STM32F429 / STM32F407 固件（C 语言，寄存器级，不使用 HAL），内置 FatFs、minimp3 和 CMSIS 头文件 |
+| `firmware/stm32/` | STM32F429 / STM32F407 固件（C 语言，基于 STM32Cube HAL v1.8.6），内置 FatFs、minimp3、CMSIS 头文件和 HAL 驱动 |
 | `keil/` | Keil µVision 工程（`AudioBuddy.uvprojx`，目标 *AudioBuddy_PCB* = STM32F429VIT6 和 *Discovery* = STM32F407VGT6），以及每款芯片各一个分散加载文件 |
 | `shared/` | `remote_protocol.h`：手机 / 手表消息（BLE），也供应用开发者使用 |
 | `hardware/` | 引脚分配表、BOM、网表、KiCad 工程、原理图/PCB/外壳图纸、原型机制作指南 |
 | `docs/` | 全部文档（见下文），以及收录所有器件数据手册的 `docs/datasheets/` |
 | `tests/host/` | 在 PC 上运行的算法、遥控协议和蓝牙模块驱动的单元测试（模拟模块） |
-| `tests/target/` | 无需 Keil 的 ARM 编译检查 |
+| `tests/target/` | 无需 Keil 的 ARM 编译与链接检查 |
 | `tools/abtool/` | PC 工具：对真实文件进行解码、变速不变调、短句检测和比较 |
 | `tools/ble_remote/` | 用于手机或 PC 的 Web Bluetooth 遥控器（单个 HTML 文件） |
 | `tools/keil/` | Keil 工程生成器 |
@@ -121,7 +121,7 @@ powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1
 ## <a id="licenses"></a>许可证
 
 项目代码：MIT，见 `LICENSE`。第三方代码保留其各自的许可证：FatFs（FatFs
-许可证，BSD 风格）、minimp3（CC0）、CMSIS（Apache-2.0）；许可证文件
+许可证，BSD 风格）、minimp3（CC0）、CMSIS（Apache-2.0）、STM32F4 HAL 驱动（BSD-3-Clause）；许可证文件
 位于 `firmware/stm32/third_party/` 下的各个文件夹中。
 `docs/datasheets/` 中的数据手册 PDF 是制造商原始的、
 未经修改的文档，收录以便离线工作；其版权归

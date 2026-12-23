@@ -61,13 +61,13 @@
                                                    │ usb_poll(): 50 ms debounce
                      D+ / D- (12 Mbit/s) <───────> PA12 / PA11 (AF10)  ── OTG_FS core + PHY
                                                    │
-  EP0 control  ──── SETUP / IN / OUT ─────────────>│ OTG_FS_IRQHandler (priority 6)
-                                                   │   handle_setup() -> usb_std_setup()
+  EP0 control  ──── SETUP / IN / OUT ─────────────>│ OTG_FS_IRQHandler (priority 6) -> HAL_PCD_IRQHandler
+                                                   │   HAL_PCD_SetupStageCallback() -> usb_std_setup()
                                                    │     descriptors, SET_ADDRESS, SET_CONFIGURATION,
                                                    │     GET_STATUS, CLEAR_FEATURE(HALT), MSC reset, Get Max LUN
                                                    │
-  EP1 OUT bulk ──── CBW, WRITE data ──────────────>│ rx_fifo_level(): RX FIFO -> 2 KB buffer
-  EP1 IN  bulk <─── READ data, replies, CSW ───────│ in_ep_irq(): buffer -> TX FIFO (refilled when half empty)
+  EP1 OUT bulk ──── CBW, WRITE data ──────────────>│ HAL: RX FIFO -> 2 KB buffer, then DataOutStageCallback
+  EP1 IN  bulk <─── READ data, replies, CSW ───────│ HAL: buffer -> TX FIFO (refilled when half empty), DataInStageCallback
                                                    │
                                                    │ main loop: usb_process() in app.c
                                                    │   usb_poll() -> msc_poll() up to 8 steps per pass
@@ -83,7 +83,7 @@
 
 | 文件 | 层次 | 交互对象 | 可移植？ |
 |---|---|---|---|
-| `firmware/stm32/src/drv/usb_otg.c` / `.h` | OTG_FS 寄存器、FIFO、中断、VBUS、连接 / 断开 | 硬件 | 否（仅限 STM32F4） |
+| `firmware/stm32/src/drv/usb_otg.c` / `.h` | 通过 STM32Cube HAL 的 PCD 驱动操作 OTG_FS：FIFO 划分、中断与 HAL 回调、VBUS、连接 / 断开 | 硬件（经由 `HAL_PCD`） | 否（仅限 STM32F4） |
 | `firmware/stm32/src/drv/usb_std.c` / `.h` | USB 第 9 章：描述符和标准请求、MSC 类请求 | 无（仅是 8 字节 SETUP 的纯函数） | 是，有单元测试 |
 | `firmware/stm32/src/drv/usb_msc.c` / `.h` | BOT 状态机和 SCSI 命令 | `usbd_*()` 端点调用（由 usb_otg.c 提供）和 `sd_*()` | 是，有单元测试 |
 
@@ -97,6 +97,8 @@
 ## <a id="4-otg_fs-on-the-stm32f429--stm32f407"></a>4. STM32F429 / STM32F407 上的 OTG_FS
 
 主要参考：[`RM0090_STM32F407_reference_manual.pdf`](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf)，第 34 章（PDF pp. 1228–1368）。
+
+自从改用 STM32Cube HAL（[设计决策 D6](design_decisions.zh-CN.md#d6-drivers-on-the-stm32cube-hal)）以来，`usb_otg.c` 通过 ST 的 PCD 驱动（`stm32f4xx_hal_pcd.c`、`stm32f4xx_hal_pcd_ex.c`）及其内核层 `stm32f4xx_ll_usb.c` 驱动内核，这些文件都在 `firmware/stm32/third_party/stm32f4xx_hal_driver/` 中。因此下文的大部分寄存器步骤都在 HAL 内部完成；RM0090 的引用仍然说明了发生了什么以及原因。只有在 HAL 没有合适函数的地方，`usb_otg.c` 才直接操作内核：无需 25 ms 忙等即可强制设备模式（4.3），以及在没有数据阶段的请求之后重新让 EP0 准备接收 SETUP（内核层的 `USB_EP0_OutStart()`，4.5）。
 
 | 主题 | RM0090 章节 | PDF 页码 |
 |---|---|---|
@@ -121,19 +123,19 @@
 
 | 信号 | 引脚 | 设置 |
 |---|---|---|
-| D- | PA11 | AF10，高速 |
-| D+ | PA12 | AF10，高速 |
+| D- | PA11 | AF10，最高速（`HAL_GPIO_Init`） |
+| D+ | PA12 | AF10，最高速 |
 | VBUS 检测（PCB） | PA8 | GPIO 输入，**无上下拉**（33k/82k 分压，第 10 节） |
 | VBUS 检测（Discovery） | PA9 | GPIO 输入，下拉 |
 | ID | PA10 | 未使用 |
 
-* USB 内核需要**精确的 48 MHz**：全速设备必须以 12.000 Mbit/s ±0.25 % 的速率发送（USB 2.0 7.1.11，PDF p. 187）。`clock_init()` 从主 PLL 获取该时钟：HSE 8 MHz，PLLM = 8，PLLN = 336，PLLQ = 7 → 336 MHz / 7 = 48 MHz。同一个 PLL 还提供 SYSCLK 168 MHz（PLLP = 2）。AN4879 第 2.4 节（PDF p. 10）：使用 PLL 时，时钟必须来自晶振（HSE），而不能来自 RC 振荡器。
-* AHB 为 168 MHz，远高于 OTG_FS 所需的 14.2 MHz 最低值（AN4879，PDF p. 11）。因此 **TRDT = 6**，即 AHB ≥ 32 MHz 时的取值（RM0090 table 204，PDF p. 1264）。
-* **内核中的 VBUS 检测已关闭**（`GCCFG.NOVBUSSENS = 1`）。固件改为通过普通 GPIO 读取 VBUS。在 Discovery 板上，这样可以空出 PA9；在 PCB 上，VBUS 只经过分压器才接到 STM32。启用 NOVBUSSENS 后，内核会认为 VBUS 始终有效，因此由固件自己负责整体开启和关闭内核（第 5 节）。
+* USB 内核需要**精确的 48 MHz**：全速设备必须以 12.000 Mbit/s ±0.25 % 的速率发送（USB 2.0 7.1.11，PDF p. 187）。`clock_init()` 从主 PLL 获取该时钟（`HAL_RCC_OscConfig()`）：HSE 8 MHz，PLLM = 8，PLLN = 336，PLLQ = 7 → 336 MHz / 7 = 48 MHz。同一个 PLL 还提供 SYSCLK 168 MHz（PLLP = 2）。AN4879 第 2.4 节（PDF p. 10）：使用 PLL 时，时钟必须来自晶振（HSE），而不能来自 RC 振荡器。
+* AHB 为 168 MHz，远高于 OTG_FS 所需的 14.2 MHz 最低值（AN4879，PDF p. 11）。因此 **TRDT = 6**，即 AHB ≥ 32 MHz 时的取值（RM0090 table 204，PDF p. 1264）。HAL 在 `ENUMDNE` 时根据读到的 HCLK 自行设置它。
+* **内核中的 VBUS 检测已关闭**（`Init.vbus_sensing_enable = 0`，于是 HAL 设置 `GCCFG.NOVBUSSENS = 1`）。固件改为通过普通 GPIO 读取 VBUS。在 Discovery 板上，这样可以空出 PA9；在 PCB 上，VBUS 只经过分压器才接到 STM32。启用 NOVBUSSENS 后，内核会认为 VBUS 始终有效，因此由固件自己负责整体开启和关闭内核（第 5 节），HAL 的连接 / 断开回调也永远不会触发。
 
 ### <a id="42-fifo-ram-125-kb--320-words"></a>4.2 FIFO RAM（1.25 KB = 320 字）
 
-OTG_FS 有 1.25 KB 数据包 RAM，由一个接收 FIFO 和每个 IN 端点各一个发送 FIFO 共享（RM0090 34.10，PDF p. 1246）。我们的布局（`core_init()`）：
+OTG_FS 有 1.25 KB 数据包 RAM，由一个接收 FIFO 和每个 IN 端点各一个发送 FIFO 共享（RM0090 34.10，PDF p. 1246）。我们的布局在 `core_init()` 中用 `HAL_PCDEx_SetRxFiFo()` 和 `HAL_PCDEx_SetTxFiFo()` 设置：
 
 | FIFO | 大小（32 位字） | 起始地址 | 满足的规则（RM0090 34.13.1，PDF p. 1249） |
 |---|---|---|---|
@@ -142,65 +144,69 @@ OTG_FS 有 1.25 KB 数据包 RAM，由一个接收 FIFO 和每个 IN 端点各�
 | TX EP1 | 128 (512 B) | 144 | ≥ 64 B；空间越大，重新填充次数越少（RM0090："results in better performance"（性能更好）） |
 | 未使用 | 48 | 272 | |
 
+HAL 把各个 TX FIFO 依次排在 RX FIFO 之后，因此起始地址由大小决定。这些大小与寄存器级驱动中的相同。
+
 ### <a id="43-start-up-sequence-core_start--30-ms--core_init"></a>4.3 启动顺序（`core_start()` → 30 ms → `core_init()`）
 
-按照 RM0090 34.17.1 内核初始化（PDF p. 1323）和 34.17.3 设备初始化（PDF p. 1324）进行，并注明了参考 ST 官方驱动所做的修正：
+按照 RM0090 34.17.1 内核初始化（PDF p. 1323）和 34.17.3 设备初始化（PDF p. 1324）进行。大部分寄存器操作都在 `HAL_PCD_Init()` 内部完成（`stm32f4xx_ll_usb.c` 中的 `USB_CoreInit`、`USB_SetCurrentMode`、`USB_DevInit`）：
 
-| 步骤 | 寄存器写入 | 原因 |
+| 步骤 | 调用 | 发生了什么，以及原因 |
 |---|---|---|
-| 1 | `RCC->AHB2ENR.OTGFSEN = 1`，脉冲 `AHB2RSTR.OTGFSRST` | 打开时钟；整个模块恢复到复位状态（清除上一次会话遗留的状态） |
-| 2 | PA11 / PA12 设为 AF10 | 将 PHY 连接到引脚 |
-| 3 | `GAHBCFG.GINT = 0`，`GUSBCFG.PHYSEL = 1` | 暂不开启中断；使用内置全速 PHY |
-| 4 | 等待 `GRSTCTL.AHBIDL`，然后 `CSRST`，等待其清零 | 内核软复位（RM0090 GRSTCTL） |
-| 5 | `DCTL.SDIS = 1` | D+ 上拉保持**关闭**：在准备就绪之前，电脑不能看到我们 |
-| 6 | `GCCFG = PWRDWN \| NOVBUSSENS` | 收发器开启，内核 VBUS 检测关闭 |
-| 7 | `GUSBCFG.FDMOD = 1`，`TRDT = 6` | 强制设备模式 |
-| 8 | **等待 ≥ 25 ms**（非阻塞：`PH_MODE_WAIT`，30 ms） | RM0090 FDMOD 位说明（PDF p. 1263）："the application must wait at least 25 ms before the change takes effect"（应用程序必须至少等待 25 ms，更改才会生效） |
-| 9 | `PCGCCTL = 0`；`DCFG.DSPD = 3` | PHY 时钟运行；全速 |
-| 10 | FIFO 大小（4.2），清空所有 TX FIFO 和 RX FIFO | 每次清空前先等待 `AHBIDL`，与 ST 驱动的做法一致 |
-| 11 | 所有端点寄存器置为已知状态，清除所有标志 | |
-| 12 | `GINTMSK = USBRST \| ENUMDNE \| RXFLVL \| IEPINT \| OEPINT \| USBSUSP \| WUIM`，`GAHBCFG.GINT = 1`，NVIC 优先级 6 | |
-| 13 | `DCTL.SDIS = 0` | D+ 上拉开启：电脑此时检测到一个全速设备 |
+| 1 | `__HAL_RCC_USB_OTG_FS_CLK_ENABLE()`，`__HAL_RCC_USB_OTG_FS_FORCE_RESET()` / `RELEASE_RESET()` | 打开时钟；整个模块恢复到复位状态（清除上一次会话或主机模式遗留的状态） |
+| 2 | `usb_pins(1)`：PA11 / PA12 设为 AF10 | 将 PHY 连接到引脚 |
+| 3 | **直接写** `GUSBCFG`：`PHYSEL = 1`，`FDMOD = 1`，`FHMOD = 0` | 使用内置全速 PHY，强制设备模式。之所以手动写，是因为 HAL 没有只选择模式而不忙等其生效的函数 |
+| 4 | **等待 ≥ 25 ms**（非阻塞：`PH_MODE_WAIT`，30 ms） | RM0090 FDMOD 位说明（PDF p. 1263）："the application must wait at least 25 ms before the change takes effect"（应用程序必须至少等待 25 ms，更改才会生效）。`HAL_PCD_Init()` 会再次设置该模式，并忙等直到 `GINTSTS.CMOD` 显示该模式；过了这 30 ms 之后，那次等待会立即结束，而不会让音频循环停顿 25 ms |
+| 5 | `HAL_PCD_Init()`：4 个端点，全速，不用 DMA，内置 PHY，关闭 SOF，关闭 VBUS 检测 | 内核软复位（先等待 `AHBIDL`，再 `CSRST`），打开收发器（`GCCFG.PWRDWN`），`NOVBUSSENS`，设备模式，`DCFG` 设为全速，禁用所有端点并清除其标志，设置中断屏蔽；D+ 上拉保持**关闭**（`DCTL.SDIS = 1`）：在准备就绪之前，电脑不能看到我们 |
+| 6 | `HAL_PCDEx_SetRxFiFo()`、`HAL_PCDEx_SetTxFiFo(0)`、`HAL_PCDEx_SetTxFiFo(1)`，然后对 EP0 IN、EP1 IN 和 EP0 OUT 调用 `HAL_PCD_EP_Flush()` | FIFO 大小（4.2）；重新划分后清空 FIFO |
+| 7 | `HAL_NVIC_SetPriority(OTG_FS_IRQn, 6, 0)`，清除挂起，使能 | 低于音频 DMA（1/2）和蓝牙 UART（5）；不留另一角色遗留的中断 |
+| 8 | `HAL_PCD_Start()` | 打开全局中断（`GAHBCFG.GINT`），`DCTL.SDIS = 0`：D+ 上拉开启，电脑此时检测到一个全速设备 |
 
-第 8 步的等待是 `usb_poll()` 中的一个状态，而不是延时，因此等待期间播放器仍在运行。
+第 4 步的等待是 `usb_poll()` 中的一个状态，而不是延时，因此等待期间播放器仍在运行。
 
-`core_stop()` 执行相反的操作：关闭上拉（U盘从电脑上消失），关闭中断，关闭收发器，关闭时钟，PA11/PA12 恢复为输入。
+`core_stop()` 执行相反的操作：关闭中断，`HAL_PCD_Stop()`（关闭全局中断，关闭上拉：U盘从电脑上消失，清空 TX FIFO），然后对该外设做一次 RCC 复位，把所有 OTG 寄存器恢复为复位值，从而也关闭了收发器（HAL 没有单独的函数做这件事），关闭时钟，PA11/PA12 恢复为输入。
 
 ### <a id="44-the-interrupt-otg_fs_irqhandler"></a>4.4 中断（`OTG_FS_IRQHandler`）
 
-| 标志 | 处理函数 | 作用 |
+两个角色共用一个 OTG_FS 中断，`OTG_FS_IRQHandler` 只在 `usb_otg.c` 中定义。它询问内核当前运行的角色（`USB_GetMode()`，`GINTSTS.CMOD`），然后调用 `HAL_PCD_IRQHandler()`（设备，即本驱动）或 `HAL_HCD_IRQHandler()`（主机，`usb_host.c`）。在设备模式下，由 HAL 处理各个标志，并回调 `usb_otg.c` 中的函数。这些回调是 HAL 的弱函数（`USE_HAL_PCD_REGISTER_CALLBACKS = 0`）；没有其他文件定义它们。
+
+| 标志 | 由 HAL 完成 | usb_otg.c 中的回调 |
 |---|---|---|
-| `USBRST` | `bus_reset()` | 电脑复位了总线：地址归 0，关闭 EP1，设置 EP0 屏蔽位，为接收 SETUP 准备好 EP0（`STUPCNT = 3`，RM0090 34.17.5 "Endpoint initialization on USB reset"（USB 复位时的端点初始化），PDF p. 1341），调用 `msc_reset()` |
-| `ENUMDNE` | | 速度协商完成；EP0 最大包长 = 64 |
-| `RXFLVL` | `rx_fifo_level()` | 从 GRXSTSP 弹出一个状态字，然后读取数据包：SETUP → `s_setup[8]`，OUT 数据 → EP0 缓冲区或批量缓冲区（弹出期间屏蔽 RXFLVL，正如 RM0090 34.17.6 "Packet read from FIFO"（从 FIFO 读取数据包）所要求，PDF p. 1343） |
-| `OEPINT` | `out_ep_irq()` | EP0 `STUP` → `handle_setup()`；EP1 `XFRC` → 批量 OUT 传输完成 |
-| `IEPINT` | `in_ep_irq()` | EP1 `TXFE` → `ep1_fill()` 复制后续数据包；`XFRC` → 批量 IN 传输完成 |
-| `USBSUSP` / `WKUPINT` | | 电脑休眠 / 唤醒（在屏幕上显示） |
+| `USBRST` | 电脑复位了总线：所有 OUT 端点回 NAK，解除 EP0 中断屏蔽，地址归 0，为接收 SETUP 准备好 EP0（`STUPCNT = 3`，RM0090 34.17.5 "Endpoint initialization on USB reset"（USB 复位时的端点初始化），PDF p. 1341） | |
+| `ENUMDNE` | 速度协商完成；EP0 最大包长 = 64，按我们的 HCLK 设置 TRDT | `HAL_PCD_ResetCallback()`：把 EP0 打开为 64 字节控制端点，关闭 EP1，回到未配置状态，调用 `msc_reset()` |
+| `RXFLVL` | 从 GRXSTSP 弹出一个状态字，然后读取数据包：SETUP → `hpcd->Setup`，OUT 数据 → 当前传输的缓冲区（弹出期间屏蔽 RXFLVL，正如 RM0090 34.17.6 "Packet read from FIFO"（从 FIFO 读取数据包）所要求，PDF p. 1343） | |
+| `OEPINT` | EP0 `STUP`；OUT 端点上的 `XFRC` | `HAL_PCD_SetupStageCallback()`（4.5）；`HAL_PCD_DataOutStageCallback()`：EP1 批量 OUT 传输完成 |
+| `IEPINT` | `TXFE`：把缓冲区中的后续数据包复制到 TX FIFO；IN 端点上的 `XFRC` | `HAL_PCD_DataInStageCallback()`：EP0 应答已发出 → 接收 OUT 状态包；EP1 整个 IN 传输已被确认 → `usbd_in_done()` |
+| `USBSUSP` / `WKUPINT` | | `HAL_PCD_SuspendCallback()` / `HAL_PCD_ResumeCallback()`：电脑休眠 / 唤醒（在屏幕上显示） |
 
-### <a id="45-ep0-and-handle_setup"></a>4.5 EP0 与 `handle_setup()`
+SOF、连接和断开回调定义为空函数：SOF 没有打开，内核的 VBUS 检测也已关闭。
 
-`handle_setup()` 将 8 个 SETUP 字节传给 `usb_std_setup()`。该函数是纯函数：它填写一个 `usb_ctrl_t`，指明 **stall**（停止）、**发送这些字节**或**仅状态阶段**，外加一个动作（设置地址、配置、清除 halt、MSC 复位）。随后 `handle_setup()` 按其指示执行：
+**主循环与中断。** 主循环（下文的 `usbd_*()`）只在屏蔽 `OTG_FS_IRQn` 时调用 `HAL_PCD_*` 函数（`irq_off()` / `irq_on()`）：HAL 句柄有一个锁（`__HAL_LOCK`），否则中断可能发现它已被占用，而且双方会修改同一组端点寄存器。
 
-* 数据 IN 应答（描述符）通过 64 字节的 EP0 TX FIFO 以**单个数据包**发出。长于 `wLength` 的应答会被截断。每个应答都能放进一个数据包（最大的是 50 字节的序列号字符串），且没有一个恰好是 64 字节，因此永远不需要零长度包（USB 2.0 8.5.3.2 "Variable-length Data Stage"（可变长度数据阶段），PDF p. 256）。**如果你添加了长于 64 字节的描述符**，必须扩展 `ep0_send()` 以发送多个数据包。
-* `SET_ADDRESS` 在状态阶段**之前**写入 `DCFG.DAD`。OTG 内核会在状态 IN 发出之前保持旧地址，所以这样做是正确的（RM0090 34.17.5 "Endpoint initialization on SetAddress command"（SetAddress 命令时的端点初始化），PDF p. 1342）。
-* `SET_CONFIGURATION 1` 打开 EP1 IN/OUT（批量，64 字节，DATA0），`SET_CONFIGURATION 0` 关闭它们（RM0090 PDF p. 1342）。
-* 被中止的控制传输遗留的过时 EP0 IN 应答会先被清空。
-* 不支持的请求以 EP0 IN 和 OUT 上的 STALL 应答。下一个 SETUP 到来时，内核会自行清除该 STALL（DIEPCTL0.STALL，RM0090 PDF p. 1298）。
+### <a id="45-ep0-and-hal_pcd_setupstagecallback"></a>4.5 EP0 与 `HAL_PCD_SetupStageCallback()`
+
+`HAL_PCD_SetupStageCallback()` 将 8 个 SETUP 字节传给 `usb_std_setup()`。该函数是纯函数：它填写一个 `usb_ctrl_t`，指明 **stall**（停止）、**发送这些字节**或**仅状态阶段**，外加一个动作（设置地址、配置、清除 halt、MSC 复位）。随后回调函数用 HAL 调用按其指示执行：
+
+* 被中止的控制传输遗留的过时 EP0 IN 应答会先被丢弃（对 EP0 IN 调用 `HAL_PCD_EP_Abort()` + `HAL_PCD_EP_Flush()`），否则下一个应答会使 64 字节的 FIFO 溢出。
+* 数据 IN 应答（描述符）用 `HAL_PCD_EP_Transmit()` 以**单个数据包**发出。长于 `wLength` 的应答会被截断。每个应答都能放进一个数据包（最大的是 50 字节的序列号字符串），且没有一个恰好是 64 字节，因此永远不需要零长度包（USB 2.0 8.5.3.2 "Variable-length Data Stage"（可变长度数据阶段），PDF p. 256）。应答发出后，`HAL_PCD_DataInStageCallback()` 启动零长度的 OUT 状态阶段（长度为 0 的 `HAL_PCD_EP_Receive()`）；收到后，HAL 自己重新让 EP0 准备接收 SETUP。**如果你添加了长于 64 字节的描述符**，请注意 `USB_EPStartXfer()` 会把 EP0 IN 传输截成一个数据包，因此剩余部分必须在 `HAL_PCD_DataInStageCallback()` 中发送。
+* 没有数据阶段的请求以零长度的状态 IN 包应答，并用内核层函数 `USB_EP0_OutStart()` 重新让 EP0 准备接收 SETUP：`HAL_PCD` 只在总线复位、STALL 和 OUT 状态阶段之后自己这样做。
+* `SET_ADDRESS`：`HAL_PCD_SetAddress()` 立即写入 `DCFG.DAD`，即在状态阶段**之前**。OTG 内核会在状态 IN 发出之前保持旧地址，所以这样做是正确的（RM0090 34.17.5 "Endpoint initialization on SetAddress command"（SetAddress 命令时的端点初始化），PDF p. 1342）。
+* `SET_CONFIGURATION 1` 用 `HAL_PCD_EP_Open()` 打开 EP1 IN/OUT（批量，64 字节，DATA0，EP1 IN 使用 TX FIFO 1），`SET_CONFIGURATION 0` 关闭它们（RM0090 PDF p. 1342）。
+* 不支持的请求以 EP0 IN 和 OUT 上的 STALL 应答（`HAL_PCD_EP_SetStall()`）。下一个 SETUP 到来时，内核会自行清除该 STALL（DIEPCTL0.STALL，RM0090 PDF p. 1298）。
 
 ### <a id="46-bulk-endpoints-usbd_-used-by-usb_mscc"></a>4.6 批量端点（`usbd_*`，供 usb_msc.c 使用）
 
 usb_msc.c 只看到六个调用，全部定义在 usb_otg.c 中：
 
-| 调用 | 含义 |
-|---|---|
-| `usbd_out_start(buf, len)` / `usbd_out_done(&got)` | 在 EP1 OUT 上接收最多 `len` 字节；收满 `len` 字节或收到短包后完成 |
-| `usbd_in_start(buf, len)` / `usbd_in_done()` | 在 EP1 IN 上以 64 字节数据包发送 `len` 字节 |
-| `usbd_stall(ep)` / `usbd_halted(ep)` | 设置 halt；查询电脑是否已将其清除 |
-| `usbd_abort()` | 停止两个方向（MSC 复位） |
+| 调用 | 含义 | 底层的 HAL |
+|---|---|---|
+| `usbd_out_start(buf, len)` / `usbd_out_done(&got)` | 在 EP1 OUT 上接收最多 `len` 字节；收满 `len` 字节或收到短包后完成 | `HAL_PCD_EP_Receive()`；`got` 来自 `HAL_PCD_EP_GetRxCount()`。如果 EP1 OUT 仍处于就绪状态（某次传输因复位恢复而中断），则只更换 HAL 句柄中的缓冲区：下一个 CBW 是短包，无论如何都会结束那次传输 |
+| `usbd_in_start(buf, len)` / `usbd_in_done()` | 在 EP1 IN 上以 64 字节数据包发送 `len` 字节 | `HAL_PCD_EP_Transmit()`；每当 TX FIFO 半空时由 HAL 补充数据 |
+| `usbd_stall(ep)` / `usbd_halted(ep)` | 设置 halt；查询电脑是否已将其清除 | `HAL_PCD_EP_SetStall()` |
+| `usbd_abort()` | 停止两个方向（MSC 复位） | 对 EP1 IN 调用 `HAL_PCD_EP_Abort()` + `HAL_PCD_EP_Flush()` |
 
-禁用 EP1 OUT 采用 RM0090 34.17.6 "Disabling an OUT endpoint"（禁用 OUT 端点）中的顺序（PDF p. 1347）：设置全局 OUT NAK（`DCTL.SGONAK`），等待 `GONAKEFF`，设置 `EPDIS | SNAK`，等待 `EPDISD`，清除全局 NAK（`CGONAK`）。禁用 EP1 IN 则依次设置 `SNAK`、`EPDIS`，然后等待 `EPDISD`。
+关闭 EP1（`SET_CONFIGURATION 0`、总线复位、断电）：EP1 IN 用 `HAL_PCD_EP_Abort()` 停止（`SNAK` + `EPDIS`，然后等待端点被禁用，最长 `HAL_USB_TIMEOUT`），用 `HAL_PCD_EP_Close()` 关闭，并刷新 TX FIFO 1。EP1 OUT 只用 `HAL_PCD_EP_Close()` 关闭（`SNAK` + `EPDIS`，关闭 `USBAEP`）：对 OUT 端点调用 `HAL_PCD_EP_Abort()` 会等待一个 RX FIFO 条目并把它弹出，这可能会吞掉一个 SETUP。（寄存器级驱动使用的是 RM0090 34.17.6 "Disabling an OUT endpoint"（禁用 OUT 端点）中的全局 OUT NAK 顺序，PDF p. 1347；ST 自己的 USB 设备协议栈就是按现在这种方式关闭端点的。）
 
-`CLEAR_FEATURE(ENDPOINT_HALT)` 清除 STALL 位并将数据翻转位复位为 DATA0（`SD0PID`）。USB 2.0 第 9.4.5 节（PDF p. 284）要求"always"（始终）这样做，即使该端点并未处于 halt 状态。
+`CLEAR_FEATURE(ENDPOINT_HALT)`：`HAL_PCD_EP_ClrStall()` 清除 STALL 位，并将批量端点的数据翻转位复位为 DATA0（`SD0PID`）。USB 2.0 第 9.4.5 节（PDF p. 284）要求"always"（始终）这样做，即使该端点并未处于 halt 状态。
 
 ## <a id="5-vbus-connect-disconnect-usb_poll"></a>5. VBUS、连接、断开（`usb_poll()`）
 
@@ -220,7 +226,7 @@ usb_msc.c 只看到六个调用，全部定义在 usb_otg.c 中：
 
 * **50 ms 去抖**，因为数据线插入时触点会抖动。
 * 内核**仅在接有数据线时**上电。这样既省电，也保证电脑只会在固件准备就绪时看到设备。
-* D+ 上拉（`SDIS = 0`）就是"我在这里"的信号（USB 2.0 7.1.7.3 连接与断开信令，PDF p. 177）。去掉上拉会让 U盘立即消失，效果如同拔线。
+* D+ 上拉（`SDIS = 0`，由 `HAL_PCD_Start()` 设置；`HAL_PCD_Stop()` 将其去掉）就是"我在这里"的信号（USB 2.0 7.1.7.3 连接与断开信令，PDF p. 177）。去掉上拉会让 U盘立即消失，效果如同拔线。
 * `usb_shutdown()`（在 `app_power_off()` 中最先调用）在进入 STOP 模式之前关闭一切。
 
 ## <a id="6-descriptors-usb_stdc"></a>6. 描述符（`usb_std.c`）
@@ -454,14 +460,14 @@ usb    : vbus 1 link 1 conf 1 suspended 0 drive 1  read 5120 KiB  wrote 58368 Ki
 |---|---|---|
 | 使用你自己的 VID/PID | `usb_std.c` 设备描述符 | 0x1209:0x0001 是测试 ID |
 | 电脑上显示的名称 | `usb_std.c` 字符串，`usb_msc.c` INQUIRY | INQUIRY 厂商名 8 字符，产品名 16 字符，版本 4 字符（以空格填充） |
-| 更快的传输 | `MSC_BUF_BYTES`（目前 2 KB = 每条多块 SD 命令 4 个扇区；SRAM 约剩 2.2 KB 空闲）；存储卡使用更快的 SPI 时钟 | 缓冲区要放在普通 SRAM 中：CCM 可用于 CPU 复制，但如果以后加入 DMA 则不可用 |
+| 更快的传输 | `MSC_BUF_BYTES`（目前 2 KB = 每条多块 SD 命令 4 个扇区；PCB 上 SRAM 约剩 65 KB 空闲，Discovery 板上只剩约 1.4 KB）；存储卡使用更快的 SPI 时钟 | 缓冲区要放在普通 SRAM 中：CCM 可用于 CPU 复制，但如果以后加入 DMA 则不可用 |
 | 只读驱动器 | MODE SENSE：置位 WP（设备专用字节的 bit 7）；WRITE(10)：以 07/27/00（写保护）失败返回 | |
 | 新增 SCSI 命令 | `usb_msc.c` 中的 `scsi()` + `test_usb.c` 中的一个用例 | 针对每个 H 决定 D（第 7.2 节） |
 | 其他板子 | `board.h` 中的 `PIN_USB_*` 和 `USB_VBUS_PULL` | VBUS 输入必须耐 5 V，或经过分压 |
 
 速度估计：64 字节全速批量包在实际中最多提供约 1 MB/s 的有效载荷。每个 2 KB 数据块都要等待经 SPI 访问的 SD 卡，因此预计读取约 0.5–0.9 MB/s，写入更慢（尚未实测）。对于大量文件，读卡器更快。
 
-内存：约 2.3 KB SRAM（2 KB 缓冲区加上状态）。
+内存：约 2.3 KB SRAM（2 KB 缓冲区加上状态），另有 HAL 的 PCD 句柄位于 CCM，它与主机驱动的 HCD 句柄共用一个 1.2 KB 的 union（`usb_otg.h` 中的 `usb_core`；OTG_FS 没有 DMA，因此放在 CCM 没有问题）。
 
 ## <a id="13-sources"></a>13. 资料来源
 

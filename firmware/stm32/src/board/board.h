@@ -27,14 +27,16 @@
  * hardware/netlist.csv 逐引脚核对）。F429 多了 1 MB 闪存和 64 KB SRAM；
  * 这里唯一需要注意的寄存器差异是 sys/clock.c 中的 PLLI2SQ 字段。
  *
- * Pin macros are (PORT, PIN) pairs used with the helpers in sys/gpio.h, e.g.
- *     gpio_out(PIN_SD_CS);   gpio_write(PIN_SD_CS, 1);
- * 引脚宏是 (PORT, PIN) 对，配合 sys/gpio.h 中的辅助函数使用，例如上面两行。
+ * Pin macros are (PORT, PIN number) pairs. The drivers pass them to the
+ * STM32Cube HAL through AB_GPIO_PORT / AB_GPIO_MASK (below), e.g.
+ *     HAL_GPIO_WritePin(AB_GPIO_PORT(PIN_SD_CS), AB_GPIO_MASK(PIN_SD_CS), GPIO_PIN_SET);
+ * 引脚宏是 (端口, 引脚号) 对。驱动通过下面的 AB_GPIO_PORT / AB_GPIO_MASK 把它们
+ * 传给 STM32Cube HAL，例如上面一行。
  */
 #ifndef BOARD_H
 #define BOARD_H
 
-#include "stm32f4xx.h"
+#include "stm32f4xx_hal.h"   /* STM32Cube HAL v1.8.6 (includes stm32f4xx.h) / STM32Cube HAL v1.8.6（包含 stm32f4xx.h） */
 
 #ifndef BOARD_DISCOVERY
 #define BOARD_DISCOVERY 0
@@ -68,6 +70,22 @@
 #define PCLK1_HZ            42000000u   /* APB1, timers x2 = 84 MHz / APB1，定时器时钟 x2 = 84 MHz */
 #define PCLK2_HZ            84000000u   /* APB2, timers x2 = 168 MHz / APB2，定时器时钟 x2 = 168 MHz */
 #define TIM_APB1_HZ         84000000u
+
+/* ---------------- Pins: "GPIOx, n" -> HAL arguments ---------------------- */
+/* Every PIN_xxx below is "port, pin number" (as in hardware/pinout.csv).
+ * The HAL wants the port and a bit mask (GPIO_PIN_n), so:
+ *   HAL_GPIO_WritePin(AB_GPIO_PORT(PIN_LED_R), AB_GPIO_MASK(PIN_LED_R), GPIO_PIN_SET);
+ *   init.Pin = AB_GPIO_MASK(PIN_SD_CS); HAL_GPIO_Init(AB_GPIO_PORT(PIN_SD_CS), &init);
+ * The extra macro level lets "PIN_xxx" expand to its two parts first.
+ * 引脚："GPIOx, n" -> HAL 参数。下面每个 PIN_xxx 都是 "端口, 引脚号"（与
+ * hardware/pinout.csv 相同）。HAL 需要端口和位掩码（GPIO_PIN_n），用法见上。
+ * 多一层宏是为了先把 "PIN_xxx" 展开成两个部分。 */
+#define AB_GPIO_PORT_(port, n)  (port)
+#define AB_GPIO_MASK_(port, n)  ((uint16_t)(1u << (n)))
+#define AB_GPIO_NUM_(port, n)   (n)
+#define AB_GPIO_PORT(pin)       AB_GPIO_PORT_(pin)
+#define AB_GPIO_MASK(pin)       AB_GPIO_MASK_(pin)
+#define AB_GPIO_NUM(pin)        AB_GPIO_NUM_(pin)
 
 /* ---------------- Audio codec WM8960 on I2S2 (full duplex) -------------- */
 /* 音频编解码器 WM8960，接在 I2S2 上（全双工） */

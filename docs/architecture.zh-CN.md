@@ -48,14 +48,15 @@ FSC-BT1036C，无 Wi-Fi），由 STM32 通过 AT 命令控制。本页介绍模�
 ```
 firmware/stm32/src/
   main.c            init, main loop call, fault handlers
-  board/            board.h = ALL pins and clocks (PCB and Discovery variants), board_init
-  sys/              clock (PLL, PLLI2S table), systime (SysTick ms + DWT us), gpio, debug (UART log, assert)
-  drv/              register-level drivers: i2s_audio (full-duplex DMA), sdcard (SPI) + diskio,
+  board/            board.h = ALL pins and clocks (PCB and Discovery variants), board_init (HAL_Init first),
+                    stm32f4xx_hal_conf.h (which HAL modules are on, HSE 8 MHz)
+  sys/              clock (PLL, PLLI2S table), systime (HAL tick ms + DWT us), debug (UART log, assert)
+  drv/              drivers on the STM32Cube HAL: i2s_audio (full-duplex DMA), sdcard (SPI) + diskio,
                     i2c, bt_module (AT command driver: UART DMA RX / IRQ TX, queue, parser), periph (ADC, encoder,
                     vibration PWM, LED), rtc (calendar + wake-up),
-                    usb_otg (OTG_FS device registers), usb_std (descriptors, EP0 requests),
+                    usb_otg (OTG_FS device, HAL_PCD), usb_std (descriptors, EP0 requests),
                     usb_msc (Bulk-Only Transport + SCSI over the SD card),
-                    usb_port (port role, 5 V, TUSB320), usb_host (OTG_FS host registers),
+                    usb_port (port role, 5 V, TUSB320), usb_host (OTG_FS host, HAL_HCD),
                     usb_hid (keyboard / mouse enumeration and reports; portable)
   bsp/              chips: wm8960, oled (SSD1306/SH1106), font5x7, vibra (patterns)
   audio/            wav, mp3_reader (minimp3), source (either), resampler, timestretch (WSOLA),
@@ -66,10 +67,17 @@ firmware/stm32/src/
   app/              app (input map, events, power), ui (screens), practice (state machine),
                     settings (config.ini), files (browser), vibtimer, click (click/double/long), console
   port/             platform.h (AB_CCM, HOST_BUILD), afile.h + afile_fatfs.c (file layer)
+firmware/stm32/third_party/
+  cmsis/            CMSIS core + STM32F4 device headers (ST v2.6.12)
+  stm32f4xx_hal_driver/  STM32Cube HAL v1.8.6 (ST, BSD-3-Clause, unchanged; 29 .c modules used)
+  fatfs/, minimp3/  file system, MP3 decoder
 shared/remote_protocol.h phone / watch messages (BLE), used by the firmware and documented for app makers
 ```
 
-分层：`app → practice/audio → drv/bsp → sys → CMSIS`。`audio/` 和 `practice/` 中的模块
+分层：`app → practice/audio → drv/bsp → sys → STM32Cube HAL → CMSIS`。
+`board.h` 中的引脚仍写成 `GPIOx, n` 对；`AB_GPIO_PORT()` / `AB_GPIO_MASK()` /
+`AB_GPIO_NUM()` 把它们转换为 HAL 参数，因此驱动直接调用 `HAL_GPIO_*`。
+`audio/` 和 `practice/` 中的模块
 不直接访问硬件。它们通过 `afile.h` 访问文件，
 用普通缓冲区存放采样数据，因此同一份代码可以在 PC 上编译，
 用于单元测试和 `tools/abtool`（`HOST_BUILD`，`tests/host/afile_stdio.c`）。
@@ -80,12 +88,12 @@ shared/remote_protocol.h phone / watch messages (BLE), used by the firmware and 
 
 | 上下文 | 优先级 | 工作内容 | 必须在此时间内完成 |
 |---|---|---|---|
-| DMA1 Stream4/7（I2S TX 半满/全满） | 1 | 将输出 FIFO 复制到 DMA 半缓冲区，欠载时输出静音 | 几 µs |
-| DMA1 Stream3/2（I2S RX 半满/全满） | 2 | 将 DMA 半缓冲区复制到麦克风 FIFO | 几 µs |
-| USART2（蓝牙模块） | 5 | TX：发送下一字节；RX 由 DMA 写入环形缓冲区 | |
-| OTG_FS（U盘） | 6 | 枚举（EP0），在 FIFO 与缓冲区之间复制批量传输数据包 | 每包几 µs |
-| SysTick | 6 | 毫秒计数器 | |
-| USART1（调试） | 7 | TX 环形缓冲区 | |
+| DMA1 Stream3/2（I2S RX 半满/全满） | 1 | 将 DMA 半缓冲区复制到麦克风 FIFO，然后补充同一个 TX 半缓冲区：输出 FIFO → DMA 半缓冲区，欠载时输出静音 | 几 µs |
+| DMA1 Stream4/7（I2S TX） | 2 | 只处理错误：全双工模式下 HAL 从 RX 流报告半满/全满 | |
+| USART2 + DMA1 Stream5（蓝牙模块） | 5 | TX：发送后续字节（HAL_UART 中断）；RX 由循环 DMA 写入环形缓冲区，其中断只为 HAL 服务 | |
+| OTG_FS（U盘或键盘） | 6 | 设备：HAL_PCD_IRQHandler，枚举（EP0），在 FIFO 与缓冲区之间复制批量传输数据包；主机：HAL_HCD_IRQHandler，通道和端口事件 | 每包几 µs |
+| SysTick | 6 | `HAL_IncTick()`：毫秒计数器 | |
+| USART1（调试） | 7 | TX 环形缓冲区，RX 字节（HAL_UART 中断） | |
 | **主循环** | — | 其余所有工作 | — |
 
 主循环（`app/app.c` 中的 `app_loop`，由 `main` 无限循环调用）：
@@ -169,18 +177,18 @@ RESULT          UI shows score, timeline, segments, or the melody view (MENU);
 | STM32F429VIT6（PCB） | 2 MB | 192 KB | 64 KB |
 | STM32F407VGT6（Discovery） | 1 MB | 128 KB | 64 KB |
 
-以下数据由 `tests/target/compile_check.ps1` 从目标文件中测得（见
-[testing.md](testing.zh-CN.md)）。由于代码相同，两种芯片的数字
-完全一样：
+以下数据由 `tests/target/compile_check.ps1` 的链接步骤测得（见
+[testing.md](testing.zh-CN.md)；zig / ld.lld，与 Keil 的数字接近但不完全相同）。
+由于代码相同，两种芯片的数字几乎一样：
 
 | 区域 | 已用 | 主要占用者 |
 |---|---|---|
-| 闪存 | 约 220 KiB（225 606 B），共 2048（PCB）/ 1024（Discovery） | 代码、minimp3 查找表、字库 |
-| SRAM | 126.5 KiB（129 537 B）：PCB 上 192 中剩余约 65.5 KiB，Discovery 板上 128 中剩余约 1.5 KiB | audio_engine（音源/解码器、变速不变调、麦克风 FIFO 16 KB（8192 个采样）、输出 FIFO、各级缓冲区）、compare 9 KB、I2S DMA 缓冲区 7.5 KB、字幕 `sub_t` 5.2 KB、录音器 4.7 KB、蓝牙驱动 2.7 KB（UART DMA 环形缓冲区 1 KB、TX 环形缓冲区 0.5 KB、行缓冲区和消息缓冲区）、U盘 2.3 KB（2 KB 扇区缓冲区）、USB 键盘状态 0.6 KB |
-| CCM | 38.6 KiB + 24 KiB 栈，共 64（剩余约 1.4 KiB） | 带音高字节的练习特征数组（32 KB）、所练句子的单词 0.4 KB、复习列表 2.1 KB、FFT 表（3.6 KB）、蓝牙命令队列 1 KB、USB 键盘描述符和报告缓冲区 0.4 KB、栈 |
+| 闪存 | PCB 上约 246 KiB（251 912 B），共 2048；Discovery 板上约 243 KiB（249 288 B），共 1024 | 代码、STM32Cube HAL（约 31 KB）、minimp3 查找表、字库 |
+| SRAM | 126.6 KiB（129 652 B，含 0.5 KB 堆）：PCB 上 192 中剩余约 65.4 KiB（66 956 B），Discovery 板上 128 中剩余 1436 B | audio_engine（音源/解码器、变速不变调、麦克风 FIFO 16 KB（8192 个采样）、输出 FIFO、各级缓冲区）、compare 9 KB、I2S DMA 缓冲区 7.5 KB、字幕 `sub_t` 5.2 KB、录音器 4.7 KB、蓝牙驱动 2.7 KB（UART DMA 环形缓冲区 1 KB、TX 环形缓冲区 0.5 KB、行缓冲区和消息缓冲区）、U盘 2.3 KB（2 KB 扇区缓冲区）、USB 键盘状态 0.6 KB、HAL 句柄（2 个 I2S、5 个 DMA、2 个 UART、SPI、I2C、ADC、2 个定时器、RTC） |
+| CCM | 39.8 KiB + 24 KiB 栈，共 64（剩余 216 B） | 带音高字节的练习特征数组（32 KB）、所练句子的单词 0.4 KB、复习列表 2.1 KB、FFT 表（3.6 KB）、蓝牙命令队列 1 KB、USB 键盘描述符和报告缓冲区 0.4 KB、HAL 的 USB 设备 / 主机句柄（一个 union，1.2 KB；OTG_FS 没有 DMA）、栈 |
 
-（字节数为编译检查在目标文件上测得的结果，PCB 版本
-（STM32F429），v2.0 + U盘 + USB 键盘。以 Keil
+（字节数为编译检查的链接步骤打印的结果，v2.0 + U盘 + USB 键盘，
+基于 STM32Cube HAL。以 Keil
 映射文件（`keil/Listings/<target>/AudioBuddy.map`）为准。）
 
 规则：
@@ -193,11 +201,11 @@ RESULT          UI shows score, timeline, segments, or the melody view (MENU);
 * 没有 `malloc`。所有内存都是静态分配的，因此编译输出能显示
   全部内存预算。
 * PCB（STM32F429）还剩约 65 KB SRAM。Discovery 板
-  （STM32F407）只剩约 1.5 KB，因此若某功能也必须在其上运行，就需要
-  腾出空间。在增大任何东西之前，先考虑：
+  （STM32F407）只剩约 1.4 KB，因此若某功能也必须在其上运行，就需要
+  腾出空间。（控制台 `config` 命令已改为用 160 字节的栈缓冲区逐行打印，
+  这为 HAL 腾出了 1.8 KB。）在增大任何东西之前，先考虑：
   USB 扇区缓冲区（`MSC_BUF_BYTES`，2 KB；1 KB 也能工作，只是稍
-  慢），
-  控制台 `config` 打印缓冲区（1.8 KB，可改为逐行打印）、
+  慢）、
   字幕条目上限（`SUB_MAX_CUES`，每条 8 字节），或将 `sub_t` 移到
   CCM（允许，因为 SD 驱动不使用 DMA；但这样 CCM 就需要减小
   栈，只有在重新测量 minimp3 的最坏情况之后才安全）。
@@ -224,9 +232,12 @@ PCB（硬件版本 rev 0.3）使用 **STM32F429VIT6**。Discovery 原型
 * `sys/clock.c`：F429 的 `RCC_PLLI2SCFGR` 多了一个字段 PLLI2SQ
   （bits 27:24，SAI 时钟分频器）。向其写 0 属于 "wrong
   configuration"（错误配置）（RM0090 6.3.23, p. 205），因此代码将其保持为 4，即
-  复位值。在 F407 上这些位是保留位。
+  复位值：在 F429 上它以 `RCC_PERIPHCLK_PLLI2S` 和 `PLLI2SQ = 4` 调用
+  `HAL_RCCEx_PeriphCLKConfig()`，因为 HAL 普通的 I2S 路径会让 Q = 0。
+  在 F407 上这些位是保留位。
 * `PWR_CR_VOS` 在 F407 上为一位，在 F429 上为两位。每种芯片的 CMSIS
-  头文件都给出了正确的掩码，因此 `PWR->CR |= PWR_CR_VOS`
+  头文件都给出了正确的掩码，因此
+  `__HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1)`
   在两者上都选择 scale 1（电压等级 1）。
 * `board/board.h` 检查器件宏定义与电路板是否匹配，并设置
   `MCU_NAME`，控制台启动横幅会打印它。
@@ -247,7 +258,7 @@ PLLI2S 音频表以及 5 个闪存等待周期（RM0090 p. 81, tables 11 and
 ## <a id="6b-usb-drive"></a><a id="usb-drive"></a>6b. U盘
 
 ```
-computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
+computer --USB FS--> OTG_FS IRQ -> HAL_PCD_IRQHandler -> callbacks (drv/usb_otg.c)
                        EP0: usb_std_setup() -> descriptors, SET_ADDRESS, SET_CONFIGURATION, ...
                        EP1 OUT/IN: packets <-> 2 KB buffer
                      main loop: msc_poll() (drv/usb_msc.c)
@@ -273,7 +284,7 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
 * 完整说明（含 RM0090 以及 `datasheets/` 中 USB / SCSI
   标准的页码引用）：[usb_drive.md](usb_drive.zh-CN.md)。
 * 已在 PC 上用模拟主机和 RAM 盘测试（`tests/host/test_usb.c`）；
-  寄存器驱动目前仅经过编译检查。
+  HAL_PCD 驱动（`usb_otg.c`）目前仅经过编译和链接检查。
 
 ## <a id="6c-usb-keyboard-and-mouse-host-mode"></a><a id="usb-keyboard"></a>6c. USB 键盘和鼠标（主机模式）
 
@@ -287,17 +298,20 @@ OTG adapter + keyboard -> usb_port_poll(): host cable? (PCB: TUSB320 ID pin, Dis
 
 * **同一端口，两种角色**：`usb_port.c` 决定作为 U盘
   （设备）还是连接键盘（主机）。同一时间只运行其中一种。
-* **轮询，不用中断**：主机模式下 OTG 中断被禁用；
-  `usb_port_poll()` 在每轮主循环中运行，`poll_usb_input()` 每
-  2 ms 运行一次。其中没有任何阻塞操作。
+* **传输由中断驱动，结果由轮询读取**：HAL_HCD 只能通过其中断处理函数工作，
+  因此主机模式下 OTG 中断也是打开的（优先级 6，低于音频和蓝牙）；
+  它搬运数据包，并报告每次传输的结果。`usb_port_poll()` 在每轮主循环中运行，
+  `poll_usb_input()` 每 2 ms 运行一次；它们启动传输并读取结果。
+  端口复位由驱动自己计时（60 ms，非阻塞），而不用会忙等的
+  `HAL_HCD_ResetPort()`。主循环中没有任何阻塞操作。
 * **按键变为设备按钮**：代表设备按钮的按键（Space =
   PLAY，……）送入各自的点击检测器，因此双击 = 停止的行为
   完全一样；其他按键则直接调用相应动作。
 * **安全的默认值**：每个新增引脚的复位状态都对应 rev 0.1
   的行为（仅作受电端、充电、不输出 5 V）。
 * `usb_hid.c` 不访问寄存器，已在 PC 上测试
-  （`tests/host/test_hid.c`）；`usb_host.c` 和 `usb_port.c` 目前仅
-  经过编译检查。
+  （`tests/host/test_hid.c`）；`usb_host.c`（HAL_HCD）和 `usb_port.c`
+  目前仅经过编译和链接检查。
 * 完整说明：[usb_keyboard.md](usb_keyboard.zh-CN.md)。
 
 ## <a id="7-bluetooth-module-stm32--fsc-bt1036c"></a>7. 蓝牙模块（STM32 ↔ FSC-BT1036C）

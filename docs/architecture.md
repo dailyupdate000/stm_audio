@@ -50,14 +50,15 @@ memory, and where to change what. Read it before changing the firmware.
 ```
 firmware/stm32/src/
   main.c            init, main loop call, fault handlers
-  board/            board.h = ALL pins and clocks (PCB and Discovery variants), board_init
-  sys/              clock (PLL, PLLI2S table), systime (SysTick ms + DWT us), gpio, debug (UART log, assert)
-  drv/              register-level drivers: i2s_audio (full-duplex DMA), sdcard (SPI) + diskio,
+  board/            board.h = ALL pins and clocks (PCB and Discovery variants), board_init (HAL_Init first),
+                    stm32f4xx_hal_conf.h (which HAL modules are on, HSE 8 MHz)
+  sys/              clock (PLL, PLLI2S table), systime (HAL tick ms + DWT us), debug (UART log, assert)
+  drv/              drivers on the STM32Cube HAL: i2s_audio (full-duplex DMA), sdcard (SPI) + diskio,
                     i2c, bt_module (AT command driver: UART DMA RX / IRQ TX, queue, parser), periph (ADC, encoder,
                     vibration PWM, LED), rtc (calendar + wake-up),
-                    usb_otg (OTG_FS device registers), usb_std (descriptors, EP0 requests),
+                    usb_otg (OTG_FS device, HAL_PCD), usb_std (descriptors, EP0 requests),
                     usb_msc (Bulk-Only Transport + SCSI over the SD card),
-                    usb_port (port role, 5 V, TUSB320), usb_host (OTG_FS host registers),
+                    usb_port (port role, 5 V, TUSB320), usb_host (OTG_FS host, HAL_HCD),
                     usb_hid (keyboard / mouse enumeration and reports; portable)
   bsp/              chips: wm8960, oled (SSD1306/SH1106), font5x7, vibra (patterns)
   audio/            wav, mp3_reader (minimp3), source (either), resampler, timestretch (WSOLA),
@@ -68,10 +69,16 @@ firmware/stm32/src/
   app/              app (input map, events, power), ui (screens), practice (state machine),
                     settings (config.ini), files (browser), vibtimer, click (click/double/long), console
   port/             platform.h (AB_CCM, HOST_BUILD), afile.h + afile_fatfs.c (file layer)
+firmware/stm32/third_party/
+  cmsis/            CMSIS core + STM32F4 device headers (ST v2.6.12)
+  stm32f4xx_hal_driver/  STM32Cube HAL v1.8.6 (ST, BSD-3-Clause, unchanged; 29 .c modules used)
+  fatfs/, minimp3/  file system, MP3 decoder
 shared/remote_protocol.h phone / watch messages (BLE), used by the firmware and documented for app makers
 ```
 
-Layering: `app → practice/audio → drv/bsp → sys → CMSIS`. The modules in
+Layering: `app → practice/audio → drv/bsp → sys → STM32Cube HAL → CMSIS`.
+Pin names stay `GPIOx, n` pairs in `board.h`; `AB_GPIO_PORT()` / `AB_GPIO_MASK()` /
+`AB_GPIO_NUM()` turn them into HAL arguments, so the drivers call `HAL_GPIO_*` directly. The modules in
 `audio/` and `practice/` do not touch hardware. They use `afile.h` for files
 and plain buffers for samples, which is why the same code builds on a PC for
 the unit tests and for `tools/abtool` (`HOST_BUILD`, `tests/host/afile_stdio.c`).
@@ -82,12 +89,12 @@ There is no RTOS. One main loop and a few short interrupts:
 
 | Context | Priority | Work | Must finish within |
 |---|---|---|---|
-| DMA1 Stream4/7 (I2S TX half/full) | 1 | copy output FIFO → DMA half-buffer, or silence on underrun | a few µs |
-| DMA1 Stream3/2 (I2S RX half/full) | 2 | copy DMA half-buffer → mic FIFO | a few µs |
-| USART2 (Bluetooth module) | 5 | TX: next byte; RX is DMA into a ring buffer | |
-| OTG_FS (USB drive) | 6 | enumeration (EP0), copy bulk packets FIFO ↔ buffer | a few µs per packet |
-| SysTick | 6 | ms counter | |
-| USART1 (debug) | 7 | TX ring buffer | |
+| DMA1 Stream3/2 (I2S RX half/full) | 1 | copy DMA half-buffer → mic FIFO, then refill the same TX half: output FIFO → DMA half-buffer, or silence on underrun | a few µs |
+| DMA1 Stream4/7 (I2S TX) | 2 | errors only: in full duplex the HAL reports half/full from the RX stream | |
+| USART2 + DMA1 Stream5 (Bluetooth module) | 5 | TX: next bytes (HAL_UART interrupt); RX is circular DMA into a ring buffer, its interrupt only serves the HAL | |
+| OTG_FS (USB drive or keyboard) | 6 | device: HAL_PCD_IRQHandler, enumeration (EP0), copy bulk packets FIFO ↔ buffer; host: HAL_HCD_IRQHandler, channel and port events | a few µs per packet |
+| SysTick | 6 | `HAL_IncTick()`: ms counter | |
+| USART1 (debug) | 7 | TX ring buffer, RX bytes (HAL_UART interrupt) | |
 | **main loop** | — | everything else | — |
 
 The main loop (`app_loop` in `app/app.c`, called forever from `main`):
@@ -171,18 +178,19 @@ the audio is needed, and the analysis works on ~1 KB/s of features rather than
 | STM32F429VIT6 (PCB) | 2 MB | 192 KB | 64 KB |
 | STM32F407VGT6 (Discovery) | 1 MB | 128 KB | 64 KB |
 
-Measured from the object files with `tests/target/compile_check.ps1` (see
-[testing.md](testing.md)). The numbers are the same for both chips, because
-the code is the same:
+Measured by the link step of `tests/target/compile_check.ps1` (see
+[testing.md](testing.md); zig / ld.lld, close to Keil's figures but not
+equal). The numbers are almost the same for both chips, because the code is
+the same:
 
 | Region | Used | Main users |
 |---|---|---|
-| Flash | ~220 KiB (225 606 B) of 2048 (PCB) / 1024 (Discovery) | code, minimp3 tables, font |
-| SRAM | 126.5 KiB (129 537 B): ≈ 65.5 KiB free of 192 on the PCB, ≈ 1.5 KiB free of 128 on the Discovery board | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer), USB keyboard state 0.6 KB |
-| CCM | 38.6 KiB + 24 KiB stack of 64 (≈ 1.4 KiB free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, USB keyboard descriptor and report buffers 0.4 KB, stack |
+| Flash | ~246 KiB (251 912 B) of 2048 on the PCB, ~243 KiB (249 288 B) of 1024 on the Discovery board | code, STM32Cube HAL (~31 KB), minimp3 tables, font |
+| SRAM | 126.6 KiB (129 652 B, 0.5 KB heap included): ≈ 65.4 KiB (66 956 B) free of 192 on the PCB, 1436 B free of 128 on the Discovery board | audio_engine (source/decoder, time-stretch, mic FIFO 16 KB (8192 samples), out FIFO, stage buffers), compare 9 KB, I2S DMA buffers 7.5 KB, subtitles `sub_t` 5.2 KB, recorder 4.7 KB, Bluetooth driver 2.7 KB (UART DMA ring 1 KB, TX ring 0.5 KB, line and message buffers), USB drive 2.3 KB (2 KB sector buffer), USB keyboard state 0.6 KB, HAL handles (2 I2S, 5 DMA, 2 UART, SPI, I2C, ADC, 2 timers, RTC) |
+| CCM | 39.8 KiB + 24 KiB stack of 64 (216 B free) | practice feature arrays with pitch byte (32 KB), words of the practised line 0.4 KB, review list 2.1 KB, FFT tables (3.6 KB), Bluetooth command queue 1 KB, USB keyboard descriptor and report buffers 0.4 KB, the HAL's USB device / host handles (one union, 1.2 KB; OTG_FS has no DMA), stack |
 
-(Bytes as measured by the compile check on the object files, PCB build
-(STM32F429), v2.0 + USB drive + USB keyboard. The Keil
+(Bytes as printed by the compile check's link step, v2.0 + USB drive + USB
+keyboard, on the STM32Cube HAL. The Keil
 map file (`keil/Listings/<target>/AudioBuddy.map`) is the final word.)
 
 Rules:
@@ -195,11 +203,12 @@ Rules:
 * There is no `malloc`. All memory is static, so the build output shows the
   whole budget.
 * The PCB (STM32F429) has ≈ 65 KB of SRAM left. The Discovery board
-  (STM32F407) has only ≈ 1.5 KB, so a feature that must also run there needs
-  room. Before raising anything, first look at:
+  (STM32F407) has only ≈ 1.4 KB, so a feature that must also run there needs
+  room. (The console `config` command already prints line by line from a
+  160-byte stack buffer; that freed 1.8 KB for the HAL.) Before raising
+  anything, first look at:
   the USB sector buffer (`MSC_BUF_BYTES`, 2 KB; 1 KB still works, a little
-  slower),
-  the console `config` print buffer (1.8 KB, could print line by line), the
+  slower), the
   subtitle cue limit (`SUB_MAX_CUES`, 8 bytes per cue), or moving `sub_t` to
   CCM (allowed, the SD driver does not use DMA; CCM then needs the stack
   reduced, which is safe only if minimp3's worst case is re-measured).
@@ -226,10 +235,13 @@ What had to change in the code:
 * `sys/clock.c`: the F429's `RCC_PLLI2SCFGR` has an extra field, PLLI2SQ
   (bits 27:24, the SAI clock divider). Writing 0 there is a "wrong
   configuration" (RM0090 6.3.23, p. 205), so the code keeps it at 4, its
-  reset value. On the F407 these bits are reserved.
+  reset value: on the F429 it calls `HAL_RCCEx_PeriphCLKConfig()` with
+  `RCC_PERIPHCLK_PLLI2S` and `PLLI2SQ = 4`, because the HAL's plain I2S path
+  would leave Q = 0. On the F407 these bits are reserved.
 * `PWR_CR_VOS` is one bit on the F407 and two bits on the F429. The CMSIS
-  header of each chip gives the right mask, so `PWR->CR |= PWR_CR_VOS`
-  selects scale 1 on both.
+  header of each chip gives the right mask, so
+  `__HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1)` selects
+  scale 1 on both.
 * `board/board.h` checks that the device define matches the board and sets
   `MCU_NAME`, which the console banner prints.
 
@@ -249,7 +261,7 @@ encoder, USB-C control), see DS9405 table 12.
 ## <a id="usb-drive"></a>6b. USB drive
 
 ```
-computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
+computer --USB FS--> OTG_FS IRQ -> HAL_PCD_IRQHandler -> callbacks (drv/usb_otg.c)
                        EP0: usb_std_setup() -> descriptors, SET_ADDRESS, SET_CONFIGURATION, ...
                        EP1 OUT/IN: packets <-> 2 KB buffer
                      main loop: msc_poll() (drv/usb_msc.c)
@@ -275,7 +287,7 @@ computer --USB FS--> OTG_FS IRQ (drv/usb_otg.c)
 * Full description, with page references into RM0090 and the USB / SCSI
   standards in `datasheets/`: [usb_drive.md](usb_drive.md).
 * Tested on a PC with a fake host and a RAM disk (`tests/host/test_usb.c`);
-  the register driver is only compile-checked so far.
+  the HAL_PCD driver (`usb_otg.c`) is only compile- and link-checked so far.
 
 ## <a id="usb-keyboard"></a>6c. USB keyboard and mouse (host mode)
 
@@ -289,17 +301,21 @@ OTG adapter + keyboard -> usb_port_poll(): host cable? (PCB: TUSB320 ID pin, Dis
 
 * **Same port, two roles**: `usb_port.c` decides between the USB drive
   (device) and a keyboard (host). Only one runs at a time.
-* **Polled, no interrupt**: the OTG interrupt is disabled in host mode;
-  `usb_port_poll()` runs on every main loop pass, `poll_usb_input()` every
-  2 ms. Nothing in it blocks.
+* **Interrupt-driven transfers, polled results**: HAL_HCD works only through
+  its interrupt handler, so the OTG interrupt is on in host mode too
+  (priority 6, below audio and Bluetooth); it moves the packets and reports
+  each transfer's result. `usb_port_poll()` runs on every main loop pass,
+  `poll_usb_input()` every 2 ms; they start transfers and read the results.
+  The port reset is timed by the driver (60 ms, non-blocking) instead of
+  `HAL_HCD_ResetPort()`, which busy-waits. Nothing in the main loop blocks.
 * **Keys become buttons**: keys that stand for a device button (Space =
   PLAY, ...) feed their own click detectors, so double click = stop works
   the same; other keys call the actions directly.
 * **Safe defaults**: every new pin's reset state gives the rev 0.1
   behaviour (sink only, charging, no 5 V out).
 * `usb_hid.c` has no register access and is tested on a PC
-  (`tests/host/test_hid.c`); `usb_host.c` and `usb_port.c` are only
-  compile-checked so far.
+  (`tests/host/test_hid.c`); `usb_host.c` (HAL_HCD) and `usb_port.c` are
+  only compile- and link-checked so far.
 * Full description: [usb_keyboard.md](usb_keyboard.md).
 
 ## 7. Bluetooth module (STM32 ↔ FSC-BT1036C)

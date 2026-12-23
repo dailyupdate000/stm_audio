@@ -4,7 +4,7 @@
 
 工具安装好之后，本仓库中的一切都可以在没有网络连接的情况下编译和测试。
 源代码、库（FatFs、minimp3、CMSIS
-头文件）、FatFs 手册、全部设计说明和全部生成器都已在
+头文件、STM32Cube HAL）、FatFs 手册、全部设计说明和全部生成器都已在
 仓库中，包括**所有器件的数据手册**（`docs/datasheets/`）。
 只有**工具**需要在联网时下载一次；下面的离线工具包
 会获取它们（并可选择从制造商处重新下载数据手册）。本流程最后一次验证于 2026-12-21，见
@@ -16,7 +16,8 @@
 |---|---|---|
 | FatFs R0.15a 及其 HTML 手册 | `firmware/stm32/third_party/fatfs`、`docs/vendor/fatfs/00index_e.html` | FatFs（BSD 风格） |
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
-| CMSIS-Core + STM32F4 器件头文件（仅用于编译检查；Keil 使用其自带的 pack） | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
+| CMSIS-Core + STM32F4 器件头文件 v2.6.12（供编译检查使用；由于排在头文件路径的最前面，Keil 也使用它们：见 [Keil 设置](keil_setup.zh-CN.md#2-open-and-build) 第 6 步） | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
+| STM32Cube HAL 驱动 v1.8.6（ST stm32f4xx-hal-driver，tag v1.8.6，commit 6ef30cf；未作修改，与 STM32CubeF4 v1.29.0 配套），附 ST 的发布说明 | `firmware/stm32/third_party/stm32f4xx_hal_driver`（`LICENSE.md`、`Release_Notes.html`） | BSD-3-Clause |
 | 手机 / 手表消息协议 | `shared/remote_protocol.h` | 本项目 |
 | 所有器件的数据手册和 USB 标准（仓库中 23 个文件，另有 6 份 STM32 的 ST 文档由离线工具包下载：蓝牙模块 + AT 命令 + 应用指南、MCU、参考手册、编解码器、……、USB 2.0、USB 大容量存储 BOT 和 UFI、SCSI 命令和 T10 sense code 列表、AN4879、USBLC6-2、Discovery 原理图；USB 键盘相关：HID 1.11、HID usage tables、TUSB320、TPS61023、2N7002），附来源和 SHA-256 校验和 | `docs/datasheets/`（见其 README） | 各制造商 |
 | 逐词计时字幕转换器 | `tools/subtitles/words_to_lrc.py`（标准 Python） | 本项目 |
@@ -106,6 +107,7 @@ Get-Content offline_kit\SHA256SUMS.txt | ForEach-Object {
 | 寄存器细节（DMA、I2S、RCC...） | `offline_kit\datasheets\RM0090_STM32F407_reference_manual.pdf`，由工具包下载；不在仓库中（RM0090 同样涵盖 STM32F429；RCC 对 F429 是第 6 章，对 F407 是第 7 章）。代码注释中引用了章节号。 |
 | 引脚复用功能 | STM32F429 数据手册（PCB）表 12，或 STM32F407 数据手册（Discovery）表 9，"Alternate function mapping"（复用功能映射）；我们的选择见 `hardware/pinout.csv` |
 | FatFs API | `docs/vendor/fatfs/00index_e.html` |
+| STM32Cube HAL API | `firmware/stm32/third_party/stm32f4xx_hal_driver/Src/` 中每个文件开头的注释块（"How to use this driver"，如何使用本驱动）以及各函数的头部注释；启用了哪些模块：`firmware/stm32/src/board/stm32f4xx_hal_conf.h` |
 | 编解码器寄存器 | WM8960 数据手册；寄存器的用法在 `firmware/stm32/src/bsp/wm8960.c` 中有注释 |
 | 蓝牙模块命令和事件 | `docs/datasheets/FSC-BT1036_AT_command_set_r6.2.pdf`；我们所用内容的摘要见 [bt_module.md](bt_module.zh-CN.md) |
 | 逐词计时字幕 | [practice_features.md](practice_features.zh-CN.md#which-word-was-wrong) |

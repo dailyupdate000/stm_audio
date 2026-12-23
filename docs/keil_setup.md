@@ -42,6 +42,30 @@ the project (see [offline_setup.md](offline_setup.md)). Then use
    startup files (section 3).
 5. Build with F7. Output goes to `keil/Objects/<target>/AudioBuddy.axf`, `.hex`
    and `.bin` (the `.bin` is made by `fromelf` as an after-build step).
+6. **Once, after the first build: check which CMSIS headers were used.** The
+   firmware uses the STM32Cube HAL v1.8.6 (group `hal`), which belongs with
+   the CMSIS device headers **v2.6.12** vendored in
+   `firmware/stm32/third_party/cmsis`. The pack 2.17.1 ships the older
+   v2.6.8. The project therefore lists the repository's CMSIS Core and Device
+   include paths **first** (section 4). uVision is expected to pass these
+   user paths to the compiler before the RTE / pack paths, but this has not
+   been confirmed in a real uVision build yet. To check:
+   * *Options for Target → C/C++ (AC6)*: the *Compiler control string* box
+     at the bottom shows the command line; the three `-I` paths ending in
+     `third_party/cmsis/Core/Include`, `third_party/cmsis/Device/ST/STM32F4xx/Include`
+     and `third_party/stm32f4xx_hal_driver/Inc` must come before any path
+     into the pack folder (`...\Arm\Packs\Keil\STM32F4xx_DFP\...`) or
+     `RTE\_<target>`;
+   * or open a dependency file of the build (`keil/Objects/<target>/*.d`, for
+     example `main.d`): the line with `stm32f4xx.h` must point into
+     `firmware/stm32/third_party/cmsis/Device/...`, not into the pack.
+
+   If the pack's headers are picked instead, the build uses headers the HAL
+   was not checked with. Move the three repository paths to the top of
+   *Include Paths* in the same tab; if uVision still puts the pack path in
+   front, please report it together with the compiler control string, so
+   that the generator can be changed. Do not untick CMSIS:CORE or
+   Device:Startup in the RTE: the startup and system files come from there.
 
 ## 3. Stack size 0x6000 (already set, nothing to do)
 
@@ -123,10 +147,11 @@ Settings shared by both targets:
 | Setting | Value |
 |---|---|
 | Compiler | ARM Compiler 6, `-O2` (Optimization: `-O2`), language `gnu11`, warnings "AC5-like" |
-| Defines (both) | `HSE_VALUE=8000000 BOARD_DISCOVERY=0/1`, plus the device define above |
-| Include paths | `firmware/stm32/src/{board,sys,drv,bsp,audio,practice,app,port}`, `firmware/stm32/third_party/{fatfs,minimp3}`, `shared` |
+| Defines (both) | `USE_HAL_DRIVER HSE_VALUE=8000000 BOARD_DISCOVERY=0/1`, plus the device define above |
+| Include paths | in this order: `firmware/stm32/third_party/cmsis/Core/Include`, `firmware/stm32/third_party/cmsis/Device/ST/STM32F4xx/Include`, `firmware/stm32/third_party/stm32f4xx_hal_driver/Inc` (first, see section 2 step 6), then `firmware/stm32/src/{board,sys,drv,bsp,audio,practice,app,port}`, `firmware/stm32/third_party/{fatfs,minimp3}`, `shared` |
 | Library | **MicroLIB** on (`printf` goes to `fputc` → debug UART, see `sys/debug.c`) |
 | Linker | the target's scatter file (above), `--map --info sizes,totals,unused,stack --callgraph` |
+| Source groups | `main`, `board`, `sys`, `drv`, `bsp`, `audio`, `practice`, `app`, `port`, `fatfs`, and **`hal`**: the 29 `.c` files of `firmware/stm32/third_party/stm32f4xx_hal_driver/Src` (ST's code, unchanged; configured by `firmware/stm32/src/board/stm32f4xx_hal_conf.h`) |
 | RTE | CMSIS:CORE, Device:Startup |
 | After build | `fromelf --bin` → `AudioBuddy.bin` |
 | Not compiled | `third_party/fatfs/ffsystem.c` (not needed with this config), `port/afile_stdio.c` (PC builds only) |
@@ -134,17 +159,19 @@ Settings shared by both targets:
 ### Memory map (keil/AudioBuddy_F429.sct and AudioBuddy_F407.sct)
 
 The two scatter files are the same except for the flash and SRAM sizes.
-"Used" is from the compile check (see [architecture.md](architecture.md#6-memory)).
+"Used" is from the compile check's link step (see [architecture.md](architecture.md#6-memory));
+Keil's own numbers will be close but not equal.
 
 | Region | Address | PCB (STM32F429VIT6) | Discovery (STM32F407VGT6) | Contents, used |
 |---|---|---|---|---|
-| Flash | 0x08000000 | 2 MB | 1 MB | code + constants, ~220 KB used |
-| SRAM | 0x20000000 | 192 KB (SRAM1 112 + SRAM2 16 + SRAM3 64, contiguous) | 128 KB (SRAM1 112 + SRAM2 16) | `.data`/`.bss` and **all DMA buffers**, ~126.5 KB used |
-| CCM | 0x10000000 | 64 KB | 64 KB | stack (24 KB) + variables marked `AB_CCM`, ~62.6 KB used |
+| Flash | 0x08000000 | 2 MB | 1 MB | code + constants, ~246 KB used (PCB; ~243 KB Discovery), of which the HAL ~31 KB |
+| SRAM | 0x20000000 | 192 KB (SRAM1 112 + SRAM2 16 + SRAM3 64, contiguous) | 128 KB (SRAM1 112 + SRAM2 16) | `.data`/`.bss` and **all DMA buffers**, ~126.6 KB used |
+| CCM | 0x10000000 | 64 KB | 64 KB | stack (24 KB) + variables marked `AB_CCM`, ~63.8 KB used (216 B free) |
 
 So the PCB has about 65 KB of SRAM free, the Discovery board only about
-1.5 KB. A new feature that needs DMA-capable RAM fits on the PCB first; if
-it must also run on the Discovery board, it has to fit in that 1.5 KB.
+1.4 KB (1436 B). A new feature that needs DMA-capable RAM fits on the PCB
+first; if it must also run on the Discovery board, it has to fit in that
+1.4 KB.
 
 **Never** mark a DMA buffer `AB_CCM`. DMA cannot reach CCM: the transfer
 would silently read zeros or raise a DMA transfer error.
@@ -181,8 +208,11 @@ Useful while debugging:
 
 `tests/target/compile_check.ps1` compiles every firmware file for Cortex-M4F
 with clang (zig), using the CMSIS headers vendored in
-`firmware/stm32/third_party/cmsis`. It does not link. It catches compile errors
-and warnings on a PC without Keil. See [testing.md](testing.md).
+`firmware/stm32/third_party/cmsis`, together with the HAL and Keil's
+`system_stm32f4xx.c`. Then it links everything with ld.lld for the board's
+flash, SRAM and CCM (not with armlink, so the sizes are close to Keil's but
+not equal). It catches compile errors, warnings, duplicate or missing
+symbols and RAM overflow on a PC without Keil. See [testing.md](testing.md).
 
 ## 7. Common problems
 
@@ -196,6 +226,7 @@ and warnings on a PC without Keil. See [testing.md](testing.md).
 | A failed `ScatterAssert(ImageLength(RW_STACK) >= 0x6000)` | The startup file's stack is smaller than 0x6000, usually because µVision replaced `keil/RTE/Device/.../startup_*.s` with the pack copy. Set *Stack Size* back to `0x6000` (section 3). |
 | A failed `ScatterAssert(ImageLimit(RW_STACK) <= 0x10010000)` | CCM full: `AB_CCM` data plus the 24 KB stack exceed 64 KB. Move a CPU-only buffer from `AB_CCM` to normal SRAM (the PCB has ~65 KB free there). |
 | `L6218E: Undefined symbol SystemInit` | The RTE component Device:Startup is missing. Re-select it in *Manage Run-Time Environment*. |
-| `cannot open source input file "stm32f4xx.h"` | The STM32F4xx_DFP pack is not installed, or the RTE is not resolved. |
+| `cannot open source input file "stm32f4xx.h"` or `"stm32f4xx_hal.h"` | The include paths are incomplete (the project is older than the HAL conversion): run `tools/keil/gen_keil_project.py` again. If only RTE files are missing, the STM32F4xx_DFP pack is not installed or the RTE is not resolved. |
+| Errors about unknown HAL names (`HAL_...`, `__HAL_RCC_...`), or `USE_HAL_DRIVER` not defined | The `hal` group or the `USE_HAL_DRIVER` define is missing: run `tools/keil/gen_keil_project.py` again. If the HAL compiles but complains about missing register or bit names, the pack's older CMSIS headers were picked (section 2, step 6). |
 | HardFault on the first MP3 | Stack size is not 0x6000: a startup file was replaced, e.g. by a µVision config-file update (section 3). |
 | `#error "Unknown compiler"` in cmsis_compiler.h | ARM Compiler 5 is selected. Switch to version 6. |

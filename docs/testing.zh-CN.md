@@ -7,7 +7,7 @@
 | 层级 | 命令 | 检查内容 | 所需条件 |
 |---|---|---|---|
 | 1. PC 单元测试 | `tests\host\build.ps1` | 算法和协议，按数值检验 | 任一 C 编译器（gcc/clang/zig） |
-| 2. ARM 编译检查 | `tests\target\compile_check.ps1 [-Discovery]` | 每个固件文件都能以 `-Wall -Wextra` 为 Cortex-M4F 编译通过，且无警告 | zig（或其他 clang） |
+| 2. ARM 编译检查 | `tests\target\compile_check.ps1 [-Discovery]` | 每个固件文件都能以 `-Wall -Wextra` 为 Cortex-M4F 编译通过，且无警告；STM32Cube HAL 能编译通过；所有文件都能链接进本板子的闪存 / SRAM / CCM | zig（或其他 clang） |
 | 3. 硬件实测 | 见下方检查清单 | 驱动、时序、音频、蓝牙 | 板子、耳机、SD 卡 |
 
 如果 PATH 中没有 gcc/clang，请将 `$env:AB_PYTHON` 设置为已安装 `ziglang` 的 Python（参见 [offline_setup.md](offline_setup.zh-CN.md)）。
@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File tests\host\build.ps1
 | `test_review` | 跨月和闰年的天数计算；Leitner 间隔；一个同时含旧格式（6 个数字）和新格式（7 个数字）行、且文件名中含逗号的 `stats.csv` → 正确的短语按正确的顺序到期；通过规则与练习界面相同（分数 ≥ 及格线**且**没有错误部分：95 分但有一处错误的仍然到期） |
 
 | `test_usb` (`test_usb.c`) | 无需硬件测试 **U盘**功能。控制请求：设备 / 配置 / 字符串描述符（VID/PID、大容量存储接口、批量端点、UTF-16 序列号），应答按 wLength 截断，SET_ADDRESS / SET_CONFIGURATION，GET_STATUS 的停止（halt）位，CLEAR/SET_FEATURE，Get Max LUN，Bulk-Only 复位，未知请求返回 STALL。使用模拟计算机和 RAM 盘测试大容量存储：无介质 → NOT READY；卡出现后以及换卡后（卡重新初始化）各报告一次 unit attention；INQUIRY、READ CAPACITY、READ FORMAT CAPACITIES、MODE SENSE；跨缓冲块写入后读取 10 个扇区，相邻扇区不受影响；LBA 超出范围；BOT 长度的各种情况（主机期望更多 → 剩余量 + STALL；更少或方向错误 → 阶段错误（phase error）；多余的 OUT 数据 → STALL）；SD 读写错误 → 相应的 sense 码；无效的 CBW → 两个端点都保持 STALL，直到复位恢复；SYNCHRONIZE CACHE；弹出（在其状态发送之后才报告） |
-| `test_hid` (`test_hid.c`) | 无需硬件测试 **USB 键盘 / 鼠标**，使用由 HID 1.11 附录 B 描述符构造的模拟设备、一个滚轮鼠标和一个无线接收器（键盘 + 鼠标，报告 ID 2，16 个按键，12 位 X/Y，滚轮，水平滚动）：配置解析器（接口、端点、截断的描述符）；报告描述符解析器（按键 / 滚轮的位位置、报告 ID、boot 协议后备）；精确的枚举请求顺序（SET_ADDRESS、SET_CONFIGURATION、SET_PROTOCOL、SET_IDLE）；按键按下 / 抬起 / 自动重复（500 ms，然后 80 ms）、修饰键、忽略 ErrorRollOver；鼠标按键和滚轮；拒绝的情况：集线器、U盘、无响应设备、运行中失效的设备 → "device stopped answering"（设备停止应答）。寄存器级驱动 `usb_host.c` 仅做编译检查 |
+| `test_hid` (`test_hid.c`) | 无需硬件测试 **USB 键盘 / 鼠标**，使用由 HID 1.11 附录 B 描述符构造的模拟设备、一个滚轮鼠标和一个无线接收器（键盘 + 鼠标，报告 ID 2，16 个按键，12 位 X/Y，滚轮，水平滚动）：配置解析器（接口、端点、截断的描述符）；报告描述符解析器（按键 / 滚轮的位位置、报告 ID、boot 协议后备）；精确的枚举请求顺序（SET_ADDRESS、SET_CONFIGURATION、SET_PROTOCOL、SET_IDLE）；按键按下 / 抬起 / 自动重复（500 ms，然后 80 ms）、修饰键、忽略 ErrorRollOver；鼠标按键和滚轮；拒绝的情况：集线器、U盘、无响应设备、运行中失效的设备 → "device stopped answering"（设备停止应答）。主机驱动 `usb_host.c`（HAL_HCD）仅做编译和链接检查 |
 
 测试用语音由 `tests/host/synth.c` 生成（对元音/辅音序列进行共振峰合成），因此测试不需要任何音频文件。
 
@@ -67,17 +67,43 @@ powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1
 powershell -ExecutionPolicy Bypass -File tests\target\compile_check.ps1 -Discovery
 ```
 
-预期结果，第一行对应 PCB 版构建（STM32F429），第二行对应 `-Discovery`（STM32F407）：
+它做的事情：
+
+1. 以 `-Wall -Wextra` 和与 Keil 相同的宏定义（`USE_HAL_DRIVER HSE_VALUE=8000000`、器件宏、`BOARD_DISCOVERY`）编译 50 个固件文件（`firmware/stm32/src` 下的所有文件、FatFs，以及来自 `keil/RTE/Device/` 的本板子的 Keil `system_stm32f4xx.c`）。任何警告都会计数；
+2. 编译 STM32Cube HAL 的 29 个文件（`firmware/stm32/third_party/stm32f4xx_hal_driver/Src`）。它们是 ST 的代码，未作修改，因此其警告单独计数，不会使检查失败；
+3. 检查启动文件的 `Stack_Size` 和分散加载文件中的 `ScatterAssert`（见 [Keil 设置](keil_setup.zh-CN.md) 第 3 节）；
+4. 运行 `tests/target/link_check.py`：用 ld.lld（来自 zig）把所有目标文件链接进本板子真实的闪存、SRAM 和 CCM，布局与 `.sct` 文件相同（CCM = `AB_CCM` 数据 + 0x6000 的栈，SRAM = 其余部分 + 0x200 的堆），中断向量表取自启动文件。遇到符号重复定义、符号被使用却没有定义（C 库函数除外：这里不链接 C 库，Keil 链接的是 MicroLIB）或溢出时就会失败，并打印各部分大小。
+
+预期结果，先是 PCB 版构建（STM32F429），然后是 `-Discovery`（STM32F407）：
 
 ```
-STM32F429xx, BOARD_DISCOVERY=0: 49 files, 0 failed, 0 with warnings
-STM32F407xx, BOARD_DISCOVERY=1: 49 files, 0 failed, 0 with warnings
+ok   HAL v1.8.6: 29 files compiled (0 with warnings from ST's code)
+ok   link STM32F429VIT6 (100 vectors): flash 251912 of 2097152, SRAM 129652 of 196608 (66956 free, heap included), CCM 65320 of 65536 (216 free, stack 0x6000 included)
+STM32F429xx, BOARD_DISCOVERY=0: 50 files, 0 failed, 0 with warnings
+
+ok   HAL v1.8.6: 29 files compiled (0 with warnings from ST's code)
+ok   link STM32F407VGT6 (91 vectors): flash 249288 of 1048576, SRAM 129636 of 131072 (1436 free, heap included), CCM 65320 of 65536 (216 free, stack 0x6000 included)
+STM32F407xx, BOARD_DISCOVERY=1: 50 files, 0 failed, 0 with warnings
 ```
- `build\compile_check\` 中的目标文件可用于查看代码大小；[architecture.md](architecture.zh-CN.md#6-memory) 中的 RAM 数据就是从这些文件测得的。这不能替代 Keil 构建：链接器、分散加载文件和启动代码只有在 Keil 中才会真正用到。
+
+[architecture.md](architecture.zh-CN.md#6-memory) 中的 RAM 数据来自这一链接步骤。它们与 Keil 的数字接近但不完全相同（编译器不同，也没有 C 库）：闪存少几 KB，RAM 相差在几百字节以内。这不能替代 Keil 构建：armlink、分散加载文件本身和真正的启动代码只有在 Keil 中才会真正用到。
+
+选项：
+
+| 选项 | 作用 |
+|---|---|
+| `-Discovery` | 构建 STM32F407G-DISC1 版本（STM32F407VGT6），而不是 PCB 版本（STM32F429VIT6） |
+| `-Only a.c,b.c` | 只编译这些固件文件：修改少数文件后做快速检查（不编译 HAL，不做链接检查） |
+| `-Out <dir>` | `.o` 文件的输出文件夹（默认 `build\compile_check`，使用 `-Discovery` 时为 `build\compile_check_disco`），例如可同时检查两块板子 |
+| `-Cmsis <dir>` | 改用另一个包含全部 CMSIS 头文件的文件夹，而不是 `firmware/stm32/third_party/cmsis` |
+
+即使脚本的输出被重定向（`*> 文件`、`| ...`），编译器消息也会被捕获，因此警告不会在日志中丢失。
 
 ## <a id="3-on-hardware-bring-up-checklist"></a>3. 硬件实测：上电调试检查清单
 
 请按此顺序进行。每一步只依赖前面的步骤。全程保持调试 UART 打开（115200）。
+
+驱动现在基于 STM32Cube HAL（[设计决策 D6](design_decisions.zh-CN.md#d6-drivers-on-the-stm32cube-hal)），而这个版本还没有在板子上运行过。请首先关注：启动日志（第 1 步：没有 `HAL_PCD_Init failed` / `HAL_HCD_Init failed`；第 2 步：`core 168000000 Hz`），**两个** I2S 端口上的音频（第 7 步和第 14–15 步：有线和蓝牙；出现 `E engine: rate ... not supported` 表示音频 PLL 没有锁定），SD 卡读取速度（第 6–8 步：MP3 播放时 `underruns 0`；HAL 版本估算为每个扇区约 330 µs，尚未实测），U盘枚举（第 27 步）以及 USB 键盘（第 28 步：主机模式现在由中断驱动）。
 
 | # | 步骤 | 通过条件 |
 |---|---|---|

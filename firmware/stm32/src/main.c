@@ -13,16 +13,18 @@
  *
  * Boot order:
  *   1. Reset_Handler (startup file) -> SystemInit() (CMSIS) -> main().
- *   2. board_init() (board/board.c): clock_init() (PLL, 168 MHz), systime_init()
- *      (SysTick 1 ms + DWT), NVIC priority grouping, Discovery-board part
+ *   2. board_init() (board/board.c): HAL_Init() (NVIC grouping, flash
+ *      caches, HAL tick), clock_init() (PLL, 168 MHz), systime_init()
+ *      (SysTick 1 ms at priority 6 + DWT), GPIO port clocks, Discovery-board part
  *      parking, then debug_init() (USART1 log). LOGx works only after this.
  *   3. app_init(): settings, drivers, audio engine, UI (app/app.c).
  *   4. app_loop() forever. It returns after one pass; all waiting is done by
  *      polling timestamps, never by blocking.
  * 启动顺序：
  *   1. Reset_Handler（启动文件）-> SystemInit()（CMSIS）-> main()。
- *   2. board_init()（board/board.c）：clock_init()（PLL，168 MHz）、systime_init()
- *      （SysTick 1 ms + DWT）、NVIC 优先级分组、将 Discovery 板上的器件置于
+ *   2. board_init()（board/board.c）：HAL_Init()（NVIC 分组、闪存缓存、HAL 节拍）、
+ *      clock_init()（PLL，168 MHz）、systime_init()（优先级 6 的 SysTick 1 ms + DWT）、
+ *      GPIO 端口时钟、将 Discovery 板上的器件置于
  *      安全状态，然后 debug_init()（USART1 日志）。此后 LOGx 才可用。
  *   3. app_init()：设置、驱动、音频引擎、UI（app/app.c）。
  *   4. 永远循环调用 app_loop()。它每执行一遍就返回；所有等待都通过
@@ -80,13 +82,16 @@ int main(void)
  * 永不返回：debug_assert_fail() 同步打印，如果连接了调试器则停在
  * 断点处，然后调用 NVIC_SystemReset()。
  *
- * Registers printed (all in the System Control Block):
+ * Registers printed (all in the System Control Block). The HAL has no API
+ * for the fault status / address registers, so they are read directly
+ * through the CMSIS SCB structure (core_cm4.h).
  *   CFSR  - Configurable Fault Status: MemManage (bits 7:0), BusFault (15:8),
  *           UsageFault (31:16) cause flags. The most useful one.
  *   HFSR  - HardFault Status: FORCED (bit 30) = a lower fault escalated.
  *   BFAR  - BusFault address (valid only if CFSR.BFARVALID, bit 15).
  *   MMFAR - MemManage fault address (valid only if CFSR.MMARVALID, bit 7).
- * 打印的寄存器（都位于系统控制块 System Control Block 中）：
+ * 打印的寄存器（都位于系统控制块 System Control Block 中）。HAL 没有读取故障状态 /
+ * 地址寄存器的接口，因此通过 CMSIS 的 SCB 结构体（core_cm4.h）直接读取：
  *   CFSR  - 可配置故障状态：MemManage（bits 7:0）、BusFault（15:8）、
  *           UsageFault（31:16）的原因标志。最有用的一个。
  *   HFSR  - HardFault 状态：FORCED（bit 30）= 由较低级故障升级而来。

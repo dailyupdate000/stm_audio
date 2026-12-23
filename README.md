@@ -51,13 +51,13 @@ firmware is one Keil project: the module needs no firmware of its own.
 
 | Path | Contents |
 |---|---|
-| `firmware/stm32/` | STM32F429 / STM32F407 firmware (C, register level, no HAL), with FatFs, minimp3 and CMSIS headers vendored |
+| `firmware/stm32/` | STM32F429 / STM32F407 firmware (C, on the STM32Cube HAL v1.8.6), with FatFs, minimp3, CMSIS headers and the HAL driver vendored |
 | `keil/` | Keil µVision project (`AudioBuddy.uvprojx`, targets *AudioBuddy_PCB* = STM32F429VIT6 and *Discovery* = STM32F407VGT6) and one scatter file per chip |
 | `shared/` | `remote_protocol.h`: the phone / watch messages (BLE), for app makers too |
 | `hardware/` | pin map, BOM, netlist, KiCad project, schematic/PCB/enclosure drawings, prototype guide |
 | `docs/` | all documentation (see below), and `docs/datasheets/` with the datasheets of every part |
 | `tests/host/` | PC unit tests of the algorithms, the remote protocol and the Bluetooth module driver (fake module) |
-| `tests/target/` | ARM compile check without Keil |
+| `tests/target/` | ARM compile and link check without Keil |
 | `tools/abtool/` | PC tool: decode, time-stretch, phrase detection, comparison on real files |
 | `tools/ble_remote/` | Web Bluetooth remote (one HTML file) for phone or PC |
 | `tools/keil/` | generator for the Keil project |
@@ -120,7 +120,7 @@ the path from here to a working device.
 ## Licenses
 
 Project code: MIT, see `LICENSE`. Third-party code keeps its own license: FatFs (FatFs
-license, BSD-style), minimp3 (CC0), CMSIS (Apache-2.0); the license files are
+license, BSD-style), minimp3 (CC0), CMSIS (Apache-2.0), STM32F4 HAL driver (BSD-3-Clause); the license files are
 in the folders under `firmware/stm32/third_party/`.
 The datasheet PDFs in `docs/datasheets/` are the manufacturers' original,
 unmodified documents, included for offline work; their copyright stays with

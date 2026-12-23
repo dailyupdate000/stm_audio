@@ -1,12 +1,17 @@
 /* usb_otg.c -- see usb_otg.h
  * usb_otg.c —— 参见 usb_otg.h
  *
- * Register-level driver for the OTG_FS core in device mode (RM0090 chapter
- * 34 "USB on-the-go full-speed", sections 34.17 programming model). No HAL.
- * No DMA: the CPU copies packets to / from the core's 1.25 KB FIFO RAM.
- * OTG_FS 内核在设备模式下的寄存器级驱动（RM0090 第 34 章
- * "USB on-the-go full-speed"，34.17 节编程模型）。不使用 HAL。
- * 不使用 DMA：由 CPU 在内核的 1.25 KB FIFO RAM 与内存之间拷贝数据包。
+ * The OTG_FS core in device mode (RM0090 chapter 34 "USB on-the-go
+ * full-speed", 34.17 programming model), driven through the STM32Cube HAL
+ * PCD driver (stm32f4xx_hal_pcd.c, stm32f4xx_hal_pcd_ex.c, and the core
+ * layer stm32f4xx_ll_usb.c below it). No DMA (the F4's OTG_FS has none):
+ * the HAL's interrupt handler copies packets between the core's 1.25 KB
+ * FIFO RAM and our buffers.
+ * OTG_FS 内核的设备模式（RM0090 第 34 章 "USB on-the-go full-speed"，
+ * 34.17 节编程模型），通过 STM32Cube HAL 的 PCD 驱动（stm32f4xx_hal_pcd.c、
+ * stm32f4xx_hal_pcd_ex.c，以及其下层 stm32f4xx_ll_usb.c）驱动。不使用 DMA
+ * （F4 的 OTG_FS 没有 DMA）：由 HAL 的中断处理函数在内核的 1.25 KB FIFO RAM
+ * 与我们的缓冲区之间拷贝数据包。
  *
  * The full story, with pictures, is in docs/usb_drive.md (sections 4-6). Page
  * numbers below ("p. 1263") are PDF pages of RM0090 rev 23
@@ -46,35 +51,51 @@
  *                  CLEAR_FEATURE(ENDPOINT_HALT) 清除它。
  *   SETUP          开始每次控制传输的 8 字节请求。
  *
- * FIFO RAM (320 words of 4 bytes), set up in core_init():
+ * FIFO RAM (320 words of 4 bytes), set up in core_init() with
+ * HAL_PCDEx_SetRxFiFo / HAL_PCDEx_SetTxFiFo:
  *     RX (all OUT endpoints + SETUP) 128 words   512 B = 8 packets
  *     EP0 TX                          16 words    64 B = 1 packet
  *     EP1 TX                         128 words   512 B = 8 packets
- * FIFO RAM（320 个 4 字节字），在 core_init() 中划分（见上表：RX 供所有
- * OUT 端点和 SETUP 共用，EP0 TX 可容纳 1 个包，EP1 TX 可容纳 8 个包）。
+ * FIFO RAM（320 个 4 字节字），在 core_init() 中用 HAL_PCDEx_SetRxFiFo /
+ * HAL_PCDEx_SetTxFiFo 划分（见上表：RX 供所有 OUT 端点和 SETUP 共用，
+ * EP0 TX 可容纳 1 个包，EP1 TX 可容纳 8 个包）。
  *
  * Who does what:
  *   OTG_FS_IRQHandler (priority 6, below audio DMA 1/2 and Bluetooth UART 5)
- *     - bus reset, enumeration speed, suspend / wake-up
- *     - EP0: SETUP packets -> usb_std_setup() -> reply / stall (all < 64 B)
- *     - EP1 OUT: copies received packets into the buffer given by
- *       usbd_out_start(); "transfer complete" -> usbd_out_done()
- *     - EP1 IN: fills the TX FIFO from the buffer given by usbd_in_start()
- *       whenever it is half empty; "transfer complete" -> usbd_in_done()
+ *     -> HAL_PCD_IRQHandler, which calls back into this file:
+ *     - HAL_PCD_ResetCallback (after a bus reset): EP0 open, EP1 closed
+ *     - HAL_PCD_SetupStageCallback: usb_std_setup() -> reply / stall (< 64 B)
+ *     - HAL_PCD_DataOutStageCallback(EP1): the buffer given by
+ *       usbd_out_start() is full or a short packet came -> usbd_out_done()
+ *     - HAL_PCD_DataInStageCallback(EP0): reply sent -> arm the OUT status
+ *       stage; (EP1): whole IN transfer acknowledged -> usbd_in_done()
+ *     - Suspend / Resume callbacks
+ *     The HAL itself refills EP1's TX FIFO whenever it is half empty.
  *   main loop: usb_poll() -> msc_poll() (SCSI commands and SD card access)
  * So enumeration keeps working while the main loop is busy (e.g. 300 ms of
  * practice analysis), and the slow SD access never runs inside an interrupt.
  * 分工：
  *   OTG_FS_IRQHandler（优先级 6，低于音频 DMA 1/2 和蓝牙 UART 5）
- *     - 总线复位、枚举速度、挂起/唤醒
- *     - EP0：SETUP 包 -> usb_std_setup() -> 应答/STALL（都 < 64 B）
- *     - EP1 OUT：把收到的包拷贝到 usbd_out_start() 提供的缓冲区；
- *       “传输完成” -> usbd_out_done()
- *     - EP1 IN：每当 TX FIFO 半空时，从 usbd_in_start() 提供的缓冲区
- *       填充它；“传输完成” -> usbd_in_done()
+ *     -> HAL_PCD_IRQHandler，它再回调本文件中的函数：
+ *     - HAL_PCD_ResetCallback（总线复位之后）：打开 EP0，关闭 EP1
+ *     - HAL_PCD_SetupStageCallback：usb_std_setup() -> 应答/STALL（< 64 B）
+ *     - HAL_PCD_DataOutStageCallback(EP1)：usbd_out_start() 提供的缓冲区
+ *       已满或收到短包 -> usbd_out_done()
+ *     - HAL_PCD_DataInStageCallback(EP0)：应答已发出 -> 准备 OUT 状态阶段；
+ *       (EP1)：整个 IN 传输已被确认 -> usbd_in_done()
+ *     - 挂起 / 唤醒回调
+ *     EP1 的 TX FIFO 每次半空时由 HAL 自己补充数据。
  *   主循环：usb_poll() -> msc_poll()（SCSI 命令和 SD 卡访问）
  * 因此即使主循环正忙（例如 300 ms 的练习分析），枚举仍能正常进行，
  * 而缓慢的 SD 访问永远不会在中断中执行。
+ *
+ * Threads: the main loop calls HAL_PCD_xxx only with OTG_FS_IRQn masked
+ * (irq_off / irq_on). The HAL handle has a lock (__HAL_LOCK) that the
+ * interrupt would find taken otherwise, and both sides change the same
+ * endpoint registers.
+ * 线程：主循环只在屏蔽 OTG_FS_IRQn 时调用 HAL_PCD_xxx（irq_off / irq_on）。
+ * 否则中断可能发现 HAL 句柄的锁（__HAL_LOCK）已被占用，而且双方会修改同一组
+ * 端点寄存器。
  *
  * HINT: no reaction at all when plugged in -> check VBUS on PA8 (PCB) /
  *       PA9 (Discovery) with the console `status` ("usb: vbus 1"), then D+ (PA12) must sit
@@ -95,39 +116,10 @@
 #include "usb_std.h"
 #include "usb_msc.h"
 #include "board.h"
-#include "gpio.h"
+#include "platform.h"                   /* AB_CCM */
 #include "systime.h"
 #include "debug.h"
-
-/* ---- register access (CMSIS has only the base struct for OTG) -----------
- * The OTG_FS block (base 0x5000 0000) is split into areas (RM0090 34.16.1
- * "CSR memory map", p. 1254):
- *   OTG   global registers: mode, reset, interrupt status / mask, FIFO sizes
- *   DEV   device registers: address, connect (SDIS), endpoint interrupt masks
- *   INEP(n) / OUTEP(n)  per-endpoint control (CTL), interrupt (INT) and
- *         transfer size (TSIZ) registers, n = 0..3
- *   FIFO(n)  a 4 KB window per endpoint: every 32-bit WRITE pushes one word
- *         into EP n's TX FIFO, every READ (any n, we use 0) pops one word
- *         from the shared RX FIFO. The address inside the window does not
- *         matter, only the access.
- *   PCGCCTL  power and clock gating (0 = PHY clock running).
- * ---- 寄存器访问（CMSIS 只为 OTG 提供了基本结构体）----
- * OTG_FS 模块（基址 0x5000 0000）分为几个区域（RM0090 34.16.1
- * "CSR memory map"，p. 1254）：
- *   OTG   全局寄存器：模式、复位、中断状态/屏蔽、FIFO 大小
- *   DEV   设备寄存器：地址、连接（SDIS）、端点中断屏蔽
- *   INEP(n) / OUTEP(n)  每个端点的控制（CTL）、中断（INT）和
- *         传输长度（TSIZ）寄存器，n = 0..3
- *   FIFO(n)  每个端点一个 4 KB 窗口：每次 32 位写都把一个字压入
- *         EP n 的 TX FIFO，每次读（任意 n，我们用 0）都从共享的 RX FIFO
- *         弹出一个字。窗口内的具体地址无关紧要，只看访问本身。
- *   PCGCCTL  电源和时钟门控（0 = PHY 时钟运行）。 */
-#define OTG         USB_OTG_FS
-#define DEV         ((USB_OTG_DeviceTypeDef *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_DEVICE_BASE))
-#define INEP(n)     ((USB_OTG_INEndpointTypeDef *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_IN_ENDPOINT_BASE + (n) * USB_OTG_EP_REG_SIZE))
-#define OUTEP(n)    ((USB_OTG_OUTEndpointTypeDef *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_OUT_ENDPOINT_BASE + (n) * USB_OTG_EP_REG_SIZE))
-#define FIFO(n)     (*(__IO uint32_t *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_FIFO_BASE + (n) * USB_OTG_FIFO_SIZE))
-#define PCGCCTL     (*(__IO uint32_t *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_PCGCCTL_BASE))
+#include <string.h>
 
 /* FIFO RAM split, in 32-bit words (total 320 = 1.25 KB). Rules from RM0090
  * 34.13.1 "FIFO RAM allocation, device mode" (p. 1249):
@@ -145,38 +137,22 @@
 #define EP0_WORDS   16u
 #define EP1_WORDS   128u
 #define N_EPS       4u                  /* OTG_FS has endpoints 0..3 / OTG_FS 有端点 0..3 */
-/* All write-1-to-clear flags of DIEPINTx / DOEPINTx. Bit 7 is left out:
- * in DIEPINT it is TXFE, a read-only "FIFO empty" status (p. 1306).
- * DIEPINTx / DOEPINTx 中所有写 1 清零的标志。不包括 bit 7：
- * 它在 DIEPINT 中是 TXFE，一个只读的“FIFO 空”状态位（p. 1306）。 */
-#define EPINT_ALL   0xFB7Fu
-#define EPTYP_BULK  2u                  /* DIEPCTL/DOEPCTL EPTYP: 0 control, 1 iso, 2 bulk, 3 interrupt / 0 控制，1 同步，2 批量，3 中断 */
 #define IRQ_PRIO    6u                  /* below audio DMA (1/2) and Bluetooth UART (5) / 低于音频 DMA（1/2）和蓝牙 UART（5） */
-
-/* GRXSTSP packet status values (RM0090 OTG_FS_GRXSTSP, device mode, p. 1275):
- *   1 global OUT NAK effective   2 OUT data packet received
- *   3 OUT transfer completed     4 SETUP transaction completed
- *   6 SETUP data packet received
- * Only 2 and 6 carry bytes that must be popped from the FIFO; the others are
- * markers (the matching XFRC / STUP interrupts do the work).
- * GRXSTSP 的包状态值（RM0090 OTG_FS_GRXSTSP，设备模式，p. 1275）：
- *   1 全局 OUT NAK 生效         2 收到 OUT 数据包
- *   3 OUT 传输完成               4 SETUP 事务完成
- *   6 收到 SETUP 数据包
- * 只有 2 和 6 携带必须从 FIFO 中弹出的字节；其余只是标记
- * （由对应的 XFRC / STUP 中断完成实际工作）。 */
-#define PKT_OUT_DATA    2u
-#define PKT_SETUP_DATA  6u
 
 /* Power-up stages, stepped by usb_poll() (picture: docs/images/usb_connect.svg):
  *   PH_OFF        clock off, pins inputs, computer sees nothing
  *   PH_MODE_WAIT  core reset and forced to device mode, waiting >= 25 ms
- *   PH_ON         registers set, D+ pull-up on, interrupt running
+ *   PH_ON         HAL_PCD running, D+ pull-up on, interrupt running
  * 上电阶段，由 usb_poll() 逐步推进（图示：docs/images/usb_connect.svg）：
  *   PH_OFF        时钟关闭，引脚为输入，电脑看不到任何设备
  *   PH_MODE_WAIT  内核已复位并强制为设备模式，等待 >= 25 ms
- *   PH_ON         寄存器已配置，D+ 上拉打开，中断运行中 */
+ *   PH_ON         HAL_PCD 运行中，D+ 上拉打开，中断运行中 */
 enum { PH_OFF = 0, PH_MODE_WAIT, PH_ON };
+
+/* The PCD and HCD handles, shared with usb_host.c (usb_otg.h). CCM: CPU only.
+ * PCD 与 HCD 句柄，与 usb_host.c 共用（见 usb_otg.h）。放在 CCM：仅 CPU 访问。 */
+AB_CCM usb_core_t usb_core;
+#define s_pcd   (usb_core.pcd)
 
 static uint8_t  s_phase;                /* peripheral power-up stage / 外设上电阶段 */
 static uint32_t s_t_mode;               /* when device mode was forced (needs 25 ms) / 强制设备模式的时刻（需等待 25 ms） */
@@ -186,92 +162,36 @@ static uint32_t s_vbus_t;               /* when the raw level last changed (ms) 
 
 static usb_std_state_t s_std;           /* config + halt flags, shared with usb_std.c / 配置 + halt 标志，与 usb_std.c 共享 */
 static volatile uint8_t s_suspended;    /* computer asleep (no bus activity for 3 ms) / 电脑已休眠（总线 3 ms 无活动） */
-static uint8_t  s_setup[8] __attribute__((aligned(4)));   /* last SETUP packet / 最近一个 SETUP 包 */
 static uint8_t  s_ep0_data_sent;        /* EP0 IN data stage in flight: OUT status follows / EP0 IN 数据阶段进行中：随后是 OUT 状态阶段 */
 
-/* Hand-over between the main loop (usb_msc.c) and the interrupt. The main
- * loop writes a buffer address and length with the interrupt masked; the
- * interrupt moves the bytes and sets *_done; the main loop reads and clears
- * *_done. volatile: both sides read them.
- * 主循环（usb_msc.c）与中断之间的交接。主循环在屏蔽中断的情况下
- * 写入缓冲区地址和长度；中断搬运字节并置位 *_done；主循环读取并清除
- * *_done。使用 volatile：双方都会读取这些变量。 */
-/* EP1 IN: ISR fills the FIFO from here */
-/* EP1 IN：中断服务程序从这里取数据填充 FIFO */
-static const uint8_t *volatile s_in_ptr;    /* next byte to push / 下一个要压入的字节 */
-static volatile uint32_t s_in_left;         /* bytes not yet in the FIFO / 尚未放入 FIFO 的字节数 */
-static volatile uint8_t  s_in_done;         /* transfer complete (all packets acked) / 传输完成（所有包均已被确认） */
-/* EP1 OUT: ISR stores packets here */
-/* EP1 OUT：中断服务程序把收到的包存到这里 */
-static uint8_t *volatile s_out_ptr;         /* destination buffer / 目标缓冲区 */
-static volatile uint32_t s_out_cap, s_out_got;  /* buffer size / bytes received (may exceed cap) / 缓冲区大小 / 已收字节数（可能超过 cap） */
-static volatile uint8_t  s_out_done, s_out_armed;   /* transfer complete / a buffer is waiting / 传输完成 / 有缓冲区在等待接收 */
+/* Hand-over between the main loop (usb_msc.c) and the interrupt. Buffer,
+ * length and byte count live in the HAL handle (IN_ep[1] / OUT_ep[1]:
+ * xfer_buff, xfer_len, xfer_count); these flags say whether a transfer is
+ * running and when it has finished. volatile: both sides read them.
+ * 主循环（usb_msc.c）与中断之间的交接。缓冲区、长度和字节数保存在 HAL 句柄
+ * 中（IN_ep[1] / OUT_ep[1]：xfer_buff、xfer_len、xfer_count）；这些标志说明
+ * 传输是否正在进行、何时完成。使用 volatile：双方都会读取这些变量。 */
+static volatile uint8_t s_in_busy, s_in_done;       /* EP1 IN running / complete (all packets acked) / EP1 IN 进行中 / 完成（所有包均已被确认） */
+static volatile uint8_t s_out_armed, s_out_done;    /* EP1 OUT armed (a buffer is waiting) / complete / EP1 OUT 已就绪（有缓冲区在等待）/ 完成 */
 
 /* ------------------------------------------------------------ helpers */
 /* ---- 辅助函数 ---- */
-/* Busy-wait until bits clear / set, at most 200000 reads (a few ms at
- * 168 MHz). The core answers in microseconds; a timeout means it is stuck
- * (e.g. its clock is off). Then -1 is returned and the caller carries on:
- * a hung USB core must never hang the player.
- * 忙等直到某些位被清除/置位，最多读 200000 次（168 MHz 下为几 ms）。
- * 内核通常在微秒级内响应；超时说明它卡住了（例如其时钟已关闭）。
- * 此时返回 -1，调用者继续执行：USB 内核挂死绝不能让播放器也挂死。 */
-static int wait_clear(__IO uint32_t *reg, uint32_t mask)
-{
-    for (uint32_t n = 0; n < 200000u; n++) if (!(*reg & mask)) return 0;
-    return -1;
-}
+/* Main-loop side of every HAL_PCD call: keep the interrupt out meanwhile.
+ * 主循环一侧的每次 HAL_PCD 调用：期间把中断挡在外面。 */
+static void irq_off(void) { HAL_NVIC_DisableIRQ(OTG_FS_IRQn); }
+static void irq_on(void)  { if (s_phase == PH_ON) HAL_NVIC_EnableIRQ(OTG_FS_IRQn); }
 
-static int wait_set(__IO uint32_t *reg, uint32_t mask)
+/* PA11 / PA12 to the OTG_FS core (AF10), or back to plain inputs.
+ * PA11 / PA12 交给 OTG_FS 内核（AF10），或恢复为普通输入。 */
+static void usb_pins(int on)
 {
-    for (uint32_t n = 0; n < 200000u; n++) if (*reg & mask) return 0;
-    return -1;
-}
-
-/* Empty a TX FIFO (data queued for a reply nobody wants any more) or the RX
- * FIFO. RM0090 OTG_FS_GRSTCTL (p. 1265): flush only while the AHB side is
- * idle (AHBIDL), and wait until the core clears the flush bit.
- * 清空一个 TX FIFO（为已无人需要的应答排队的数据）或 RX FIFO。
- * RM0090 OTG_FS_GRSTCTL（p. 1265）：只能在 AHB 侧空闲（AHBIDL）时刷新，
- * 并等待内核清除刷新位。 */
-static void flush_tx(uint32_t fifo)     /* fifo = endpoint number; 0x10 = all TX FIFOs / fifo = 端点号；0x10 = 所有 TX FIFO */
-{
-    (void)wait_set(&OTG->GRSTCTL, USB_OTG_GRSTCTL_AHBIDL);
-    OTG->GRSTCTL = USB_OTG_GRSTCTL_TXFFLSH | (fifo << USB_OTG_GRSTCTL_TXFNUM_Pos);
-    (void)wait_clear(&OTG->GRSTCTL, USB_OTG_GRSTCTL_TXFFLSH);
-}
-
-static void flush_rx(void)
-{
-    (void)wait_set(&OTG->GRSTCTL, USB_OTG_GRSTCTL_AHBIDL);
-    OTG->GRSTCTL = USB_OTG_GRSTCTL_RXFFLSH;
-    (void)wait_clear(&OTG->GRSTCTL, USB_OTG_GRSTCTL_RXFFLSH);
-}
-
-/* Copy n bytes to an endpoint's TX FIFO, 32 bits at a time. The caller has
- * checked there is room. The last word is padded; the core sends only the
- * byte count programmed in DIEPTSIZ.
- * 把 n 个字节拷贝到某端点的 TX FIFO，每次 32 位。调用者已确认
- * 空间足够。最后一个字会被填充；内核只发送 DIEPTSIZ 中设定的字节数。 */
-static void fifo_write(uint32_t ep, const uint8_t *p, uint32_t n)
-{
-    for (uint32_t i = 0; i < n; i += 4u) {
-        uint32_t w = 0, k = n - i < 4u ? n - i : 4u;
-        for (uint32_t j = 0; j < k; j++) w |= (uint32_t)p[i + j] << (8u * j);
-        FIFO(ep) = w;
-    }
-}
-
-/* Pop n bytes from the RX FIFO; keep at most cap of them in p (p may be 0). */
-/* 从 RX FIFO 弹出 n 个字节；最多保存 cap 个到 p 中（p 可以为 0）。 */
-static void fifo_read(uint8_t *p, uint32_t n, uint32_t cap)
-{
-    for (uint32_t i = 0; i < n; i += 4u) {
-        uint32_t w = FIFO(0);
-        for (uint32_t j = 0; j < 4u && i + j < n; j++) {
-            if (p && i + j < cap) p[i + j] = (uint8_t)(w >> (8u * j));
-        }
-    }
+    GPIO_InitTypeDef g = {0};
+    g.Pin = AB_GPIO_MASK(PIN_USB_DM) | AB_GPIO_MASK(PIN_USB_DP);   /* both on port A / 都在端口 A */
+    g.Mode = on ? GPIO_MODE_AF_PP : GPIO_MODE_INPUT;
+    g.Pull = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    g.Alternate = on ? GPIO_AF10_OTG_FS : 0u;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_USB_DM), &g);
 }
 
 /* ------------------------------------------------------------ EP0 */
@@ -290,46 +210,20 @@ static void fifo_read(uint8_t *p, uint32_t n, uint32_t cap)
  * EP0 总是准备好接收 SETUP：即使端点正在回 NAK 或处于 STALL，
  * 内核也会接收 SETUP。 */
 
-/* Arm EP0 OUT for SETUP packets (up to 3 back-to-back, RM0090 34.17.5).
- * DOEPTSIZ0 (p. 1310): STUPCNT = 3 SETUPs, PKTCNT = 1, XFRSIZ = 3 x 8 bytes.
- * 让 EP0 OUT 准备接收 SETUP 包（最多连续 3 个，RM0090 34.17.5）。
- * DOEPTSIZ0（p. 1310）：STUPCNT = 3 个 SETUP，PKTCNT = 1，XFRSIZ = 3 x 8 字节。 */
+/* Arm EP0 OUT for SETUP packets (up to 3 back-to-back, RM0090 34.17.5):
+ * DOEPTSIZ0 (p. 1310) STUPCNT = 3, PKTCNT = 1, XFRSIZ = 3 x 8 bytes. The HAL
+ * does this itself only after a bus reset, a stall and an OUT status stage
+ * (stm32f4xx_hal_pcd.c); after a request without data stage nothing in
+ * HAL_PCD does it, so the core-layer call USB_EP0_OutStart
+ * (stm32f4xx_ll_usb.c) is used, as the old driver did after every SETUP.
+ * 让 EP0 OUT 准备接收 SETUP 包（最多连续 3 个，RM0090 34.17.5）：
+ * DOEPTSIZ0（p. 1310）STUPCNT = 3，PKTCNT = 1，XFRSIZ = 3 x 8 字节。HAL 只在
+ * 总线复位、STALL 和 OUT 状态阶段之后自己这样做（stm32f4xx_hal_pcd.c）；
+ * 对没有数据阶段的请求，HAL_PCD 中没有函数做这件事，因此这里调用内核层的
+ * USB_EP0_OutStart（stm32f4xx_ll_usb.c），和旧驱动在每个 SETUP 之后的做法一样。 */
 static void ep0_setup_arm(void)
 {
-    OUTEP(0)->DOEPTSIZ = (3u << USB_OTG_DOEPTSIZ_STUPCNT_Pos) | (1u << USB_OTG_DOEPTSIZ_PKTCNT_Pos) | (3u * 8u);
-}
-
-/* EP0 IN: one packet (every reply is < 64 bytes) or a zero-length status.
- * Program size and packet count (DIEPTSIZ0), enable the endpoint, then push
- * the bytes; the core sends them at the computer's next IN token.
- * If a reply ever grows past 64 bytes, this must send several packets.
- * EP0 IN：一个数据包（每个应答都 < 64 字节）或一个零长度状态包。
- * 设置长度和包数（DIEPTSIZ0），使能端点，然后压入字节；内核会在
- * 电脑发出下一个 IN 令牌时发送它们。
- * 如果将来某个应答超过 64 字节，这里就必须分多个包发送。 */
-static void ep0_send(const uint8_t *d, uint32_t len)
-{
-    INEP(0)->DIEPTSIZ = (1u << USB_OTG_DIEPTSIZ_PKTCNT_Pos) | len;
-    INEP(0)->DIEPCTL |= USB_OTG_DIEPCTL_CNAK | USB_OTG_DIEPCTL_EPENA;
-    if (len) fifo_write(0, d, len);
-}
-
-/* After an IN data stage the host sends a zero-length OUT status packet. */
-/* 在 IN 数据阶段之后，主机会发送一个零长度的 OUT 状态包。 */
-static void ep0_status_out_arm(void)
-{
-    OUTEP(0)->DOEPTSIZ = (3u << USB_OTG_DOEPTSIZ_STUPCNT_Pos) | (1u << USB_OTG_DOEPTSIZ_PKTCNT_Pos) | USB_EP0_SIZE;
-    OUTEP(0)->DOEPCTL |= USB_OTG_DOEPCTL_CNAK | USB_OTG_DOEPCTL_EPENA;
-}
-
-/* Unsupported request: STALL both directions of EP0. */
-/* 不支持的请求：对 EP0 的两个方向都回 STALL。 */
-static void ep0_stall(void)
-{
-    /* cleared by the core when the next SETUP arrives */
-    /* 下一个 SETUP 到来时由内核自动清除 */
-    INEP(0)->DIEPCTL |= USB_OTG_DIEPCTL_STALL;
-    OUTEP(0)->DOEPCTL |= USB_OTG_DOEPCTL_STALL;
+    (void)USB_EP0_OutStart(s_pcd.Instance, 0u, (uint8_t *)s_pcd.Setup);
 }
 
 /* ------------------------------------------------------------ EP1 (bulk) */
@@ -338,123 +232,91 @@ static void ep0_stall(void)
 /* 丢弃正在进行的传输（仅软件侧；不动寄存器）。 */
 static void ep1_reset_sw(void)
 {
-    s_in_left = 0;
+    s_in_busy = 0;
     s_in_done = 0;
     s_out_done = 0;
     s_out_armed = 0;
-    s_out_got = 0;
     s_std.halt_in = 0;
     s_std.halt_out = 0;
 }
 
 /* SET_CONFIGURATION 1: activate EP1 IN and OUT as 64-byte bulk endpoints
  * (RM0090 "Endpoint initialization on SetConfiguration", p. 1342).
- * DIEPCTL1 / DOEPCTL1 fields (p. 1299): MPSIZ = 64, EPTYP = bulk,
- * TXFNUM = 1 (IN uses TX FIFO 1 = DIEPTXF1), SD0PID = start with DATA0,
- * USBAEP = endpoint active, SNAK = answer NAK until a transfer is armed.
- * DAINTMSK (p. 1295): bit n = IN endpoint n, bit 16 + n = OUT endpoint n.
+ * HAL_PCD_EP_Open -> USB_ActivateEndpoint (stm32f4xx_ll_usb.c): MPSIZ = 64,
+ * EPTYP = bulk, IN uses TX FIFO 1 (TXFNUM = 1, DIEPTXF1), SD0PID = DATA0,
+ * USBAEP = active, DAINTMSK bit unmasked. Not enabled yet = NAK.
  * SET_CONFIGURATION 1：把 EP1 IN 和 OUT 激活为 64 字节批量端点
  * （RM0090 "Endpoint initialization on SetConfiguration"，p. 1342）。
- * DIEPCTL1 / DOEPCTL1 各字段（p. 1299）：MPSIZ = 64，EPTYP = 批量，
- * TXFNUM = 1（IN 使用 TX FIFO 1 = DIEPTXF1），SD0PID = 从 DATA0 开始，
- * USBAEP = 端点激活，SNAK = 在准备好传输之前一律回 NAK。
- * DAINTMSK（p. 1295）：bit n = IN 端点 n，bit 16 + n = OUT 端点 n。 */
+ * HAL_PCD_EP_Open -> USB_ActivateEndpoint（stm32f4xx_ll_usb.c）：MPSIZ = 64，
+ * EPTYP = 批量，IN 使用 TX FIFO 1（TXFNUM = 1，DIEPTXF1），SD0PID = DATA0，
+ * USBAEP = 激活，解除 DAINTMSK 屏蔽。尚未使能 = 回 NAK。 */
 static void ep1_open(void)
 {
-    INEP(1)->DIEPCTL = USB_BULK_SIZE | (EPTYP_BULK << USB_OTG_DIEPCTL_EPTYP_Pos) | (1u << USB_OTG_DIEPCTL_TXFNUM_Pos) |
-                       USB_OTG_DIEPCTL_SD0PID_SEVNFRM | USB_OTG_DIEPCTL_USBAEP | USB_OTG_DIEPCTL_SNAK;
-    OUTEP(1)->DOEPCTL = USB_BULK_SIZE | (EPTYP_BULK << USB_OTG_DOEPCTL_EPTYP_Pos) |
-                        USB_OTG_DOEPCTL_SD0PID_SEVNFRM | USB_OTG_DOEPCTL_USBAEP | USB_OTG_DOEPCTL_SNAK;
-    DEV->DAINTMSK |= (1u << 1) | (1u << 17);
+    (void)HAL_PCD_EP_Open(&s_pcd, USB_EP_MSC_IN, USB_BULK_SIZE, EP_TYPE_BULK);
+    (void)HAL_PCD_EP_Open(&s_pcd, USB_EP_MSC_OUT, USB_BULK_SIZE, EP_TYPE_BULK);
     ep1_reset_sw();
 }
 
-/* Disable EP1 OUT the RM0090 way (34.17.6 "disabling an OUT endpoint"):
- * global OUT NAK first, then EPDIS, wait for EPDISD, release the NAK.
- * 按 RM0090 规定的方式禁用 EP1 OUT（34.17.6 "disabling an OUT endpoint"）：
- * 先设全局 OUT NAK，再设 EPDIS，等待 EPDISD，然后解除 NAK。 */
-static void ep1_out_disable(void)
+/* Tell the HAL that EP1 IN has nothing more to push: its TX-FIFO-empty
+ * handler (PCD_WriteEmptyTxFifo) then writes nothing and masks itself
+ * (DIEPEMPMSK bit 1), so no old data reaches the FIFO later.
+ * 告诉 HAL EP1 IN 已没有数据要压入：它的 TX FIFO 空处理函数
+ * （PCD_WriteEmptyTxFifo）就不会再写数据，并自行屏蔽（DIEPEMPMSK bit 1），
+ * 以后不会有旧数据进入 FIFO。 */
+static void ep1_in_forget(void)
 {
-    if (!(OUTEP(1)->DOEPCTL & USB_OTG_DOEPCTL_EPENA)) return;
-    DEV->DCTL |= USB_OTG_DCTL_SGONAK;
-    (void)wait_set(&OTG->GINTSTS, USB_OTG_GINTSTS_BOUTNAKEFF);
-    OUTEP(1)->DOEPCTL |= USB_OTG_DOEPCTL_SNAK | USB_OTG_DOEPCTL_EPDIS;
-    (void)wait_set(&OUTEP(1)->DOEPINT, USB_OTG_DOEPINT_EPDISD);
-    OUTEP(1)->DOEPINT = USB_OTG_DOEPINT_EPDISD;
-    DEV->DCTL |= USB_OTG_DCTL_CGONAK;
-}
-
-/* Disable EP1 IN: NAK, then EPDIS, wait for EPDISD; the caller flushes. */
-/* 禁用 EP1 IN：先 NAK，再 EPDIS，等待 EPDISD；由调用者负责刷新 FIFO。 */
-static void ep1_in_disable(void)
-{
-    if (!(INEP(1)->DIEPCTL & USB_OTG_DIEPCTL_EPENA)) return;
-    INEP(1)->DIEPCTL |= USB_OTG_DIEPCTL_SNAK;
-    INEP(1)->DIEPCTL |= USB_OTG_DIEPCTL_EPDIS;
-    (void)wait_set(&INEP(1)->DIEPINT, USB_OTG_DIEPINT_EPDISD);
-    INEP(1)->DIEPINT = USB_OTG_DIEPINT_EPDISD;
+    s_pcd.IN_ep[USB_EP_MSC_IN & 0x0Fu].xfer_len = 0;
+    s_pcd.IN_ep[USB_EP_MSC_IN & 0x0Fu].xfer_count = 0;
 }
 
 /* SET_CONFIGURATION 0, bus reset or power-down: stop both EP1 directions,
  * mask their interrupts, drop queued IN data.
+ *   IN:  HAL_PCD_EP_Abort (USB_EPStopXfer: SNAK + EPDIS, waits until the
+ *        endpoint is disabled, bounded by HAL_USB_TIMEOUT), then
+ *        HAL_PCD_EP_Close and a TX FIFO 1 flush (HAL_PCD_EP_Flush).
+ *   OUT: HAL_PCD_EP_Close only (USB_DeactivateEndpoint: SNAK + EPDIS,
+ *        USBAEP off). HAL_PCD_EP_Abort is not used for OUT: in slave mode
+ *        it waits for an RX FIFO entry and pops it (USB_EPStopXfer), which
+ *        could swallow a SETUP here. The old driver used the global OUT NAK
+ *        of RM0090 34.17.6; ST's own USB device stack closes like this.
  * SET_CONFIGURATION 0、总线复位或断电时：停止 EP1 的两个方向，
- * 屏蔽其中断，丢弃排队中的 IN 数据。 */
+ * 屏蔽其中断，丢弃排队中的 IN 数据。
+ *   IN：  HAL_PCD_EP_Abort（USB_EPStopXfer：SNAK + EPDIS，等待端点被禁用，
+ *         最长 HAL_USB_TIMEOUT），然后 HAL_PCD_EP_Close，并刷新 TX FIFO 1
+ *         （HAL_PCD_EP_Flush）。
+ *   OUT： 只用 HAL_PCD_EP_Close（USB_DeactivateEndpoint：SNAK + EPDIS，
+ *         关闭 USBAEP）。OUT 方向不用 HAL_PCD_EP_Abort：在非 DMA 模式下它会
+ *         等待一个 RX FIFO 条目并把它弹出（USB_EPStopXfer），在这里可能会吞掉
+ *         一个 SETUP。旧驱动使用 RM0090 34.17.6 的全局 OUT NAK；ST 自己的
+ *         USB 设备协议栈也是这样关闭端点的。 */
 static void ep1_close(void)
 {
-    DEV->DAINTMSK &= ~((1u << 1) | (1u << 17));
-    DEV->DIEPEMPMSK &= ~(1u << 1);
-    ep1_in_disable();
-    INEP(1)->DIEPCTL &= ~USB_OTG_DIEPCTL_USBAEP;
-    ep1_out_disable();
-    OUTEP(1)->DOEPCTL &= ~USB_OTG_DOEPCTL_USBAEP;
-    INEP(1)->DIEPINT = EPINT_ALL;
-    OUTEP(1)->DOEPINT = EPINT_ALL;
-    flush_tx(1);
+    (void)HAL_PCD_EP_Abort(&s_pcd, USB_EP_MSC_IN);
+    (void)HAL_PCD_EP_Close(&s_pcd, USB_EP_MSC_IN);
+    (void)HAL_PCD_EP_Close(&s_pcd, USB_EP_MSC_OUT);
+    ep1_in_forget();
+    (void)HAL_PCD_EP_Flush(&s_pcd, USB_EP_MSC_IN);
     ep1_reset_sw();
 }
 
-/* Fill EP1's TX FIFO with as many whole packets as fit (ISR, and once from
- * usbd_in_start with the interrupt masked). DTXFSTS1.INEPTFSAV (p. 1312) is
- * the free space in 32-bit words. When the FIFO is full we return; the TXFE
- * interrupt (FIFO half empty, GAHBCFG.TXFELVL = 0) calls us again.
- * 用尽可能多的完整数据包填充 EP1 的 TX FIFO（在中断服务程序中调用，
- * 也会在 usbd_in_start 中屏蔽中断时调用一次）。DTXFSTS1.INEPTFSAV（p. 1312）
- * 是以 32 位字计的剩余空间。FIFO 满时返回；TXFE 中断（FIFO 半空，
- * GAHBCFG.TXFELVL = 0）会再次调用本函数。 */
-static void ep1_fill(void)
-{
-    while (s_in_left) {
-        uint32_t n = s_in_left > USB_BULK_SIZE ? USB_BULK_SIZE : s_in_left;
-        if ((INEP(1)->DTXFSTS & USB_OTG_DTXFSTS_INEPTFSAV) < (n + 3u) / 4u) return;   /* full: wait for TXFE / 已满：等待 TXFE */
-        fifo_write(1, s_in_ptr, n);
-        s_in_ptr += n;
-        s_in_left -= n;
-    }
-    DEV->DIEPEMPMSK &= ~(1u << 1);                  /* everything is in the FIFO / 全部数据已放入 FIFO */
-}
-
 /* Start an IN transfer of len bytes on EP1 (len 0 = one empty packet).
- * PKTCNT = number of packets the core will send; the last one is short
- * unless len is a multiple of 64. The interrupt is masked while we set up,
- * because the ISR also calls ep1_fill() and reads s_in_*.
+ * HAL_PCD_EP_Transmit -> USB_EPStartXfer: PKTCNT = number of packets (the
+ * last one is short unless len is a multiple of 64), endpoint enabled, and
+ * the TX-FIFO-empty interrupt fills the FIFO whenever it is half empty
+ * (GAHBCFG.TXFELVL = 0 after reset).
  * 在 EP1 上启动一次 len 字节的 IN 传输（len 为 0 = 一个空包）。
- * PKTCNT = 内核要发送的包数；除非 len 是 64 的倍数，否则最后一个包
- * 是短包。配置期间屏蔽中断，因为中断服务程序也会调用 ep1_fill()
- * 并读取 s_in_*。 */
+ * HAL_PCD_EP_Transmit -> USB_EPStartXfer：PKTCNT = 包数（除非 len 是 64 的
+ * 倍数，否则最后一个包是短包），使能端点，之后每当 TX FIFO 半空时由
+ * TX FIFO 空中断填充（复位后 GAHBCFG.TXFELVL = 0）。 */
 void usbd_in_start(const uint8_t *buf, uint32_t len)
 {
-    uint32_t pk = len ? (len + USB_BULK_SIZE - 1u) / USB_BULK_SIZE : 1u;
-    NVIC_DisableIRQ(OTG_FS_IRQn);
-    s_in_ptr = buf;
-    s_in_left = len;
+    irq_off();
     s_in_done = 0;
-    INEP(1)->DIEPTSIZ = (pk << USB_OTG_DIEPTSIZ_PKTCNT_Pos) | len;
-    INEP(1)->DIEPCTL |= USB_OTG_DIEPCTL_CNAK | USB_OTG_DIEPCTL_EPENA;
-    if (len) {
-        DEV->DIEPEMPMSK |= 1u << 1;
-        ep1_fill();                                 /* first 512 B now, the rest from TXFE / 现在先放 512 B，其余由 TXFE 中断补充 */
-    }
-    NVIC_EnableIRQ(OTG_FS_IRQn);
+    s_in_busy = 1;
+    /* the HAL only reads the buffer (the prototype is not const)
+     * HAL 只读取该缓冲区（其原型没有 const） */
+    (void)HAL_PCD_EP_Transmit(&s_pcd, USB_EP_MSC_IN, (uint8_t *)(uintptr_t)buf, len);
+    irq_on();
 }
 
 /* Main loop: 1 once after the IN transfer completed (then cleared). */
@@ -466,39 +328,52 @@ int usbd_in_done(void)
     return 1;
 }
 
-/* Receive into buf. If EP1 OUT is still armed (a transfer cut short by a
- * reset recovery), only the destination changes: the next CBW is a short
- * packet (31 bytes) and ends that transfer anyway.
- * 接收数据到 buf。如果 EP1 OUT 仍处于就绪状态（某次传输因复位恢复
- * 而中断），则只更换目标缓冲区：下一个 CBW 是短包（31 字节），
- * 无论如何都会结束那次传输。 */
+/* Receive into buf (HAL_PCD_EP_Receive: PKTCNT = len / 64 rounded up,
+ * XFRSIZ = PKTCNT x 64). If EP1 OUT is still armed (a transfer cut short by
+ * a reset recovery), only the destination changes in the HAL handle: the
+ * endpoint registers must not be rewritten while it is enabled, and the
+ * next CBW is a short packet (31 bytes) that ends that transfer anyway.
+ * 接收数据到 buf（HAL_PCD_EP_Receive：PKTCNT = len / 64 向上取整，
+ * XFRSIZ = PKTCNT x 64）。如果 EP1 OUT 仍处于就绪状态（某次传输因复位恢复
+ * 而中断），则只在 HAL 句柄中更换目标缓冲区：端点使能期间不能重写其寄存器，
+ * 而且下一个 CBW 是短包（31 字节），无论如何都会结束那次传输。 */
 void usbd_out_start(uint8_t *buf, uint32_t len)
 {
-    uint32_t pk = (len + USB_BULK_SIZE - 1u) / USB_BULK_SIZE;
-    if (!pk) pk = 1;
-    NVIC_DisableIRQ(OTG_FS_IRQn);
-    s_out_ptr = buf;
-    s_out_cap = len;
-    s_out_got = 0;
+    irq_off();
     s_out_done = 0;
-    if (!(OUTEP(1)->DOEPCTL & USB_OTG_DOEPCTL_EPENA)) {
-        OUTEP(1)->DOEPTSIZ = (pk << USB_OTG_DOEPTSIZ_PKTCNT_Pos) | (pk * USB_BULK_SIZE);
-        OUTEP(1)->DOEPCTL |= USB_OTG_DOEPCTL_CNAK | USB_OTG_DOEPCTL_EPENA;
+    if (s_out_armed) {
+        PCD_EPTypeDef *ep = &s_pcd.OUT_ep[USB_EP_MSC_OUT & 0x0Fu];
+        ep->xfer_buff = buf;
+        ep->xfer_len = len;
+        ep->xfer_count = 0;
+    } else {
+        s_out_armed = 1;
+        (void)HAL_PCD_EP_Receive(&s_pcd, USB_EP_MSC_OUT, buf, len);
     }
-    s_out_armed = 1;
-    NVIC_EnableIRQ(OTG_FS_IRQn);
+    irq_on();
 }
 
 /* Main loop: 1 once after the OUT transfer completed; *got = bytes the
- * computer sent (can be more than the buffer: usb_msc.c checks it).
+ * computer sent (HAL_PCD_EP_GetRxCount; can be more than len, up to whole
+ * packets: usb_msc.c checks it).
  * 主循环调用：OUT 传输完成后返回一次 1；*got = 电脑发送的字节数
- * （可能超过缓冲区大小：由 usb_msc.c 检查）。 */
+ * （HAL_PCD_EP_GetRxCount；可能超过 len，最多到整包：由 usb_msc.c 检查）。 */
 int usbd_out_done(uint32_t *got)
 {
     if (!s_out_done) return 0;
     s_out_done = 0;
-    *got = s_out_got;
+    *got = HAL_PCD_EP_GetRxCount(&s_pcd, USB_EP_MSC_OUT);
     return 1;
+}
+
+/* STALL EP1 IN (ep & 0x80) or EP1 OUT and remember it for GET_STATUS.
+ * Called from the interrupt (SET_FEATURE) and, via usbd_stall, the main loop.
+ * STALL EP1 IN（ep & 0x80）或 EP1 OUT，并为 GET_STATUS 记下该状态。
+ * 由中断（SET_FEATURE）调用，也经 usbd_stall 由主循环调用。 */
+static void ep1_stall(uint8_t ep)
+{
+    if (ep & 0x80u) { (void)HAL_PCD_EP_SetStall(&s_pcd, USB_EP_MSC_IN); s_std.halt_in = 1; }
+    else            { (void)HAL_PCD_EP_SetStall(&s_pcd, USB_EP_MSC_OUT); s_std.halt_out = 1; }
 }
 
 /* Main loop and ISR (SET_FEATURE) both stall; the ISR clears (CLEAR_FEATURE):
@@ -507,10 +382,9 @@ int usbd_out_done(uint32_t *got)
  * （CLEAR_FEATURE）：屏蔽中断，使寄存器和标志同时改变。 */
 void usbd_stall(uint8_t ep)
 {
-    NVIC_DisableIRQ(OTG_FS_IRQn);
-    if (ep & 0x80u) { INEP(1)->DIEPCTL |= USB_OTG_DIEPCTL_STALL; s_std.halt_in = 1; }
-    else            { OUTEP(1)->DOEPCTL |= USB_OTG_DOEPCTL_STALL; s_std.halt_out = 1; }
-    if (s_phase == PH_ON) NVIC_EnableIRQ(OTG_FS_IRQn);
+    irq_off();
+    ep1_stall(ep);
+    irq_on();
 }
 
 int usbd_halted(uint8_t ep)
@@ -522,69 +396,81 @@ int usbd_halted(uint8_t ep)
 }
 
 /* CLEAR_FEATURE(ENDPOINT_HALT) from the computer, already allowed by
- * msc_on_clear_halt().
- * 来自电脑的 CLEAR_FEATURE(ENDPOINT_HALT)，已经由
- * msc_on_clear_halt() 允许。 */
+ * msc_on_clear_halt(). HAL_PCD_EP_ClrStall (USB_EPClearStall) also resets
+ * the data toggle to DATA0 for a bulk endpoint (USB 2.0 9.4.5).
+ * 来自电脑的 CLEAR_FEATURE(ENDPOINT_HALT)，已经由 msc_on_clear_halt() 允许。
+ * HAL_PCD_EP_ClrStall（USB_EPClearStall）对批量端点同时把数据翻转位复位为
+ * DATA0（USB 2.0 9.4.5）。 */
 static void ep1_clear_stall(uint8_t ep)
 {
-    /* clearing a halt also resets the data toggle to DATA0 (USB 2.0 9.4.5) */
-    /* 清除 halt 同时会把数据翻转位复位为 DATA0（USB 2.0 9.4.5） */
     if (ep & 0x80u) {
-        INEP(1)->DIEPCTL = (INEP(1)->DIEPCTL & ~USB_OTG_DIEPCTL_STALL) | USB_OTG_DIEPCTL_SD0PID_SEVNFRM;
+        (void)HAL_PCD_EP_ClrStall(&s_pcd, USB_EP_MSC_IN);
         s_std.halt_in = 0;
     } else {
-        OUTEP(1)->DOEPCTL = (OUTEP(1)->DOEPCTL & ~USB_OTG_DOEPCTL_STALL) | USB_OTG_DOEPCTL_SD0PID_SEVNFRM;
+        (void)HAL_PCD_EP_ClrStall(&s_pcd, USB_EP_MSC_OUT);
         s_std.halt_out = 0;
     }
 }
 
-/* Mass storage reset: drop the IN data in flight. EP1 OUT may stay armed
- * (see usbd_out_start).
- * 大容量存储复位：丢弃正在传输的 IN 数据。EP1 OUT 可以保持就绪
+/* Mass storage reset: drop the IN data in flight (endpoint disabled, TX
+ * FIFO 1 flushed; s_in_busy = 0 so a late "transfer complete" is ignored).
+ * EP1 OUT may stay armed (see usbd_out_start).
+ * 大容量存储复位：丢弃正在传输的 IN 数据（禁用端点，刷新 TX FIFO 1；
+ * s_in_busy = 0，因此迟到的“传输完成”会被忽略）。EP1 OUT 可以保持就绪
  * （见 usbd_out_start）。 */
 void usbd_abort(void)
 {
-    NVIC_DisableIRQ(OTG_FS_IRQn);
-    DEV->DIEPEMPMSK &= ~(1u << 1);
-    ep1_in_disable();
-    INEP(1)->DIEPINT = USB_OTG_DIEPINT_XFRC;        /* no late "done" for the dropped data / 被丢弃的数据不会再迟到地报告“完成” */
-    flush_tx(1);
-    s_in_left = 0;
+    irq_off();
+    s_in_busy = 0;
     s_in_done = 0;
     s_out_done = 0;
-    NVIC_EnableIRQ(OTG_FS_IRQn);
+    (void)HAL_PCD_EP_Abort(&s_pcd, USB_EP_MSC_IN);
+    ep1_in_forget();
+    (void)HAL_PCD_EP_Flush(&s_pcd, USB_EP_MSC_IN);
+    irq_on();
 }
 
-/* ------------------------------------------------------------ interrupt */
-/* ---- 中断 ---- */
-/* A SETUP packet arrived on EP0 (DOEPINT0.STUP). usb_std_setup() (portable,
- * unit-tested) decides the answer; here it is carried out on the registers:
- *   1. register side effects (address, open / close EP1, clear / set halt)
+/* ------------------------------------------------------------ HAL callbacks */
+/* ---- HAL 回调 ----
+ * The HAL_PCD_xxxCallback functions are global weak functions of
+ * stm32f4xx_hal_pcd.c (USE_HAL_PCD_REGISTER_CALLBACKS = 0). This file is
+ * the only one that defines them. They run inside OTG_FS_IRQHandler.
+ * HAL_PCD_xxxCallback 是 stm32f4xx_hal_pcd.c 中的全局弱函数
+ * （USE_HAL_PCD_REGISTER_CALLBACKS = 0）。只有本文件定义它们。它们在
+ * OTG_FS_IRQHandler 中运行。 */
+
+/* A SETUP packet arrived on EP0; the HAL has already copied its 8 bytes to
+ * hpcd->Setup. usb_std_setup() (portable, unit-tested) decides the answer;
+ * here it is carried out with HAL calls:
+ *   1. side effects (address, open / close EP1, clear / set halt)
  *   2. then the reply: STALL, DATA IN (+ OUT status later), or IN status.
- * EP0 上收到了一个 SETUP 包（DOEPINT0.STUP）。由 usb_std_setup()（可移植、
- * 有单元测试）决定如何应答；这里在寄存器上执行：
- *   1. 寄存器副作用（地址、打开/关闭 EP1、清除/设置 halt）
- *   2. 然后应答：STALL、DATA IN（之后是 OUT 状态阶段）或 IN 状态包。 */
-static void handle_setup(void)
+ * SET_ADDRESS: HAL_PCD_SetAddress writes DCFG.DAD at once (USB_SetDevAddress),
+ * i.e. before the status stage: right for the OTG core, which answers the
+ * status IN still on address 0 (RM0090 OTG_FS_DCFG, p. 1290).
+ * EP0 上收到了一个 SETUP 包；HAL 已把它的 8 个字节拷贝到 hpcd->Setup。
+ * 由 usb_std_setup()（可移植、有单元测试）决定如何应答；这里用 HAL 调用执行：
+ *   1. 副作用（地址、打开/关闭 EP1、清除/设置 halt）
+ *   2. 然后应答：STALL、DATA IN（之后是 OUT 状态阶段）或 IN 状态包。
+ * SET_ADDRESS：HAL_PCD_SetAddress 立即写入 DCFG.DAD（USB_SetDevAddress），
+ * 即在状态阶段之前：这对 OTG 内核是正确的，它仍在地址 0 上应答状态 IN
+ * （RM0090 OTG_FS_DCFG，p. 1290）。 */
+void HAL_PCD_SetupStageCallback(PCD_HandleTypeDef *hpcd)
 {
     usb_ctrl_t c;
     /* A new SETUP while an old EP0 reply is still queued (the host gave up
      * on it): drop it, or the next reply would overflow the 64-byte FIFO.
+     * HAL_PCD_EP_Abort does nothing if EP0 IN is idle.
      * 新的 SETUP 到来时旧的 EP0 应答仍在排队（主机已放弃它）：
-     * 丢弃它，否则下一个应答会使 64 字节的 FIFO 溢出。 */
-    if (INEP(0)->DIEPCTL & USB_OTG_DIEPCTL_EPENA) {
-        INEP(0)->DIEPCTL |= USB_OTG_DIEPCTL_SNAK;
-        INEP(0)->DIEPCTL |= USB_OTG_DIEPCTL_EPDIS;
-        (void)wait_set(&INEP(0)->DIEPINT, USB_OTG_DIEPINT_EPDISD);
-        INEP(0)->DIEPINT = USB_OTG_DIEPINT_EPDISD;
-        flush_tx(0);
-    }
+     * 丢弃它，否则下一个应答会使 64 字节的 FIFO 溢出。
+     * 如果 EP0 IN 空闲，HAL_PCD_EP_Abort 什么也不做。 */
+    (void)HAL_PCD_EP_Abort(hpcd, 0x80u);
+    (void)HAL_PCD_EP_Flush(hpcd, 0x80u);
     s_ep0_data_sent = 0;
-    usb_std_setup(s_setup, &s_std, &c);
+    usb_std_setup((const uint8_t *)hpcd->Setup, &s_std, &c);
 
     switch (c.action) {
     case USBA_SET_ADDRESS:                          /* OTG core: before the status stage / OTG 内核：在状态阶段之前设置 */
-        DEV->DCFG = (DEV->DCFG & ~USB_OTG_DCFG_DAD) | ((uint32_t)c.arg << USB_OTG_DCFG_DAD_Pos);
+        (void)HAL_PCD_SetAddress(hpcd, c.arg);
         break;
     case USBA_SET_CONFIG:
         if (c.arg) ep1_open(); else ep1_close();
@@ -595,7 +481,7 @@ static void handle_setup(void)
         if (msc_on_clear_halt(c.arg)) ep1_clear_stall(c.arg);   /* else: stay stalled (BOT 6.6.1) / 否则：保持 STALL（BOT 6.6.1） */
         break;
     case USBA_SET_HALT:
-        usbd_stall(c.arg);
+        ep1_stall(c.arg);
         break;
     case USBA_MSC_RESET:
         msc_reset();
@@ -604,276 +490,224 @@ static void handle_setup(void)
         break;
     }
 
-    if (c.kind == USBC_STALL) { ep0_stall(); ep0_setup_arm(); return; }
-    ep0_send(c.data, c.kind == USBC_DATA_IN ? c.len : 0u);
+    if (c.kind == USBC_STALL) {
+        /* both directions; the core clears it at the next SETUP. The HAL
+         * re-arms EP0 OUT for SETUPs here (HAL_PCD_EP_SetStall, EP0).
+         * 两个方向都 STALL；下一个 SETUP 到来时由内核清除。HAL 在这里
+         * 重新让 EP0 OUT 准备接收 SETUP（HAL_PCD_EP_SetStall，EP0）。 */
+        (void)HAL_PCD_EP_SetStall(hpcd, 0x80u);
+        (void)HAL_PCD_EP_SetStall(hpcd, 0x00u);
+        return;
+    }
+    /* one packet (every reply is < 64 bytes; USB_EPStartXfer cuts an EP0
+     * IN transfer to one max-size packet) or a zero-length status
+     * 一个数据包（每个应答都 < 64 字节；USB_EPStartXfer 会把 EP0 IN 传输
+     * 截成一个最大长度包）或一个零长度状态包 */
     s_ep0_data_sent = c.kind == USBC_DATA_IN;
+    (void)HAL_PCD_EP_Transmit(hpcd, 0x80u, (uint8_t *)(uintptr_t)c.data, s_ep0_data_sent ? c.len : 0u);
     if (!s_ep0_data_sent) ep0_setup_arm();
 }
 
-/* RXFLVL: the RX FIFO holds at least one entry. Pop the status word
- * (GRXSTSP, p. 1275): endpoint, byte count, packet type; then pop exactly
- * that many bytes, or the FIFO gets out of step. SETUP bytes go to
- * s_setup, EP1 OUT bytes to the buffer of usbd_out_start(). (RM0090 34.17.6
- * "Packet read from FIFO", p. 1343.)
- * RXFLVL：RX FIFO 中至少有一个条目。弹出状态字（GRXSTSP，p. 1275）：
- * 端点、字节数、包类型；然后恰好弹出这么多字节，否则 FIFO 会错位。
- * SETUP 字节存入 s_setup，EP1 OUT 字节存入 usbd_out_start() 提供的缓冲区。
- * （RM0090 34.17.6 "Packet read from FIFO"，p. 1343。） */
-static void rx_fifo_level(void)
+/* An IN transfer is complete (DIEPINTx.XFRC).
+ *   EP0: our reply was sent -> receive the zero-length OUT status packet
+ *        (HAL_PCD_EP_Receive with length 0; when it arrives the HAL re-arms
+ *        EP0 for SETUPs itself, PCD_EP_OutXfrComplete_int)
+ *   EP1: the whole IN transfer was sent and acknowledged -> usbd_in_done()
+ * 一次 IN 传输完成（DIEPINTx.XFRC）。
+ *   EP0：我们的应答已发出 -> 接收零长度的 OUT 状态包（长度为 0 的
+ *        HAL_PCD_EP_Receive；收到后 HAL 自己重新让 EP0 准备接收 SETUP，
+ *        见 PCD_EP_OutXfrComplete_int）
+ *   EP1：整个 IN 传输已发出并被确认 -> usbd_in_done() */
+void HAL_PCD_DataInStageCallback(PCD_HandleTypeDef *hpcd, uint8_t epnum)
 {
-    uint32_t st = OTG->GRXSTSP;                     /* pop the status entry / 弹出状态条目 */
-    uint32_t ep = st & USB_OTG_GRXSTSP_EPNUM;
-    uint32_t n = (st & USB_OTG_GRXSTSP_BCNT) >> USB_OTG_GRXSTSP_BCNT_Pos;
-    uint32_t pkt = (st & USB_OTG_GRXSTSP_PKTSTS) >> USB_OTG_GRXSTSP_PKTSTS_Pos;
-
-    if (pkt == PKT_SETUP_DATA) {
-        fifo_read(s_setup, n, sizeof s_setup);
-    } else if (pkt == PKT_OUT_DATA && n) {
-        if (ep == 1u && s_out_armed) {
-            uint32_t got = s_out_got;
-            fifo_read(s_out_ptr + got, n, got < s_out_cap ? s_out_cap - got : 0u);
-            s_out_got = got + n;                    /* counts extra bytes too: msc checks the size / 多出的字节也计入：由 msc 检查长度 */
-        } else {
-            fifo_read(0, n, 0);                     /* EP0 OUT data: none is ever expected / EP0 OUT 数据：从不期望收到 */
-        }
-    }
-    /* other entries (OUT transfer complete, SETUP complete, global NAK) carry no data */
-    /* 其他条目（OUT 传输完成、SETUP 完成、全局 NAK）不携带数据 */
-}
-
-/* OEPINT: an OUT endpoint has an event. DAINT bits 16 + n say which
- * endpoint; its DOEPINT says what: XFRC = transfer complete, STUP = SETUP
- * stage done (the 8 bytes are already in s_setup).
- * OEPINT：某个 OUT 端点有事件。DAINT 的 bit 16 + n 指明是哪个端点；
- * 其 DOEPINT 指明是什么事件：XFRC = 传输完成，STUP = SETUP 阶段完成
- * （8 个字节已在 s_setup 中）。 */
-static void out_ep_irq(void)
-{
-    uint32_t eps = (DEV->DAINT & DEV->DAINTMSK) >> 16;
-    if (eps & 1u) {
-        uint32_t f = OUTEP(0)->DOEPINT & DEV->DOEPMSK;
-        OUTEP(0)->DOEPINT = f;
-        if (f & USB_OTG_DOEPINT_XFRC) ep0_setup_arm();      /* OUT status stage done / OUT 状态阶段完成 */
-        if (f & USB_OTG_DOEPINT_STUP) handle_setup();
-    }
-    if (eps & 2u) {
-        uint32_t f = OUTEP(1)->DOEPINT & DEV->DOEPMSK;
-        OUTEP(1)->DOEPINT = f;
-        if ((f & USB_OTG_DOEPINT_XFRC) && s_out_armed) {
-            s_out_armed = 0;
-            s_out_done = 1;
-        }
-    }
-}
-
-/* IEPINT: an IN endpoint has an event. DAINT bit n = endpoint n.
- *   EP0 XFRC: our reply was sent -> arm the OUT status stage
- *   EP1 XFRC: whole IN transfer sent and acknowledged -> usbd_in_done()
- *   EP1 TXFE: FIFO half empty -> push the next packets (only while
- *             DIEPEMPMSK bit 1 is set, i.e. data is still waiting)
- * IEPINT：某个 IN 端点有事件。DAINT bit n = 端点 n。
- *   EP0 XFRC：我们的应答已发出 -> 准备 OUT 状态阶段
- *   EP1 XFRC：整个 IN 传输已发出并被确认 -> usbd_in_done()
- *   EP1 TXFE：FIFO 半空 -> 压入后续数据包（仅当 DIEPEMPMSK bit 1
- *             置位时，即仍有数据等待发送） */
-static void in_ep_irq(void)
-{
-    uint32_t eps = DEV->DAINT & DEV->DAINTMSK & 0xFFFFu;
-    if (eps & 1u) {
-        uint32_t f = INEP(0)->DIEPINT & DEV->DIEPMSK;
-        INEP(0)->DIEPINT = f;
-        if ((f & USB_OTG_DIEPINT_XFRC) && s_ep0_data_sent) {
+    if (epnum == 0u) {
+        if (s_ep0_data_sent) {
             s_ep0_data_sent = 0;
-            ep0_status_out_arm();
+            (void)HAL_PCD_EP_Receive(hpcd, 0x00u, 0, 0u);
         }
-    }
-    if (eps & 2u) {
-        uint32_t msk = DEV->DIEPMSK | ((DEV->DIEPEMPMSK & 2u) ? USB_OTG_DIEPINT_TXFE : 0u);
-        uint32_t f = INEP(1)->DIEPINT & msk;
-        if (f & USB_OTG_DIEPINT_XFRC) {
-            INEP(1)->DIEPINT = USB_OTG_DIEPINT_XFRC;
-            DEV->DIEPEMPMSK &= ~(1u << 1);
-            s_in_left = 0;
-            s_in_done = 1;
-        }
-        if (f & USB_OTG_DIEPINT_TXFE) ep1_fill();     /* TXFE is a status bit, not cleared by writing / TXFE 是状态位，不能通过写操作清除 */
+    } else if (epnum == (USB_EP_MSC_IN & 0x0Fu) && s_in_busy) {
+        s_in_busy = 0;
+        s_in_done = 1;
     }
 }
 
-/* USBRST: the computer reset the bus (after attach, and on errors). Back to
- * address 0, unconfigured, only EP0 ready for SETUP. RM0090 34.17.5
- * "Endpoint initialization on USB reset" (p. 1341): NAK all OUT endpoints,
- * unmask EP0 interrupts, arm EP0 for 3 SETUPs. Also resets the BOT state.
- * USBRST：电脑复位了总线（连接后以及出错时）。回到地址 0、
- * 未配置状态，只有 EP0 准备接收 SETUP。RM0090 34.17.5
- * "Endpoint initialization on USB reset"（p. 1341）：所有 OUT 端点回 NAK，
- * 解除 EP0 中断屏蔽，让 EP0 准备接收 3 个 SETUP。同时复位 BOT 状态。 */
-static void bus_reset(void)
+/* An OUT transfer is complete (DOEPINTx.XFRC): EP0 = the status stage (the
+ * HAL has re-armed EP0 for SETUPs already), EP1 = the buffer of
+ * usbd_out_start() is full or a short packet ended the transfer.
+ * 一次 OUT 传输完成（DOEPINTx.XFRC）：EP0 = 状态阶段（HAL 已经重新让 EP0
+ * 准备接收 SETUP），EP1 = usbd_out_start() 的缓冲区已满或短包结束了传输。 */
+void HAL_PCD_DataOutStageCallback(PCD_HandleTypeDef *hpcd, uint8_t epnum)
 {
-    DEV->DCTL &= ~USB_OTG_DCTL_RWUSIG;
-    flush_tx(0x10u);
-    for (uint32_t i = 0; i < N_EPS; i++) {
-        INEP(i)->DIEPINT = EPINT_ALL;
-        INEP(i)->DIEPCTL &= ~USB_OTG_DIEPCTL_STALL;
-        OUTEP(i)->DOEPINT = EPINT_ALL;
-        OUTEP(i)->DOEPCTL &= ~USB_OTG_DOEPCTL_STALL;
-        OUTEP(i)->DOEPCTL |= USB_OTG_DOEPCTL_SNAK;
+    (void)hpcd;
+    if (epnum == (USB_EP_MSC_OUT & 0x0Fu) && s_out_armed) {
+        s_out_armed = 0;
+        s_out_done = 1;
     }
+}
+
+/* Called by the HAL at "enumeration done" (GINTSTS.ENUMDNE), i.e. right
+ * after the computer's bus reset (after attach, and on errors). The HAL has
+ * already done the register part of RM0090 34.17.5 "Endpoint
+ * initialization on USB reset" (p. 1341) at USBRST: NAK on all OUT
+ * endpoints, EP0 interrupts unmasked, address 0, EP0 armed for 3 SETUPs;
+ * and at ENUMDNE: EP0 max packet 64, turnaround time for our HCLK. Here:
+ * EP0 opened as a 64-byte control endpoint in the HAL handle, EP1 closed,
+ * unconfigured, BOT state reset.
+ * 在“枚举完成”（GINTSTS.ENUMDNE）时由 HAL 调用，即电脑的总线复位刚结束时
+ * （连接后以及出错时）。HAL 已在 USBRST 时完成 RM0090 34.17.5
+ * "Endpoint initialization on USB reset"（p. 1341）的寄存器部分：所有 OUT 端点
+ * 回 NAK、解除 EP0 中断屏蔽、地址 0、EP0 准备接收 3 个 SETUP；并在 ENUMDNE 时
+ * 设置 EP0 最大包长 64 和适合我们 HCLK 的周转时间。这里：在 HAL 句柄中把 EP0
+ * 打开为 64 字节控制端点，关闭 EP1，回到未配置状态，复位 BOT 状态。 */
+void HAL_PCD_ResetCallback(PCD_HandleTypeDef *hpcd)
+{
+    (void)HAL_PCD_EP_Open(hpcd, 0x00u, USB_EP0_SIZE, EP_TYPE_CTRL);
+    (void)HAL_PCD_EP_Open(hpcd, 0x80u, USB_EP0_SIZE, EP_TYPE_CTRL);
     ep1_close();
-    DEV->DAINTMSK = (1u << 0) | (1u << 16);         /* EP0 IN + OUT */
-    DEV->DOEPMSK = USB_OTG_DOEPMSK_STUPM | USB_OTG_DOEPMSK_XFRCM;
-    DEV->DIEPMSK = USB_OTG_DIEPMSK_XFRCM;
-    DEV->DIEPEMPMSK = 0;
-    DEV->DCFG &= ~USB_OTG_DCFG_DAD;                 /* address 0 / 地址 0 */
-    ep0_setup_arm();
     s_std.config = 0;
     s_ep0_data_sent = 0;
     s_suspended = 0;
     msc_reset();
 }
 
-/* The one OTG_FS interrupt (vector OTG_FS_IRQn, priority 6). GINTSTS holds
- * the global flags (p. 1267); only unmasked ones are handled. The RX FIFO is
- * drained first so a SETUP is read before its STUP event is processed. Each
- * call is short (at most 16 FIFO entries, a few 64-byte copies), so it never
- * delays audio.
- * 唯一的 OTG_FS 中断（向量 OTG_FS_IRQn，优先级 6）。GINTSTS 保存
- * 全局标志（p. 1267）；只处理未被屏蔽的标志。先排空 RX FIFO，
- * 这样在处理 STUP 事件之前就已读取了对应的 SETUP。每次调用都很短
- * （最多 16 个 FIFO 条目、几次 64 字节拷贝），因此不会延误音频。 */
+/* USBSUSP: no bus activity for 3 ms (computer asleep); WKUINT: activity again.
+ * USBSUSP：总线 3 ms 无活动（电脑休眠）；WKUINT：总线重新活动。 */
+void HAL_PCD_SuspendCallback(PCD_HandleTypeDef *hpcd) { (void)hpcd; s_suspended = 1; }
+void HAL_PCD_ResumeCallback(PCD_HandleTypeDef *hpcd)  { (void)hpcd; s_suspended = 0; }
+
+/* Not used: SOF is not enabled (Init.Sof_enable = 0), and the core's VBUS
+ * sensing is off (Init.vbus_sensing_enable = 0: VBUS is read on a GPIO in
+ * usb_poll), so the HAL never raises connect / disconnect events. Defined
+ * here so that no other file can take these weak callbacks.
+ * 未使用：SOF 没有打开（Init.Sof_enable = 0），内核的 VBUS 检测也已关闭
+ * （Init.vbus_sensing_enable = 0：VBUS 在 usb_poll 中通过 GPIO 读取），因此
+ * HAL 从不产生连接 / 断开事件。在这里定义，使其他文件不会占用这些弱回调。 */
+void HAL_PCD_SOFCallback(PCD_HandleTypeDef *hpcd)        { (void)hpcd; }
+void HAL_PCD_ConnectCallback(PCD_HandleTypeDef *hpcd)    { (void)hpcd; }
+void HAL_PCD_DisconnectCallback(PCD_HandleTypeDef *hpcd) { (void)hpcd; }
+
+/* ------------------------------------------------------------ interrupt */
+/* ---- 中断 ---- */
+/* The one OTG_FS interrupt (vector OTG_FS_IRQn, priority 6), for both roles.
+ * GINTSTS.CMOD (USB_GetMode, stm32f4xx_ll_usb.c) says which role the core
+ * runs: device -> HAL_PCD_IRQHandler (this file), host ->
+ * HAL_HCD_IRQHandler (drv/usb_host.c's handle). The interrupt is enabled
+ * only while one of the two roles has its handle set up. Each call is short
+ * (one RX FIFO entry, a few 64-byte copies), so it never delays audio.
+ * 唯一的 OTG_FS 中断（向量 OTG_FS_IRQn，优先级 6），两个角色共用。
+ * GINTSTS.CMOD（USB_GetMode，stm32f4xx_ll_usb.c）指明内核当前运行的角色：
+ * 设备 -> HAL_PCD_IRQHandler（本文件），主机 -> HAL_HCD_IRQHandler
+ * （drv/usb_host.c 的句柄）。只有当两个角色之一已准备好其句柄时才使能该中断。
+ * 每次调用都很短（一个 RX FIFO 条目、几次 64 字节拷贝），因此不会延误音频。 */
 void OTG_FS_IRQHandler(void)
 {
-    uint32_t st = OTG->GINTSTS & OTG->GINTMSK;
-
-    if (st & USB_OTG_GINTSTS_RXFLVL) {
-        OTG->GINTMSK &= ~USB_OTG_GINTMSK_RXFLVLM;  /* RM0090: mask while popping / RM0090：弹出期间屏蔽 */
-        for (int i = 0; i < 16 && (OTG->GINTSTS & USB_OTG_GINTSTS_RXFLVL); i++) rx_fifo_level();
-        OTG->GINTMSK |= USB_OTG_GINTMSK_RXFLVLM;
-    }
-    if (st & USB_OTG_GINTSTS_OEPINT) out_ep_irq();
-    if (st & USB_OTG_GINTSTS_IEPINT) in_ep_irq();
-    if (st & USB_OTG_GINTSTS_USBRST) {
-        OTG->GINTSTS = USB_OTG_GINTSTS_USBRST;
-        bus_reset();
-    }
-    if (st & USB_OTG_GINTSTS_ENUMDNE) {
-        OTG->GINTSTS = USB_OTG_GINTSTS_ENUMDNE;
-        INEP(0)->DIEPCTL &= ~USB_OTG_DIEPCTL_MPSIZ; /* MPSIZ 0 = 64-byte EP0 / MPSIZ 0 = 64 字节的 EP0 */
-        DEV->DCTL |= USB_OTG_DCTL_CGINAK;
-    }
-    if (st & USB_OTG_GINTSTS_USBSUSP) {
-        OTG->GINTSTS = USB_OTG_GINTSTS_USBSUSP;
-        s_suspended = 1;
-    }
-    if (st & USB_OTG_GINTSTS_WKUINT) {
-        OTG->GINTSTS = USB_OTG_GINTSTS_WKUINT;
-        s_suspended = 0;
-    }
+    if (USB_GetMode(USB_OTG_FS) == USB_OTG_MODE_HOST) HAL_HCD_IRQHandler(&usb_core.hcd);
+    else HAL_PCD_IRQHandler(&usb_core.pcd);
 }
 
 /* ------------------------------------------------------------ power up/down */
 /* ---- 上电/断电 ---- */
-/* Stage 1: clock, pins, core reset, force device mode. The core needs 25 ms
- * after FDMOD before it may be programmed (RM0090 OTG_FS_GUSBCFG, p. 1263),
- * so the rest runs from usb_poll() later instead of blocking the audio loop.
- * Order follows RM0090 34.17.1 "Core initialization" (p. 1323).
- * TRDT = 6: USB turnaround time for an AHB clock >= 32 MHz (table 204, p. 1264;
- * ours is 168 MHz).
- * 第 1 阶段：时钟、引脚、内核复位、强制设备模式。设置 FDMOD 后内核需要
- * 25 ms 才能被配置（RM0090 OTG_FS_GUSBCFG，p. 1263），因此其余步骤
- * 稍后由 usb_poll() 执行，而不是阻塞音频循环。
- * 顺序遵循 RM0090 34.17.1 "Core initialization"（p. 1323）。
- * TRDT = 6：AHB 时钟 >= 32 MHz 时的 USB 周转时间（table 204，p. 1264；
- * 我们的是 168 MHz）。 */
+/* Stage 1: clock, peripheral reset, pins, device mode forced. The core needs
+ * 25 ms after FDMOD before the mode takes effect (RM0090 OTG_FS_GUSBCFG,
+ * p. 1263). HAL_PCD_Init forces the mode again and busy-waits until
+ * GINTSTS.CMOD shows it (USB_SetCurrentMode, bounded by
+ * HAL_USB_CURRENT_MODE_MAX_DELAY_MS). Setting PHYSEL + FDMOD here, 30 ms
+ * before HAL_PCD_Init (from usb_poll), means that wait ends at once instead
+ * of blocking the audio loop for 25 ms. There is no HAL call that only
+ * selects the mode without waiting, hence the direct GUSBCFG write.
+ * 第 1 阶段：时钟、外设复位、引脚、强制设备模式。设置 FDMOD 后内核需要
+ * 25 ms 模式才生效（RM0090 OTG_FS_GUSBCFG，p. 1263）。HAL_PCD_Init 会再次
+ * 强制该模式，并忙等直到 GINTSTS.CMOD 显示该模式（USB_SetCurrentMode，最长
+ * HAL_USB_CURRENT_MODE_MAX_DELAY_MS）。在这里提前 30 ms 设置 PHYSEL + FDMOD
+ * （HAL_PCD_Init 稍后由 usb_poll 调用），那次等待就会立即结束，而不是让音频
+ * 循环阻塞 25 ms。HAL 没有只选择模式而不等待的函数，所以直接写 GUSBCFG。 */
 static void core_start(void)
 {
-    RCC->AHB2ENR |= RCC_AHB2ENR_OTGFSEN;
-    (void)RCC->AHB2ENR;
-    RCC->AHB2RSTR |= RCC_AHB2RSTR_OTGFSRST;         /* whole peripheral back to reset state / 整个外设回到复位状态 */
-    RCC->AHB2RSTR &= ~RCC_AHB2RSTR_OTGFSRST;
-    gpio_af(PIN_USB_DM, 10u, GPIO_SPEED_HIGH);
-    gpio_af(PIN_USB_DP, 10u, GPIO_SPEED_HIGH);
-
-    OTG->GAHBCFG &= ~USB_OTG_GAHBCFG_GINT;
-    OTG->GUSBCFG |= USB_OTG_GUSBCFG_PHYSEL;         /* embedded full-speed PHY / 内置全速 PHY */
-    if (wait_set(&OTG->GRSTCTL, USB_OTG_GRSTCTL_AHBIDL) == 0) {
-        OTG->GRSTCTL |= USB_OTG_GRSTCTL_CSRST;      /* core soft reset / 内核软复位 */
-        (void)wait_clear(&OTG->GRSTCTL, USB_OTG_GRSTCTL_CSRST);
-    }
-    DEV->DCTL |= USB_OTG_DCTL_SDIS;                 /* pull-up stays off until core_init() is done / core_init() 完成前上拉保持关闭 */
-    /* transceiver on; VBUS sensing off (we read VBUS on a GPIO, PA9 stays free) */
-    /* 打开收发器；关闭 VBUS 检测（我们通过 GPIO 读取 VBUS，PA9 保持空闲） */
-    OTG->GCCFG = USB_OTG_GCCFG_PWRDWN | USB_OTG_GCCFG_NOVBUSSENS;
-    /* device mode; turnaround time 6 for an AHB clock >= 32 MHz (ST reference value) */
-    /* 设备模式；AHB 时钟 >= 32 MHz 时周转时间为 6（ST 参考值） */
-    OTG->GUSBCFG = (OTG->GUSBCFG & ~(USB_OTG_GUSBCFG_FHMOD | USB_OTG_GUSBCFG_TRDT)) |
-                   USB_OTG_GUSBCFG_FDMOD | (6u << USB_OTG_GUSBCFG_TRDT_Pos);
+    __HAL_RCC_USB_OTG_FS_CLK_ENABLE();
+    __HAL_RCC_USB_OTG_FS_FORCE_RESET();             /* whole peripheral back to reset state / 整个外设回到复位状态 */
+    __HAL_RCC_USB_OTG_FS_RELEASE_RESET();
+    usb_pins(1);
+    USB_OTG_FS->GUSBCFG = (USB_OTG_FS->GUSBCFG & ~USB_OTG_GUSBCFG_FHMOD) |
+                          USB_OTG_GUSBCFG_PHYSEL | USB_OTG_GUSBCFG_FDMOD;   /* embedded FS PHY, device / 内置全速 PHY，设备模式 */
     s_t_mode = millis();
     s_phase = PH_MODE_WAIT;
 }
 
-/* Stage 2: device registers, FIFOs, interrupts, then the D+ pull-up.
- * RM0090 34.17.3 "Device initialization" (p. 1324): DCFG speed, interrupt
- * masks; FIFO sizes per 34.13.1 (p. 1249). Clearing DCTL.SDIS (p. 1291) is
- * last: it switches on the internal 1.5 k pull-up on D+, which is how a
- * full-speed device tells the computer "I am here" (USB 2.0 7.1.7.3).
- * 第 2 阶段：设备寄存器、FIFO、中断，最后是 D+ 上拉。
- * RM0090 34.17.3 "Device initialization"（p. 1324）：DCFG 速度、中断屏蔽；
- * FIFO 大小按 34.13.1（p. 1249）。最后清除 DCTL.SDIS（p. 1291）：
- * 它打开 D+ 上的内部 1.5 k 上拉，全速设备就是靠这个告诉电脑
- * “我在这里”（USB 2.0 7.1.7.3）。 */
+/* Stage 2: HAL_PCD_Init (RM0090 34.17.1 core init p. 1323, 34.17.3 device
+ * init p. 1324: core soft reset, transceiver on, full speed, all endpoints
+ * disabled, interrupt masks, D+ pull-up still off), FIFO sizes per 34.13.1
+ * (p. 1249), interrupt, then HAL_PCD_Start: global interrupt on and
+ * DCTL.SDIS cleared (p. 1291), which switches on the internal 1.5 k pull-up
+ * on D+: that is how a full-speed device tells the computer "I am here"
+ * (USB 2.0 7.1.7.3).
+ * VBUS sensing of the core stays off (vbus_sensing_enable = 0 ->
+ * GCCFG.NOVBUSSENS, as before): VBUS is read on a GPIO (PA8 PCB through a
+ * divider, PA9 Discovery), see usb_poll. Turnaround time (TRDT = 6 for an
+ * AHB clock >= 32 MHz, table 204, p. 1264) is set by the HAL at ENUMDNE.
+ * 第 2 阶段：HAL_PCD_Init（RM0090 34.17.1 内核初始化 p. 1323，34.17.3 设备
+ * 初始化 p. 1324：内核软复位、打开收发器、全速、禁用所有端点、中断屏蔽，
+ * D+ 上拉仍关闭），按 34.13.1（p. 1249）设置 FIFO 大小，配置中断，然后
+ * HAL_PCD_Start：打开全局中断并清除 DCTL.SDIS（p. 1291），这会打开 D+ 上的
+ * 内部 1.5 k 上拉：全速设备就是靠这个告诉电脑“我在这里”（USB 2.0 7.1.7.3）。
+ * 内核的 VBUS 检测保持关闭（vbus_sensing_enable = 0 -> GCCFG.NOVBUSSENS，
+ * 与以前相同）：VBUS 通过 GPIO 读取（PCB 上经分压器接 PA8，Discovery 上为
+ * PA9），见 usb_poll。周转时间（AHB 时钟 >= 32 MHz 时 TRDT = 6，table 204，
+ * p. 1264）由 HAL 在 ENUMDNE 时设置。 */
 static void core_init(void)
 {
-    PCGCCTL = 0;                                    /* PHY clock running / PHY 时钟运行 */
-    DEV->DCTL |= USB_OTG_DCTL_SDIS;                 /* stay invisible while we set up / 配置期间对电脑保持不可见 */
-    DEV->DCFG = (DEV->DCFG & ~(USB_OTG_DCFG_DSPD | USB_OTG_DCFG_DAD | USB_OTG_DCFG_PFIVL)) | USB_OTG_DCFG_DSPD;   /* 3 = full speed / 3 = 全速 */
+    memset(&usb_core, 0, sizeof usb_core);          /* State = HAL_PCD_STATE_RESET, nothing left from the host role / State = HAL_PCD_STATE_RESET，不留主机角色的任何内容 */
+    s_pcd.Instance = USB_OTG_FS;
+    s_pcd.Init.dev_endpoints = N_EPS;
+    s_pcd.Init.speed = PCD_SPEED_FULL;
+    s_pcd.Init.dma_enable = 0;
+    s_pcd.Init.phy_itface = PCD_PHY_EMBEDDED;
+    s_pcd.Init.Sof_enable = 0;
+    s_pcd.Init.low_power_enable = 0;
+    s_pcd.Init.lpm_enable = 0;
+    s_pcd.Init.battery_charging_enable = 0;         /* 0: USB_CoreInit switches the transceiver on / 0：USB_CoreInit 打开收发器 */
+    s_pcd.Init.vbus_sensing_enable = 0;
+    s_pcd.Init.use_dedicated_ep1 = 0;
+    if (HAL_PCD_Init(&s_pcd) != HAL_OK) LOGE("usb", "HAL_PCD_Init failed");   /* core stuck (clock?) / 内核卡住（时钟？） */
 
-    OTG->GRXFSIZ = RX_WORDS;
-    OTG->DIEPTXF0_HNPTXFSIZ = (EP0_WORDS << 16) | RX_WORDS;
-    OTG->DIEPTXF[0] = (EP1_WORDS << 16) | (RX_WORDS + EP0_WORDS);   /* DIEPTXF1 = EP1's FIFO / DIEPTXF1 = EP1 的 FIFO */
-    flush_tx(0x10u);
-    flush_rx();
-
-    DEV->DIEPMSK = 0;
-    DEV->DOEPMSK = 0;
-    DEV->DAINTMSK = 0;
-    DEV->DIEPEMPMSK = 0;
-    for (uint32_t i = 0; i < N_EPS; i++) {
-        INEP(i)->DIEPCTL = (INEP(i)->DIEPCTL & USB_OTG_DIEPCTL_EPENA) ? USB_OTG_DIEPCTL_EPDIS | USB_OTG_DIEPCTL_SNAK : 0u;
-        INEP(i)->DIEPTSIZ = 0;
-        INEP(i)->DIEPINT = EPINT_ALL;
-        OUTEP(i)->DOEPCTL = (OUTEP(i)->DOEPCTL & USB_OTG_DOEPCTL_EPENA) ? USB_OTG_DOEPCTL_EPDIS | USB_OTG_DOEPCTL_SNAK : 0u;
-        OUTEP(i)->DOEPTSIZ = 0;
-        OUTEP(i)->DOEPINT = EPINT_ALL;
-    }
+    (void)HAL_PCDEx_SetRxFiFo(&s_pcd, RX_WORDS);
+    (void)HAL_PCDEx_SetTxFiFo(&s_pcd, 0, EP0_WORDS);
+    (void)HAL_PCDEx_SetTxFiFo(&s_pcd, 1, EP1_WORDS);  /* DIEPTXF1 = EP1's FIFO, after RX and EP0 / DIEPTXF1 = EP1 的 FIFO，位于 RX 和 EP0 之后 */
+    (void)HAL_PCD_EP_Flush(&s_pcd, 0x80u);           /* FIFOs empty after the new split / 重新划分后清空 FIFO */
+    (void)HAL_PCD_EP_Flush(&s_pcd, USB_EP_MSC_IN);
+    (void)HAL_PCD_EP_Flush(&s_pcd, 0x00u);
 
     s_std.config = 0;
     ep1_reset_sw();
     s_ep0_data_sent = 0;
     s_suspended = 0;
 
-    OTG->GINTSTS = 0xBFFFFFFFu;                     /* clear everything pending / 清除所有挂起标志 */
-    OTG->GINTMSK = USB_OTG_GINTMSK_USBRST | USB_OTG_GINTMSK_ENUMDNEM | USB_OTG_GINTMSK_RXFLVLM |
-                   USB_OTG_GINTMSK_IEPINT | USB_OTG_GINTMSK_OEPINT | USB_OTG_GINTMSK_USBSUSPM | USB_OTG_GINTMSK_WUIM;
-    OTG->GAHBCFG |= USB_OTG_GAHBCFG_GINT;           /* TXFELVL = 0: TXFE when half empty / TXFELVL = 0：半空时触发 TXFE */
-    NVIC_SetPriority(OTG_FS_IRQn, IRQ_PRIO);
-    NVIC_EnableIRQ(OTG_FS_IRQn);
-
-    DEV->DCTL &= ~USB_OTG_DCTL_SDIS;                /* D+ pull-up on: the computer sees us / 打开 D+ 上拉：电脑能看到我们了 */
+    HAL_NVIC_SetPriority(OTG_FS_IRQn, IRQ_PRIO, 0);
+    HAL_NVIC_ClearPendingIRQ(OTG_FS_IRQn);          /* nothing left over from the other role / 不留另一角色遗留的中断 */
     s_phase = PH_ON;
+    HAL_NVIC_EnableIRQ(OTG_FS_IRQn);
+    (void)HAL_PCD_Start(&s_pcd);                     /* D+ pull-up on: the computer sees us / 打开 D+ 上拉：电脑能看到我们了 */
     LOGI("usb", "connected (pull-up on)");
 }
 
+/* Everything off. usb_enable(0) ("charge only") ends here too: with the
+ * pull-up off the computer sees no device, only the 5 V is used.
+ * HAL_PCD_Stop: global interrupt off, DCTL.SDIS = 1 (pull-up off), TX FIFOs
+ * flushed. Then the RCC reset puts every OTG register back to its reset
+ * value, which also powers the transceiver down (GCCFG.PWRDWN = 0; the HAL
+ * has no separate call for that), and the clock goes off.
+ * 全部关闭。usb_enable(0)（“仅充电”）也走到这里：上拉关闭后电脑看不到设备，
+ * 只使用 5 V。HAL_PCD_Stop：关闭全局中断，DCTL.SDIS = 1（关闭上拉），刷新
+ * TX FIFO。随后 RCC 复位把所有 OTG 寄存器恢复为复位值，这也会关闭收发器
+ * （GCCFG.PWRDWN = 0；HAL 没有单独的函数做这件事），最后关闭时钟。 */
 static void core_stop(void)
 {
     if (s_phase == PH_OFF) return;
-    NVIC_DisableIRQ(OTG_FS_IRQn);
-    DEV->DCTL |= USB_OTG_DCTL_SDIS;                 /* pull-up off: the drive vanishes / 关闭上拉：U盘从电脑上消失 */
-    OTG->GAHBCFG &= ~USB_OTG_GAHBCFG_GINT;
-    OTG->GCCFG = 0;                                 /* transceiver off / 关闭收发器 */
-    RCC->AHB2ENR &= ~RCC_AHB2ENR_OTGFSEN;
-    gpio_in(PIN_USB_DM, 0);
-    gpio_in(PIN_USB_DP, 0);
+    HAL_NVIC_DisableIRQ(OTG_FS_IRQn);
+    if (s_phase == PH_ON) (void)HAL_PCD_Stop(&s_pcd);   /* pull-up off: the drive vanishes / 关闭上拉：U盘从电脑上消失 */
+    __HAL_RCC_USB_OTG_FS_FORCE_RESET();
+    __HAL_RCC_USB_OTG_FS_RELEASE_RESET();
+    __HAL_RCC_USB_OTG_FS_CLK_DISABLE();
+    usb_pins(0);
     s_std.config = 0;
     ep1_reset_sw();
     s_suspended = 0;
@@ -884,25 +718,30 @@ static void core_stop(void)
 
 /* ------------------------------------------------------------ public */
 /* ---- 公共接口 ---- */
-/* Once at start-up: serial number from the chip's 96-bit unique ID (at
- * 0x1FFF7A10; BOT 4.1.1 wants at least 12 hex digits, we give 24), pins as
- * inputs. The core itself stays off until a cable appears (usb_poll).
- * 启动时调用一次：用芯片的 96 位唯一 ID（位于 0x1FFF7A10；BOT 4.1.1
- * 要求至少 12 位十六进制数字，我们给出 24 位）生成序列号，引脚设为
- * 输入。内核本身保持关闭，直到检测到线缆插入（usb_poll）。 */
+/* Once at start-up: serial number from the chip's 96-bit unique ID
+ * (HAL_GetUIDw0/1/2, at 0x1FFF7A10; BOT 4.1.1 wants at least 12 hex digits,
+ * we give 24), pins as inputs. The core itself stays off until a cable
+ * appears (usb_poll).
+ * 启动时调用一次：用芯片的 96 位唯一 ID（HAL_GetUIDw0/1/2，位于
+ * 0x1FFF7A10；BOT 4.1.1 要求至少 12 位十六进制数字，我们给出 24 位）生成
+ * 序列号，引脚设为输入。内核本身保持关闭，直到检测到线缆插入（usb_poll）。 */
 void usb_init(void)
 {
     char sn[25];
     static const char hex[] = "0123456789ABCDEF";
-    const uint32_t *uid = (const uint32_t *)UID_BASE;   /* 96-bit unique ID: our serial number / 96 位唯一 ID：作为我们的序列号 */
+    const uint32_t uid[3] = { HAL_GetUIDw0(), HAL_GetUIDw1(), HAL_GetUIDw2() };
     for (int w = 0; w < 3; w++)
         for (int i = 0; i < 8; i++) sn[w * 8 + i] = hex[(uid[w] >> (28 - 4 * i)) & 0xFu];
     sn[24] = 0;
     usb_std_init(sn);
 
-    gpio_in(PIN_USB_VBUS, USB_VBUS_PULL);           /* board.h: pull-down on DISC1, none on the PCB divider / board.h：DISC1 上用下拉，PCB 分压电路上不用 */
-    gpio_in(PIN_USB_DM, 0);
-    gpio_in(PIN_USB_DP, 0);
+    GPIO_InitTypeDef g = {0};
+    g.Pin = AB_GPIO_MASK(PIN_USB_VBUS);
+    g.Mode = GPIO_MODE_INPUT;
+    g.Pull = USB_VBUS_PULL;                         /* board.h: pull-down on DISC1, none on the PCB divider / board.h：DISC1 上用下拉，PCB 分压电路上不用 */
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(AB_GPIO_PORT(PIN_USB_VBUS), &g);
+    usb_pins(0);
 }
 
 void usb_enable(int on) { s_enabled = (uint8_t)(on != 0); }
@@ -931,7 +770,7 @@ void usb_poll(void)
     /* VBUS debounce: 50 ms stable (a cable bounces while it slides in) */
     /* VBUS 消抖：稳定 50 ms（线缆插入过程中会抖动） */
     uint32_t now = millis();
-    uint8_t raw = (uint8_t)gpio_read(PIN_USB_VBUS);
+    uint8_t raw = (uint8_t)(HAL_GPIO_ReadPin(AB_GPIO_PORT(PIN_USB_VBUS), AB_GPIO_MASK(PIN_USB_VBUS)) == GPIO_PIN_SET);
     if (raw != s_vbus_raw) { s_vbus_raw = raw; s_vbus_t = now; }
     else if (raw != s_vbus && now - s_vbus_t >= 50u) s_vbus = raw;
 

@@ -109,14 +109,61 @@ This works without any language model, so it runs offline on the MCU and
 works in any language. It finds "this part sounds different" (wrong word,
 mispronunciation, skipped or extra word). It does not recognise words.
 
-## D6. Register-level drivers, no STM32Cube HAL
+## D6. Drivers on the STM32Cube HAL
 
-The drivers are written directly against CMSIS registers, using the CMSIS
-headers that come with Keil's STM32F4xx Device Family Pack. Why:
-* No code generator, no 150 MB Cube package to download. It builds offline
-  as soon as the Keil pack is installed.
-* Every driver is short and readable, with the reference-manual section
-  cited.
+*Decision:* the drivers in `drv/` and `sys/` use ST's **STM32Cube HAL**
+(stm32f4xx-hal-driver **v1.8.6**). They were first written register-level
+against CMSIS and later converted on request. Every
+driver kept its public API. Only the HAL
+driver component is vendored, unchanged, in
+`firmware/stm32/third_party/stm32f4xx_hal_driver/` (about 3.8 MB, BSD-3-Clause,
+from github.com/STMicroelectronics/stm32f4xx-hal-driver tag v1.8.6). It is the
+version that STM32CubeF4 v1.29.0 pairs with the CMSIS device headers v2.6.12
+already in `third_party/cmsis` (ST wants CMSIS core, device and HAL as a
+matching set). No code generator (CubeMX) is used: the configuration is the
+hand-written `firmware/stm32/src/board/stm32f4xx_hal_conf.h`.
+
+*Why:*
+* The HAL is maintained and tested by ST, and widely known: a reader who has
+  used any STM32 project recognises `HAL_I2C_Mem_Write()` faster than a
+  sequence of register writes.
+* Code is easier to move to another STM32 family.
+* The old reason against it ("no 150 MB Cube package to download") no longer
+  applies: only the 3.8 MB driver folder is in the repository, so the
+  project still builds offline.
+
+*Price:*
+* About **+31 KB flash** and about **2.6 KB RAM** for the HAL handles
+  (sizes: [testing.md, compile check](testing.md#2-arm-compile-check-teststarget)).
+  The Discovery board (F407) has only about 1.4 KB of SRAM left; to make room,
+  the console `config` command now prints line by line from a 160-byte stack
+  buffer instead of a static 1800-byte buffer.
+* A few behaviour differences:
+  * `clock_set_audio_rate()` returns -1 if the audio PLL does not lock within
+    the HAL's 2 ms timeout (before: it waited forever).
+  * I2C: a stuck bus takes up to 25 ms (the HAL's fixed busy-flag wait) to
+    return -1, before about 2 ms.
+  * SD card: one HAL call per 512-byte block; estimated (not measured)
+    ~330 µs per sector read instead of ~250 µs, still far below the 2.9 ms
+    that one sector of 44.1 kHz stereo lasts. SPI calls now have timeouts.
+  * I2S full duplex: the HAL reports half/full only from the RX DMA stream, so
+    the TX refill moved into the RX callback and the priorities were swapped
+    (RX streams 1, TX streams 2).
+  * USB host mode is now interrupt-driven (OTG interrupt at priority 6),
+    because HAL_HCD works only through its interrupt handler; before, it was
+    polled with the interrupt off ([usb_keyboard.md](usb_keyboard.md)).
+  * Bluetooth UART: the HAL stops the RX DMA after a receive error; the driver
+    restarts it from `bt_poll()`. On the Discovery board (no RTS/CTS) bytes
+    the module sends in that short gap can be lost.
+* Registers are still written directly where the HAL has no function, or
+  only a blocking one, each with a comment why: SCB fault registers
+  (`main.c`), FPU enable `SCB->CPACR` (`clock.c`), the DWT cycle counter
+  (`systime.c`, `debug.c`), one RCC BDCR bit read (`rtc.c`), a few OTG core
+  steps (`usb_otg.c`, `usb_host.c`: forcing the mode without a 25 ms busy
+  wait, the non-blocking port reset, channel kill), a safety net for the I2S
+  prescaler (`i2s_audio.c`) and one stale-byte read of I2C DR (`i2c.c`).
+* Not tested on hardware yet, like the register-level version. See the
+  bring-up checklist in [testing.md](testing.md).
 
 ## D7. SD card over SPI, not SDIO
 
@@ -168,7 +215,7 @@ segment times it would need.
 
 *Decision:* the USB-C data lines go to the STM32's own full-speed USB
 (OTG_FS). The device is a standard USB mass-storage device (Bulk-Only
-Transport + SCSI), written register-level like the other drivers. While a
+Transport + SCSI), on the HAL's PCD driver like the other drivers (D6). While a
 computer uses the card, the device's own file system is unmounted.
 
 *Why:* mass storage needs no driver or app on Windows, macOS or Linux, and
@@ -179,7 +226,8 @@ corrupt it. MTP would allow sharing, but needs a much larger stack. Bluetooth
 file transfer would be 20-50 times slower.
 
 *Price:* no playback while the computer has the card (volume, speed and
-timers still work); ~12 KB flash and 2.3 KB SRAM; full speed over SPI gives
+timers still work); ~12 KB flash and 2.3 KB SRAM (measured with the earlier
+register-level driver; the HAL adds to it, D6); full speed over SPI gives
 roughly 0.5-0.9 MB/s, slower than a card reader (estimate, not yet measured).
 
 ## D12. STM32F429VIT6 on the PCB, STM32F407 kept for the Discovery prototype

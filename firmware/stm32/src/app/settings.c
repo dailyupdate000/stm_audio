@@ -325,6 +325,17 @@ void settings_autosave(void)
  * 帮助文字）。剩余空间少于 64 字节时停止；更长的行（last_file）仍可能被
  * snprintf 截断。返回 n；如果最后一行被截断，n 会大于实际长度（snprintf
  * 返回的是未截断的长度）；控制台对缓冲区使用 strlen()，所以这在那里无影响。 */
+int settings_print_line(unsigned i, char *out, uint32_t cap)
+{
+    if (i >= sizeof k_keys / sizeof k_keys[0] || cap == 0) return -1;
+    const cfg_key_t *k = &k_keys[i];
+    int n = (k->type == T_STR)
+          ? snprintf(out, cap, "%s = %s\r\n", k->name, (const char *)&g_set + k->off)
+          : snprintf(out, cap, "%s = %ld\r\n", k->name, get_value(k));
+    if (n < 0) { out[0] = 0; return 0; }
+    return (n < (int)cap) ? n : (int)cap - 1;     /* cut lines: the stored length / 被截断的行：返回实际存入的长度 */
+}
+
 int settings_print(char *out, uint32_t cap)
 {
     uint32_t n = 0;

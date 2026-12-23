@@ -4,6 +4,9 @@
  * usb_otg.h —— STM32F4（F429 PCB / F407 Discovery）的 USB OTG_FS 外设，工作在设备模式，
  * 作为 U盘（大容量存储，drv/usb_msc.c）用于从电脑拷贝音频。
  *
+ * Built on the STM32Cube HAL PCD driver (stm32f4xx_hal_pcd.c).
+ * 基于 STM32Cube HAL 的 PCD 驱动（stm32f4xx_hal_pcd.c）。
+ *
  * Pins: PA11 = D-, PA12 = D+ (AF10), 48 MHz USB clock from PLLQ (clock.c).
  * VBUS (5 V from the cable) is read on a plain GPIO through a divider
  * (PCB: PA8, Discovery: PA9) instead of the peripheral's own VBUS sensing,
@@ -44,5 +47,29 @@ int  usb_vbus(void);            /* cable with 5 V present (debounced) / 有 5 V 
 int  usb_connected(void);       /* peripheral running, pull-up on / 外设运行中，上拉已打开 */
 int  usb_configured(void);      /* a computer has set us up: the USB drive is in use / 电脑已完成配置：U盘正在使用 */
 int  usb_suspended(void);       /* computer asleep / port suspended / 电脑休眠 / 端口挂起 */
+
+#if !defined(HOST_BUILD)
+#include "stm32f4xx_hal.h"
+/* ---- for drv/usb_host.c only, not an app API ----
+ * The OTG_FS core runs either as a device (HAL_PCD, usb_otg.c) or as a host
+ * (HAL_HCD, usb_host.c), never both at once (usb_port.c switches). So the
+ * two HAL handles (1256 + 1124 bytes) share one union, defined in usb_otg.c
+ * and placed in CCM: the OTG_FS core of the F4 has no DMA, only the CPU
+ * touches the handles. Whoever starts a role clears the union first.
+ * OTG_FS_IRQHandler (usb_otg.c) passes the interrupt to HAL_PCD_IRQHandler
+ * or HAL_HCD_IRQHandler, by the core's current mode.
+ * ---- 仅供 drv/usb_host.c 使用，不是应用 API ----
+ * OTG_FS 内核要么作为设备运行（HAL_PCD，usb_otg.c），要么作为主机运行
+ * （HAL_HCD，usb_host.c），两者从不同时运行（由 usb_port.c 切换）。因此两个
+ * HAL 句柄（1256 + 1124 字节）共用一个 union，定义在 usb_otg.c 中并放在 CCM：
+ * F4 的 OTG_FS 内核没有 DMA，只有 CPU 访问这些句柄。启动某个角色的一方先把
+ * union 清零。OTG_FS_IRQHandler（usb_otg.c）按内核当前模式把中断交给
+ * HAL_PCD_IRQHandler 或 HAL_HCD_IRQHandler。 */
+typedef union {
+    PCD_HandleTypeDef pcd;      /* device role / 设备角色 */
+    HCD_HandleTypeDef hcd;      /* host role / 主机角色 */
+} usb_core_t;
+extern usb_core_t usb_core;
+#endif
 
 #endif

@@ -35,13 +35,18 @@
  *   clock_set_audio_rate() - i2s_audio driver when the route/sample rate
  *                            changes. Both I2S2 (codec) and I2S3 (Bluetooth)
  *                            share PLLI2S, so they always run at one rate.
- * Main-loop context only; the busy-waits below take microseconds.
+ * Main-loop context only, interrupts enabled: the HAL waits below take
+ * microseconds and their timeouts count HAL_GetTick() (SysTick). After STOP
+ * SysTick runs from the 16 MHz HSI with the 168 MHz reload, so until the
+ * switch a HAL "ms" lasts about 10.5 ms; that only lengthens the timeouts.
  * 调用者：
  *   clock_init()：启动时由 board_init() 调用，每次从 STOP 模式唤醒后再次调用
  *   （STOP 模式会关闭 PLL，使内核运行在 HSI 上）。
  *   clock_set_audio_rate()：输出路由/采样率改变时由 i2s_audio 驱动调用。I2S2（codec）
  *   和 I2S3（蓝牙）共用 PLLI2S，因此二者始终运行在同一采样率。
- * 仅限主循环上下文调用；下面的忙等待耗时为微秒级。
+ * 仅限主循环上下文、且中断开启时调用：下面的 HAL 等待耗时为微秒级，其超时由
+ * HAL_GetTick()（SysTick）计时。STOP 之后 SysTick 以 168 MHz 的重装载值运行在
+ * 16 MHz HSI 上，因此在切换之前 HAL 的 "1 ms" 约为 10.5 ms；这只会让超时变长。
  *
  * Why 168 MHz and not 180 MHz on the STM32F429: USB needs exactly 48 MHz
  * from the same VCO (VCO / Q). 336 MHz / 7 = 48 MHz works; at 180 MHz the VCO
@@ -65,69 +70,86 @@
 
 /*
  * Switch SYSCLK from the 16 MHz HSI (reset default) to the 168 MHz PLL fed
- * by the 8 MHz HSE crystal. Order matters:
- *   1. HSE on, 2. voltage scale 1, 3. bus prescalers, 4. PLL on,
- *   5. flash wait states BEFORE the switch (else the core reads flash too
- *      fast and crashes), 6. switch SYSCLK to PLL.
- * Blocks forever if the crystal does not start (no timeout).
- * 把 SYSCLK 从 16 MHz HSI（复位默认值）切换到由 8 MHz HSE 晶振驱动的 168 MHz PLL。
- * 顺序很重要：
- *   1. 打开 HSE，2. 电压等级 1，3. 总线预分频器，4. 打开 PLL，
- *   5. 在切换"之前"设置闪存等待周期（否则内核读闪存过快会崩溃），
- *   6. 把 SYSCLK 切换到 PLL。
- * 如果晶振不起振则永久阻塞（没有超时）。
+ * by the 8 MHz HSE crystal, with the HAL (stm32f4xx_hal_rcc.c):
+ *   1. power clock on + voltage scale 1 (__HAL_PWR_VOLTAGESCALING_CONFIG),
+ *   2. HAL_RCC_OscConfig: HSE on, then main PLL configured and locked,
+ *   3. HAL_RCC_ClockConfig: flash wait states raised BEFORE the switch (else
+ *      the core reads flash too fast and crashes), AHB/APB prescalers, switch
+ *      SYSCLK to PLL; it also updates SystemCoreClock and calls
+ *      HAL_InitTick(uwTickPrio), so SysTick stays 1 kHz at its priority (6).
+ * Prefetch + instruction/data caches are switched on by HAL_Init()
+ * (PREFETCH_ENABLE etc. in stm32f4xx_hal_conf.h); FLASH_ACR keeps them in STOP.
+ * The HAL waits with timeouts (HSE 100 ms, PLL 2 ms, switch 5 s) based on
+ * HAL_GetTick(). This function retries each step until it succeeds, so like
+ * before it blocks forever if the crystal does not start.
+ * 用 HAL（stm32f4xx_hal_rcc.c）把 SYSCLK 从 16 MHz HSI（复位默认值）切换到由
+ * 8 MHz HSE 晶振驱动的 168 MHz PLL：
+ *   1. 打开电源接口时钟 + 电压等级 1（__HAL_PWR_VOLTAGESCALING_CONFIG），
+ *   2. HAL_RCC_OscConfig：打开 HSE，然后配置主 PLL 并等待锁定，
+ *   3. HAL_RCC_ClockConfig：在切换"之前"提高闪存等待周期（否则内核读闪存过快会
+ *      崩溃），设置 AHB/APB 预分频器，把 SYSCLK 切换到 PLL；它还会更新
+ *      SystemCoreClock 并调用 HAL_InitTick(uwTickPrio)，使 SysTick 保持 1 kHz 和
+ *      原有优先级（6）。
+ * 预取 + 指令/数据缓存由 HAL_Init() 打开（stm32f4xx_hal_conf.h 中的
+ * PREFETCH_ENABLE 等）；FLASH_ACR 在 STOP 模式下保持不变。
+ * HAL 基于 HAL_GetTick() 带超时等待（HSE 100 ms、PLL 2 ms、切换 5 s）。本函数对每一步
+ * 都重试直到成功，因此与以前一样：如果晶振不起振则永久阻塞。
  */
 void clock_init(void)
 {
-    /* FPU full access (CP10/CP11) before any float code runs
-     * 在任何浮点代码运行之前开放 FPU 的完全访问权限（CP10/CP11） */
+    /* FPU full access (CP10/CP11) before any float code runs. No HAL API for
+     * SCB->CPACR, so the register is written directly.
+     * 在任何浮点代码运行之前开放 FPU 的完全访问权限（CP10/CP11）。HAL 没有
+     * SCB->CPACR 的接口，因此直接写寄存器。 */
     SCB->CPACR |= (0xFu << 20);                     /* CPACR bits 23:20 = 0b1111 */
 
-    RCC->CR |= RCC_CR_HSEON;
-    while (!(RCC->CR & RCC_CR_HSERDY)) { }
-
-    RCC->APB1ENR |= RCC_APB1ENR_PWREN;
     /* Scale 1 for 168 MHz. PWR_CR_VOS is one bit (14) on the F407 and two bits
-     * (15:14 = 0b11) on the F429; the CMSIS header of each chip defines the
-     * right mask, so this one line is correct for both.
+     * (15:14 = 0b11) on the F429; PWR_REGULATOR_VOLTAGE_SCALE1 has the right
+     * value for each chip (stm32f4xx_hal_pwr_ex.h).
      * 168 MHz 需要电压等级 1。PWR_CR_VOS 在 F407 上是一位（14），在 F429 上是两位
-     * （15:14 = 0b11）；各芯片的 CMSIS 头文件定义了正确的掩码，所以这一行对两者
-     * 都正确。 */
-    PWR->CR |= PWR_CR_VOS;
-
-    /* AHB /1, APB1 /4 (max 42 MHz), APB2 /2 (max 84 MHz). Writing the whole
-     * register also leaves SW = HSI (00) until the switch below.
-     * AHB /1，APB1 /4（最高 42 MHz），APB2 /2（最高 84 MHz）。整体写入该寄存器
-     * 还会使 SW 保持为 HSI（00），直到下面的切换。 */
-    RCC->CFGR = RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE1_DIV4 | RCC_CFGR_PPRE2_DIV2;
+     * （15:14 = 0b11）；PWR_REGULATOR_VOLTAGE_SCALE1 对每种芯片都是正确的值
+     * （stm32f4xx_hal_pwr_ex.h）。 */
+    __HAL_RCC_PWR_CLK_ENABLE();
+    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
 
     /* VCO in = 8 MHz / M(8) = 1 MHz; VCO out = 1 MHz * N(336) = 336 MHz;
      * SYSCLK = 336 / P(2) = 168 MHz; USB/SDIO clock = 336 / Q(7) = 48 MHz.
-     * PLLP field encoding: 0 -> /2, 1 -> /4, 2 -> /6, 3 -> /8.
      * VCO 输入 = 8 MHz / M(8) = 1 MHz；VCO 输出 = 1 MHz * N(336) = 336 MHz；
-     * SYSCLK = 336 / P(2) = 168 MHz；USB/SDIO 时钟 = 336 / Q(7) = 48 MHz。
-     * PLLP 字段编码：0 -> /2，1 -> /4，2 -> /6，3 -> /8。 */
-    RCC->PLLCFGR = (8u << RCC_PLLCFGR_PLLM_Pos) | (336u << RCC_PLLCFGR_PLLN_Pos) |
-                   (0u << RCC_PLLCFGR_PLLP_Pos) /* P=2 */ | RCC_PLLCFGR_PLLSRC_HSE |
-                   (7u << RCC_PLLCFGR_PLLQ_Pos);
-    RCC->CR |= RCC_CR_PLLON;
-    while (!(RCC->CR & RCC_CR_PLLRDY)) { }
+     * SYSCLK = 336 / P(2) = 168 MHz；USB/SDIO 时钟 = 336 / Q(7) = 48 MHz。 */
+    RCC_OscInitTypeDef osc = {0};
+    osc.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+    osc.HSEState       = RCC_HSE_ON;
+    osc.PLL.PLLState   = RCC_PLL_ON;
+    osc.PLL.PLLSource  = RCC_PLLSOURCE_HSE;
+    osc.PLL.PLLM       = 8u;
+    osc.PLL.PLLN       = 336u;
+    osc.PLL.PLLP       = RCC_PLLP_DIV2;
+    osc.PLL.PLLQ       = 7u;
+    while (HAL_RCC_OscConfig(&osc) != HAL_OK) { }   /* no crystal: wait forever (as before) / 晶振不起振：永久等待（与以前相同） */
 
-    /* 5 wait states are required at 168 MHz / 2.7-3.6 V (RM0090 p. 81: Table 11
+    /* AHB /1, APB1 /4 (max 42 MHz), APB2 /2 (max 84 MHz).
+     * 5 wait states are required at 168 MHz / 2.7-3.6 V (RM0090 p. 81: Table 11
      * for the F407, Table 12 for the F429 -- both give 5 WS at 168 MHz).
-     * Prefetch + instruction/data caches (ART accelerator) hide most of them.
+     * AHB /1，APB1 /4（最高 42 MHz），APB2 /2（最高 84 MHz）。
      * 168 MHz / 2.7-3.6 V 时需要 5 个等待周期（RM0090 p. 81：F407 见 Table 11，
-     * F429 见 Table 12——两者在 168 MHz 时都是 5 WS）。
-     * 预取 + 指令/数据缓存（ART 加速器）可以掩盖其中大部分开销。 */
-    FLASH->ACR = FLASH_ACR_LATENCY_5WS | FLASH_ACR_PRFTEN | FLASH_ACR_ICEN | FLASH_ACR_DCEN;
+     * F429 见 Table 12——两者在 168 MHz 时都是 5 WS）。 */
+    RCC_ClkInitTypeDef clk = {0};
+    clk.ClockType      = RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+    clk.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
+    clk.AHBCLKDivider  = RCC_SYSCLK_DIV1;
+    clk.APB1CLKDivider = RCC_HCLK_DIV4;
+    clk.APB2CLKDivider = RCC_HCLK_DIV2;
+    while (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_5) != HAL_OK) { }
 
-    RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | RCC_CFGR_SW_PLL;
-    while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) { }
-
-    /* Not SystemCoreClockUpdate(): that depends on HSE_VALUE in the RTE copy of
-     * system_stm32f4xx.c (25 MHz by default). The PLL setting above is exact.
-     * 不用 SystemCoreClockUpdate()：它依赖 RTE 中那份 system_stm32f4xx.c 里的
-     * HSE_VALUE（默认 25 MHz）。上面的 PLL 设置是精确的。 */
+    /* HAL_RCC_ClockConfig has set SystemCoreClock from HAL_RCC_GetSysClockFreq(),
+     * which uses HSE_VALUE = 8 MHz from stm32f4xx_hal_conf.h (not the RTE
+     * system_stm32f4xx.c default of 25 MHz). Writing the exact value again
+     * keeps it right even if HSE_VALUE were ever wrong (SysTick would then be
+     * off, but every driver divider uses the board.h constants anyway).
+     * HAL_RCC_ClockConfig 已根据 HAL_RCC_GetSysClockFreq() 设置了 SystemCoreClock，
+     * 后者使用 stm32f4xx_hal_conf.h 中的 HSE_VALUE = 8 MHz（而不是 RTE 中
+     * system_stm32f4xx.c 默认的 25 MHz）。这里再写一次精确值，即使 HSE_VALUE 将来
+     * 配错也能保持正确（那时 SysTick 会偏，但各驱动的分频本来就用 board.h 中的常量）。 */
     SystemCoreClock = SYSCLK_HZ;
 }
 
@@ -161,13 +183,17 @@ static const i2s_clk_t k_i2s_clk[] = {
  * Reprogram PLLI2S for sample rate fs.
  *   out *i2sdiv, *odd : values for SPIx->I2SPR (I2SDIV and ODD fields), which
  *                       the caller (i2s_audio driver) writes itself.
- * Returns 0 on success, -1 if fs is not in the table (nothing changed then).
+ * Returns 0 on success, -1 if fs is not in the table (nothing changed then)
+ * or if PLLI2S did not stop / lock within the HAL timeout (2 ms,
+ * PLLI2S_TIMEOUT_VALUE; the I2S then has no clock and the caller gives up).
  * The I2S peripherals must be stopped by the caller first: PLLI2S is turned
  * off while its N/R are changed, so both I2S ports lose their clock briefly.
  * 按采样率 fs 重新配置 PLLI2S。
  *   输出 *i2sdiv、*odd：用于 SPIx->I2SPR 的值（I2SDIV 与 ODD 字段），由调用者
  *                       （i2s_audio 驱动）自行写入。
- * 成功返回 0；fs 不在表中时返回 -1（此时不做任何更改）。
+ * 成功返回 0；fs 不在表中时返回 -1（此时不做任何更改）；PLLI2S 在 HAL 超时时间
+ * （2 ms，PLLI2S_TIMEOUT_VALUE）内没有停止 / 锁定时也返回 -1（此时 I2S 没有时钟，
+ * 调用者放弃）。
  * 调用者必须先停止 I2S 外设：修改 N/R 时 PLLI2S 会被关闭，两个 I2S 端口都会短暂
  * 失去时钟。
  */
@@ -178,32 +204,46 @@ int clock_set_audio_rate(uint32_t fs, uint32_t *i2sdiv, uint32_t *odd)
         if (k_i2s_clk[i].fs == fs) c = &k_i2s_clk[i];
     if (!c) return -1;
 
-    /* PLLI2SCFGR may only be written while PLLI2S is off (RM0090 6.3.23 F429,
-     * 7.3.23 F407)
-     * PLLI2SCFGR 只能在 PLLI2S 关闭时写入（RM0090 6.3.23 F429，7.3.23 F407） */
-    RCC->CR &= ~RCC_CR_PLLI2SON;
-    while (RCC->CR & RCC_CR_PLLI2SRDY) { }
-    RCC->CFGR &= ~RCC_CFGR_I2SSRC;                  /* I2S clock = PLLI2S / I2S 时钟 = PLLI2S */
-    /* N in bits 14:6, R in bits 30:28. The VCO input (1 MHz) comes from the
-     * main PLL's M divider and source, which are already set by clock_init().
-     * N 位于 bits 14:6，R 位于 bits 30:28。VCO 输入（1 MHz）来自主 PLL 的 M 分频器
-     * 和时钟源，它们已由 clock_init() 设置好。 */
-    uint32_t cfg = (c->n << RCC_PLLI2SCFGR_PLLI2SN_Pos) | (c->r << RCC_PLLI2SCFGR_PLLI2SR_Pos);
-#ifdef RCC_PLLI2SCFGR_PLLI2SQ_Pos
+    /* I2S clock = PLLI2S (not the I2S_CKIN pin). HAL_RCCEx_PeriphCLKConfig
+     * does not touch RCC_CFGR.I2SSRC on these chips, so select it here.
+     * I2S 时钟 = PLLI2S（而不是 I2S_CKIN 引脚）。在这两种芯片上
+     * HAL_RCCEx_PeriphCLKConfig 不会改 RCC_CFGR.I2SSRC，因此在这里选择。 */
+    __HAL_RCC_I2S_CONFIG(RCC_I2SCLKSOURCE_PLLI2S);
+
+    /* HAL_RCCEx_PeriphCLKConfig (stm32f4xx_hal_rcc_ex.c) turns PLLI2S off,
+     * waits, writes PLLI2SCFGR (it may only be written while PLLI2S is off:
+     * RM0090 6.3.23 F429, 7.3.23 F407), turns it on and waits for the lock.
+     * N goes to bits 14:6, R to bits 30:28. The VCO input (1 MHz) comes from
+     * the main PLL's M divider and source, which are already set by clock_init().
+     * HAL_RCCEx_PeriphCLKConfig（stm32f4xx_hal_rcc_ex.c）关闭 PLLI2S、等待、写
+     * PLLI2SCFGR（只能在 PLLI2S 关闭时写入：RM0090 6.3.23 F429，7.3.23 F407）、
+     * 再打开并等待锁定。N 位于 bits 14:6，R 位于 bits 30:28。VCO 输入（1 MHz）来自
+     * 主 PLL 的 M 分频器和时钟源，它们已由 clock_init() 设置好。 */
+    RCC_PeriphCLKInitTypeDef pclk = {0};
+    pclk.PLLI2S.PLLI2SN = c->n;
+    pclk.PLLI2S.PLLI2SR = c->r;
+#if defined(STM32F427xx) || defined(STM32F437xx) || defined(STM32F429xx) || defined(STM32F439xx)
     /* STM32F429 only: bits 27:24 PLLI2SQ divide the same VCO for the SAI.
      * We do not use the SAI, but Q = 0 or 1 is a "wrong configuration"
      * (RM0090 6.3.23, p. 205), so keep it at 4, its reset value (register
-     * reset value 0x2400 3000, p. 204). On the F407
-     * these bits are reserved and the header has no PLLI2SQ macro.
+     * reset value 0x2400 3000, p. 204). The HAL's RCC_PERIPHCLK_I2S path on
+     * this chip writes only N and R (__HAL_RCC_PLLI2S_CONFIG(N, R)), which
+     * would leave Q = 0; RCC_PERIPHCLK_PLLI2S writes N, Q and R together
+     * (__HAL_RCC_PLLI2S_SAICLK_CONFIG), so that selection is used here.
+     * On the F407 these bits are reserved and the HAL struct has no PLLI2SQ.
      * 仅 STM32F429：bits 27:24 的 PLLI2SQ 对同一个 VCO 分频供 SAI 使用。
      * 我们不用 SAI，但 Q = 0 或 1 属于 "wrong configuration"（错误配置）
      * （RM0090 6.3.23，p. 205），因此保持为其复位值 4（寄存器复位值
-     * 0x2400 3000，p. 204）。在 F407 上这些位是保留位，头文件中也没有 PLLI2SQ 宏。 */
-    cfg |= 4u << RCC_PLLI2SCFGR_PLLI2SQ_Pos;
+     * 0x2400 3000，p. 204）。在这种芯片上 HAL 的 RCC_PERIPHCLK_I2S 路径只写 N 和 R
+     * （__HAL_RCC_PLLI2S_CONFIG(N, R)），会使 Q = 0；RCC_PERIPHCLK_PLLI2S 会同时写
+     * N、Q、R（__HAL_RCC_PLLI2S_SAICLK_CONFIG），所以这里用它。
+     * 在 F407 上这些位是保留位，HAL 结构体中也没有 PLLI2SQ。 */
+    pclk.PeriphClockSelection = RCC_PERIPHCLK_PLLI2S;
+    pclk.PLLI2S.PLLI2SQ = 4u;
+#else
+    pclk.PeriphClockSelection = RCC_PERIPHCLK_I2S;
 #endif
-    RCC->PLLI2SCFGR = cfg;
-    RCC->CR |= RCC_CR_PLLI2SON;
-    while (!(RCC->CR & RCC_CR_PLLI2SRDY)) { }
+    if (HAL_RCCEx_PeriphCLKConfig(&pclk) != HAL_OK) return -1;
 
     *i2sdiv = c->div;
     *odd    = c->odd;

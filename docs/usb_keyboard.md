@@ -26,7 +26,7 @@ shows). The list is in [section 13](#13-sources).
 
 **Status:** the keyboard / mouse layer (`usb_hid.c`) passes 74 PC checks
 against a simulated keyboard, mouse and wireless receiver
-(`tests/host/test_hid.c`). The register driver (`usb_host.c`), the port
+(`tests/host/test_hid.c`). The host driver (`usb_host.c`, on HAL_HCD), the port
 logic (`usb_port.c`) and the rev 0.2 hardware are compile-checked and
 reviewed against the datasheets, but **nothing has run on real hardware
 yet**. The bench checklist in section 9 is still to be done.
@@ -208,20 +208,27 @@ usb_port.c       role: DEVICE (USB drive) / HOST / FAULT, 5 V, TUSB320          
   |                \
 usb_hid.c        enumeration, report parsing,     usb_otg.c + usb_msc.c: USB drive
   |              key / button / wheel events       (docs/usb_drive.md)
-usb_host.c       OTG_FS host registers: port reset, channels, control and interrupt transfers
+usb_host.c       OTG_FS host on HAL_HCD: port reset timing, channels, control and interrupt transfers
 ```
 
-* **Everything is polled from the main loop.** The OTG interrupt is disabled
-  in the NVIC while in host mode. A keyboard sends at most one report every
-  few milliseconds; the main loop passes much faster than that, and polling
-  keeps the driver simple and free of races with the audio interrupts.
+* **The OTG interrupt moves the packets, the main loop does the rest.**
+  `HAL_HCD` works only through its interrupt handler, so the OTG interrupt
+  is on in host mode (priority 6, below audio and Bluetooth). It runs the
+  channels and stores each transfer's result; the main loop starts transfers
+  and reads the results (`usb_port_poll()` every pass, `poll_usb_input()`
+  every 2 ms). Each interrupt is short (a few bytes of a keyboard report),
+  and the main loop masks it while it calls the HAL. The earlier
+  register-level driver kept the interrupt off and polled everything
+  ([design decision D6](design_decisions.md#d6-drivers-on-the-stm32cube-hal)).
 * **`usb_hid.c` is portable C.** It talks to the hardware only through the
   small transfer API in `usb_hid.h` (`usbh_ctrl_start/poll`,
   `usbh_intr_open/start/poll`, `usbh_xfer_abort`). `usb_host.c` implements it
   on the STM32. `tests/host/test_hid.c` implements it with a fake device on
   the PC, which is how the 74 checks run.
 * **Memory:** about +17.5 KB flash, +0.7 KB SRAM, +0.4 KB CCM (PCB build:
-  225,576 / 129,537 / 39,484 bytes). The descriptor buffer (256 B) and the
+  225,576 / 129,537 / 39,484 bytes, measured with the register-level driver;
+  the HAL's HCD handle now shares a 1.2 KB union in CCM with the device
+  driver's PCD handle). The descriptor buffer (256 B) and the
   two report buffers (2 × 64 B) are in CCM; the USB core never touches them
   by DMA, because the FIFOs are read by the CPU.
 
@@ -235,33 +242,41 @@ usb_host.c       OTG_FS host registers: port reset, channels, control and interr
 
 The same OTG_FS core runs the USB drive in device mode (see
 [usb_drive.md section 4.3](usb_drive.md#43-start-up-sequence-core_start--30-ms--core_init)).
-For host mode `usbh_start()`:
-1. resets the core (`GRSTCTL.CSRST`);
-2. selects the internal PHY;
-3. sets `GCCFG = PWRDWN | NOVBUSSENS`;
-4. forces host mode (`GUSBCFG.FHMOD`);
-5. waits 30 ms;
-6. then `host_init()` sets the following.
+`usb_host.c` drives it through ST's HCD driver (`stm32f4xx_hal_hcd.c`, core
+layer `stm32f4xx_ll_usb.c`). For host mode `usbh_start()`:
+1. switches the OTG_FS clock on and resets the whole peripheral (RCC);
+2. puts PA11 / PA12 on AF10;
+3. selects the internal PHY and forces host mode (`GUSBCFG.PHYSEL`,
+   `FHMOD`), a direct register write as in device mode: no HAL call selects
+   the mode without busy-waiting 25 ms for it;
+4. waits 30 ms without blocking (`PH_MODE_WAIT`, ended by `usbh_port_poll()`);
+5. then `host_init()` calls `HAL_HCD_Init()` (core soft reset, transceiver
+   on, `NOVBUSSENS`, host mode, FIFO sizes, channel and global interrupt
+   masks), sets the 48 MHz PHY clock (`USB_InitFSLSPClkSel()`, core layer),
+   masks the SOF interrupt (it would fire every 1 ms and is not needed),
+   enables the OTG interrupt at priority 6 and calls `HAL_HCD_Start()`.
 
-| Register | Value | Why |
-|---|---|---|
-| `HCFG.FSLSPCS` | 1 (48 MHz PHY clock), 2 (6 MHz) for low speed | RM0090 HCFG, PDF p. 1280 |
-| `HFIR` | 48000, or 6000 for low speed | one frame = 1 ms at the PHY clock (HFIR, p. 1280) |
-| `GRXFSIZ` | 128 words | received data |
-| `HNPTXFSIZ` | 64 words | SETUP and OUT data |
-| `HPTXFSIZ` | 64 words | periodic OUT (unused, but must not overlap) |
-| `HPRT.PPWR` | 1 | port power (the 5 V itself is switched by `usb_port.c`) |
+| Register | Value | Set by | Why |
+|---|---|---|---|
+| `HCFG.FSLSPCS` | 1 (48 MHz PHY clock), 2 (6 MHz) for low speed | `host_init()`; the HAL switches it when a port is enabled, and back to 48 MHz on disconnect | RM0090 HCFG, PDF p. 1280 |
+| `HFIR` | 48000, or 6000 for low speed | same | one frame = 1 ms at the PHY clock (HFIR, p. 1280) |
+| `GRXFSIZ` | 128 words | `HAL_HCD_Init()` | received data |
+| `HNPTXFSIZ` | 96 words | `HAL_HCD_Init()` | SETUP and OUT data |
+| `HPTXFSIZ` | 64 words | `HAL_HCD_Init()` | periodic OUT (unused, but must not overlap) |
+| `HPRT.PPWR` | 1 | `HAL_HCD_Start()` | port power (the 5 V itself is switched by `usb_port.c`) |
 
-The FIFO RAM is 1.25 KB = 320 words; 256 are used.
+The FIFO RAM is 1.25 KB = 320 words; 288 are used. This is the HAL's fixed
+split for OTG_FS (the HAL has no call to change it); the register-level
+driver used 128 / 64 / 64 words.
 
 ### 5.2 Port: attach, reset, speed (`usbh_port_poll()`)
 
 | Step | Time | Source |
 |---|---|---|
-| connect seen (`HPRT.PCSTS`) → debounce | 100 ms | USB 2.0 7.1.7.3, T<sub>ATTDB</sub> (PDF p. 178) |
+| connect seen (`HAL_HCD_Connect_Callback()`, from `HPRT.PCDET`) → debounce | 100 ms | USB 2.0 7.1.7.3, T<sub>ATTDB</sub> (PDF p. 178) |
 | port reset (`HPRT.PRST` = 1) | 60 ms | USB 2.0 7.1.7.5: a root port drives reset at least 50 ms (T<sub>DRSTR</sub>, PDF p. 181) |
-| wait for `HPRT.PENA`, read `PSPD` | | RM0090 HPRT, PDF p. 1283 |
-| low speed: switch the PHY clock to 6 MHz and reset again | | RM0090 34.17.2 host initialization, PDF p. 1324 |
+| wait for the port to be enabled (`HAL_HCD_PortEnabled_Callback()`, from `HPRT.PENCHNG`), speed from `HAL_HCD_GetCurrentSpeed()` | | RM0090 HPRT, PDF p. 1283 |
+| low speed: the HAL has just switched the PHY clock to 6 MHz; the driver resets the port again | | RM0090 34.17.2 host initialization, step 11, PDF p. 1324 |
 | reset recovery | 20 ms | USB 2.0 T<sub>RSTRCY</sub> = 10 ms (PDF p. 179) |
 
 Keyboards and simple mice are usually **low speed** (1.5 Mbit/s). Wireless
@@ -269,9 +284,17 @@ receivers and gaming devices are often full speed (12 Mbit/s). Both work.
 After more than 3 failed resets the port gives up until the device is
 unplugged.
 
+**The port reset is still done by the driver.** `HAL_HCD_ResetPort()` writes
+the same bit but busy-waits about 110 ms (100 ms + 10 ms) in between, far too
+long for the main loop while audio plays. So `port_reset_bit()` writes
+`HPRT.PRST` itself (with the OTG interrupt masked, because the HAL's port
+handler writes `HPRT` too) and `usbh_port_poll()` times the 60 ms without
+blocking.
+
 `HPRT` has four write-1-to-clear bits (`PENA`, `PCDET`, `PENCHNG`,
 `POCCHNG`). A careless read-modify-write would clear them, and writing 1 to
-`PENA` even **disables the port**. `hprt_rw()` masks them out on every write.
+`PENA` even **disables the port**. `port_reset_bit()` masks them out
+(`HPRT_W1C`).
 
 ### 5.3 Channels and transfers
 
@@ -283,28 +306,50 @@ The core has 8 host channels; 4 are used.
 | 1 | control IN: data stage, IN status stage |
 | 2, 3 | interrupt IN: the two report pipes (keyboard, mouse) |
 
-The rules, from RM0090 34.17.4 "Host programming model" (PDF pp. 1325–1336):
-* **Start:** set `HCCHAR` (device address, endpoint, type, MPS), `HCTSIZ`
-  (bytes, packets, PID), then `CHENA`. Interrupt channels also set
-  `ODDFRM` when the current frame number is even, so the transfer goes out
-  in the next frame.
-* **IN data** arrives in the RX FIFO. `GRXSTSP` says which channel and how
-  many bytes (PKTSTS = 2: IN data, PDF p. 1274). After each full packet the
-  channel is re-enabled while `HCTSIZ.PKTCNT` > 0.
+**Interrupt-driven.** `HAL_HCD` works only through its interrupt handler,
+so in host mode the OTG interrupt is on (priority 6, below the audio DMA
+and the Bluetooth UART). The register-level driver kept it off and polled
+everything. The work is split like this:
+
+* **Main loop** (`usb_host.c`, called by `usb_hid.c`): `ch_start()` stores the
+  channel parameters in the HAL handle and calls `HAL_HCD_HC_Init()` (`HCCHAR`:
+  device address, endpoint, direction, type, MPS; channel interrupt masks)
+  and `HAL_HCD_HC_SubmitRequest()` (`HCTSIZ`: bytes, packets, PID; `ODDFRM`
+  for interrupt channels, so the transfer goes out in the next frame;
+  `CHENA`; OUT data into the FIFO). `ch_poll()` later reads the result.
+  Every HAL call from the main loop runs with the OTG interrupt masked.
+* **Interrupt** (`HAL_HCD_IRQHandler()`; its `HCD_HC_IN_IRQHandler` /
+  `HCD_HC_OUT_IRQHandler` implement the pseudo-code of RM0090 34.17.4,
+  PDF pp. 1325–1336): reads IN data from the RX FIFO, re-enables the channel
+  after each full packet (fig. 399, p. 1331), halts it after `XFRC`, NAK,
+  STALL or an error, and calls `HAL_HCD_HC_NotifyURBChange_Callback()`, which
+  stores the result for `ch_poll()`.
+
+The rules:
 * **NAK** ("nothing yet"):
-  * a control transfer halts the channel and tries again, for up to 600 ms
-    per stage (a device may NAK for up to 500 ms, USB 2.0 9.2.6.4);
-  * an interrupt transfer just reports `UH_NAK`, meaning the keyboard has
-    nothing new.
-* **Halting** a channel: set `CHDIS` and `CHENA` together, then wait for
-  `CHH`. After `XFRC` on an interrupt channel no halt is needed (PDF
-  p. 1334).
+  * control IN: the HAL enables the channel again by itself; the driver
+    stops it after the stage's time limit of 600 ms (a device may NAK for up
+    to 500 ms, USB 2.0 9.2.6.4);
+  * control OUT (SETUP, status): the HAL halts and reports "not ready"; the
+    driver sends the same packet again until the time limit;
+  * interrupt IN: reported as `UH_NAK`, meaning the keyboard has nothing new.
+* **Stopping** a channel for good (time limit, abort): `ch_kill()` marks the
+  channel halted in the HAL handle and leaves only `CHH` unmasked in
+  `HCINTMSK` (a direct write: no HAL call for that mask), then calls
+  `HAL_HCD_HC_Halt()` (`CHDIS` + `CHENA`). Without that, the HAL's handler
+  would restart the channel when `CHH` arrives. The driver then waits up to
+  20 ms for `HCCHAR.CHENA` to clear (read directly: the HAL has no call that
+  returns it).
 * **Data toggle:** SETUP uses PID SETUP. Data and status stages start with
   DATA1. Interrupt pipes start with DATA0 after SET_CONFIGURATION (USB 2.0
-  9.1.1.5, PDF p. 271) and flip after every successful transfer.
-* **Errors** (`TXERR`, `BBERR`, `DTERR`, `FRMOR`, `AHBERR`) and STALL end the
-  transfer with `UH_ERR` / `UH_STALL`. `usbh_errors()` counts them for the
-  console.
+  9.1.1.5, PDF p. 271); the HAL flips the toggle after every report and not
+  on a NAK.
+* **Errors:** the HAL retries a control transfer after a transaction error
+  3 times, then reports an error. For an OUT packet the driver puts the data
+  back into the FIFO for each retry (`USB_WritePacket()`), because the HAL
+  does not. On an interrupt pipe an error is reported at once (the next
+  poll is a new try anyway). Errors and STALL end the transfer with
+  `UH_ERR` / `UH_STALL`; `usbh_errors()` counts the errors for the console.
 
 ### 5.4 Enumeration (`usb_hid.c`, state machine)
 
@@ -339,7 +384,8 @@ differs from mouse to mouse, so it is read from the report descriptor.
 * Each pipe is polled every max(`bInterval`, 2) ms.
 * After 25 errors in a row a pipe is dropped. When all pipes are gone, the
   state becomes "failed" with **"device stopped answering"**.
-* Unplugging is seen by the port (`HPRT.PCSTS` = 0): `hid_detach()` runs,
+* Unplugging is reported by the HAL (`HAL_HCD_Disconnect_Callback()`,
+  from `GINTSTS.DISCINT`): `hid_detach()` runs,
   every virtual button is released, and "Keyboard / mouse removed" is shown.
 
 ---

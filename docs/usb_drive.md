@@ -79,13 +79,13 @@ playback.
                                                    │ usb_poll(): 50 ms debounce
                      D+ / D- (12 Mbit/s) <───────> PA12 / PA11 (AF10)  ── OTG_FS core + PHY
                                                    │
-  EP0 control  ──── SETUP / IN / OUT ─────────────>│ OTG_FS_IRQHandler (priority 6)
-                                                   │   handle_setup() -> usb_std_setup()
+  EP0 control  ──── SETUP / IN / OUT ─────────────>│ OTG_FS_IRQHandler (priority 6) -> HAL_PCD_IRQHandler
+                                                   │   HAL_PCD_SetupStageCallback() -> usb_std_setup()
                                                    │     descriptors, SET_ADDRESS, SET_CONFIGURATION,
                                                    │     GET_STATUS, CLEAR_FEATURE(HALT), MSC reset, Get Max LUN
                                                    │
-  EP1 OUT bulk ──── CBW, WRITE data ──────────────>│ rx_fifo_level(): RX FIFO -> 2 KB buffer
-  EP1 IN  bulk <─── READ data, replies, CSW ───────│ in_ep_irq(): buffer -> TX FIFO (refilled when half empty)
+  EP1 OUT bulk ──── CBW, WRITE data ──────────────>│ HAL: RX FIFO -> 2 KB buffer, then DataOutStageCallback
+  EP1 IN  bulk <─── READ data, replies, CSW ───────│ HAL: buffer -> TX FIFO (refilled when half empty), DataInStageCallback
                                                    │
                                                    │ main loop: usb_process() in app.c
                                                    │   usb_poll() -> msc_poll() up to 8 steps per pass
@@ -101,7 +101,7 @@ Three files, in three layers:
 
 | File | Layer | Talks to | Portable? |
 |---|---|---|---|
-| `firmware/stm32/src/drv/usb_otg.c` / `.h` | OTG_FS registers, FIFOs, interrupt, VBUS, connect / disconnect | hardware | no (STM32F4 only) |
+| `firmware/stm32/src/drv/usb_otg.c` / `.h` | OTG_FS through the STM32Cube HAL PCD driver: FIFO split, interrupt and HAL callbacks, VBUS, connect / disconnect | hardware (via `HAL_PCD`) | no (STM32F4 only) |
 | `firmware/stm32/src/drv/usb_std.c` / `.h` | USB chapter 9: descriptors and standard requests, MSC class requests | nothing (pure function of the 8-byte SETUP) | yes, unit-tested |
 | `firmware/stm32/src/drv/usb_msc.c` / `.h` | BOT state machine and SCSI commands | `usbd_*()` endpoint calls (provided by usb_otg.c) and `sd_*()` | yes, unit-tested |
 
@@ -124,6 +124,16 @@ Two rules shaped the design:
 
 Main reference: [`RM0090_STM32F407_reference_manual.pdf`](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf),
 chapter 34 (PDF pp. 1228–1368).
+
+Since the move to the STM32Cube HAL ([design decision D6](design_decisions.md#d6-drivers-on-the-stm32cube-hal)),
+`usb_otg.c` drives the core through ST's PCD driver (`stm32f4xx_hal_pcd.c`,
+`stm32f4xx_hal_pcd_ex.c`) and its core layer `stm32f4xx_ll_usb.c`, all in
+`firmware/stm32/third_party/stm32f4xx_hal_driver/`. Most register steps
+below are therefore done inside the HAL; the RM0090 references still say
+what happens and why. `usb_otg.c` touches the core directly only where the
+HAL has no suitable call: forcing device mode without a 25 ms busy wait
+(4.3) and re-arming EP0 for SETUP after a request without data stage
+(`USB_EP0_OutStart()` of the core layer, 4.5).
 
 | Topic | RM0090 section | PDF page |
 |---|---|---|
@@ -148,29 +158,33 @@ chapter 34 (PDF pp. 1228–1368).
 
 | Signal | Pin | Setting |
 |---|---|---|
-| D- | PA11 | AF10, high speed |
-| D+ | PA12 | AF10, high speed |
+| D- | PA11 | AF10, very high speed (`HAL_GPIO_Init`) |
+| D+ | PA12 | AF10, very high speed |
 | VBUS sense (PCB) | PA8 | GPIO input, **no pull** (33k/82k divider, section 10) |
 | VBUS sense (Discovery) | PA9 | GPIO input, pull-down |
 | ID | PA10 | not used |
 
 * The USB core needs **exactly 48 MHz**: a full-speed device must send at 12.000 Mbit/s ±0.25 % (USB 2.0 7.1.11, PDF p. 187). `clock_init()`
-  takes it from the main PLL: HSE 8 MHz, PLLM = 8, PLLN = 336, PLLQ = 7 →
-  336 MHz / 7 = 48 MHz. The same PLL gives SYSCLK 168 MHz (PLLP = 2).
+  takes it from the main PLL (`HAL_RCC_OscConfig()`): HSE 8 MHz, PLLM = 8,
+  PLLN = 336, PLLQ = 7 → 336 MHz / 7 = 48 MHz. The same PLL gives SYSCLK
+  168 MHz (PLLP = 2).
   AN4879 section 2.4 (PDF p. 10): the clock must come from a crystal (HSE)
   when the PLL is used, not from the RC oscillator.
 * AHB is 168 MHz, well above the 14.2 MHz minimum for OTG_FS (AN4879, PDF p. 11).
   So **TRDT = 6**, the value for AHB ≥ 32 MHz (RM0090 table 204, PDF p. 1264).
-* **VBUS sensing is off in the core** (`GCCFG.NOVBUSSENS = 1`). The
-  firmware reads VBUS on a plain GPIO instead. On the Discovery board this
-  keeps PA9 free. On the PCB VBUS reaches the STM32 only through a divider.
-  With NOVBUSSENS the core acts as if VBUS were always valid, so the firmware
-  turns the whole core on and off itself (section 5).
+  The HAL sets it itself at `ENUMDNE`, from the HCLK it reads.
+* **VBUS sensing is off in the core** (`Init.vbus_sensing_enable = 0`, so the
+  HAL sets `GCCFG.NOVBUSSENS = 1`). The firmware reads VBUS on a plain GPIO
+  instead. On the Discovery board this keeps PA9 free. On the PCB VBUS
+  reaches the STM32 only through a divider. With NOVBUSSENS the core acts as
+  if VBUS were always valid, so the firmware turns the whole core on and off
+  itself (section 5), and the HAL's connect / disconnect callbacks never fire.
 
 ### 4.2 FIFO RAM (1.25 KB = 320 words)
 
 OTG_FS has 1.25 KB of packet RAM shared by one receive FIFO and one transmit
-FIFO per IN endpoint (RM0090 34.10, PDF p. 1246). Our layout (`core_init()`):
+FIFO per IN endpoint (RM0090 34.10, PDF p. 1246). Our layout, set in
+`core_init()` with `HAL_PCDEx_SetRxFiFo()` and `HAL_PCDEx_SetTxFiFo()`:
 
 | FIFO | Size (32-bit words) | Start | Rule it meets (RM0090 34.13.1, PDF p. 1249) |
 |---|---|---|---|
@@ -179,87 +193,125 @@ FIFO per IN endpoint (RM0090 34.10, PDF p. 1246). Our layout (`core_init()`):
 | TX EP1 | 128 (512 B) | 144 | ≥ 64 B; more space = fewer refills (RM0090: "results in better performance") |
 | unused | 48 | 272 | |
 
+The HAL places the TX FIFOs one after the other behind the RX FIFO, so the
+start addresses follow from the sizes. The sizes are the same as in the
+register-level driver.
+
 ### 4.3 Start-up sequence (`core_start()` → 30 ms → `core_init()`)
 
 Following RM0090 34.17.1 core initialization (PDF p. 1323) and 34.17.3 device
-initialization (PDF p. 1324), with the fixes from ST's reference driver noted:
+initialization (PDF p. 1324). Most of the register work is inside
+`HAL_PCD_Init()` (`USB_CoreInit`, `USB_SetCurrentMode`, `USB_DevInit` in
+`stm32f4xx_ll_usb.c`):
 
-| Step | Register write | Why |
+| Step | Call | What happens, and why |
 |---|---|---|
-| 1 | `RCC->AHB2ENR.OTGFSEN = 1`, pulse `AHB2RSTR.OTGFSRST` | clock on; the whole block back to reset state (state left by a previous session) |
-| 2 | PA11 / PA12 to AF10 | connect the PHY to the pins |
-| 3 | `GAHBCFG.GINT = 0`, `GUSBCFG.PHYSEL = 1` | no interrupts yet; embedded full-speed PHY |
-| 4 | wait `GRSTCTL.AHBIDL`, then `CSRST`, wait until it clears | core soft reset (RM0090 GRSTCTL) |
-| 5 | `DCTL.SDIS = 1` | D+ pull-up stays **off**: the computer must not see us before we are ready |
-| 6 | `GCCFG = PWRDWN \| NOVBUSSENS` | transceiver on, core VBUS sensing off |
-| 7 | `GUSBCFG.FDMOD = 1`, `TRDT = 6` | force device mode |
-| 8 | **wait ≥ 25 ms** (non-blocking: `PH_MODE_WAIT`, 30 ms) | RM0090 FDMOD bit description (PDF p. 1263): "the application must wait at least 25 ms before the change takes effect" |
-| 9 | `PCGCCTL = 0`; `DCFG.DSPD = 3` | PHY clock running; full speed |
-| 10 | FIFO sizes (4.2), flush all TX FIFOs and the RX FIFO | each flush waits for `AHBIDL` first, as ST's driver does |
-| 11 | all endpoint registers to a known state, all flags cleared | |
-| 12 | `GINTMSK = USBRST \| ENUMDNE \| RXFLVL \| IEPINT \| OEPINT \| USBSUSP \| WUIM`, `GAHBCFG.GINT = 1`, NVIC priority 6 | |
-| 13 | `DCTL.SDIS = 0` | D+ pull-up on: the computer now detects a full-speed device |
+| 1 | `__HAL_RCC_USB_OTG_FS_CLK_ENABLE()`, `__HAL_RCC_USB_OTG_FS_FORCE_RESET()` / `RELEASE_RESET()` | clock on; the whole block back to reset state (state left by a previous session or by host mode) |
+| 2 | `usb_pins(1)`: PA11 / PA12 to AF10 | connect the PHY to the pins |
+| 3 | **direct write** `GUSBCFG`: `PHYSEL = 1`, `FDMOD = 1`, `FHMOD = 0` | embedded full-speed PHY, force device mode. Done by hand because no HAL call selects the mode without busy-waiting for it |
+| 4 | **wait ≥ 25 ms** (non-blocking: `PH_MODE_WAIT`, 30 ms) | RM0090 FDMOD bit description (PDF p. 1263): "the application must wait at least 25 ms before the change takes effect". `HAL_PCD_Init()` sets the mode again and busy-waits until `GINTSTS.CMOD` shows it; after these 30 ms that wait ends at once instead of stopping the audio loop for 25 ms |
+| 5 | `HAL_PCD_Init()` with 4 endpoints, full speed, no DMA, embedded PHY, SOF off, VBUS sensing off | core soft reset (waits for `AHBIDL`, then `CSRST`), transceiver on (`GCCFG.PWRDWN`), `NOVBUSSENS`, device mode, `DCFG` full speed, every endpoint disabled and its flags cleared, interrupt masks; the D+ pull-up stays **off** (`DCTL.SDIS = 1`): the computer must not see us before we are ready |
+| 6 | `HAL_PCDEx_SetRxFiFo()`, `HAL_PCDEx_SetTxFiFo(0)`, `HAL_PCDEx_SetTxFiFo(1)`, then `HAL_PCD_EP_Flush()` of EP0 IN, EP1 IN and EP0 OUT | FIFO sizes (4.2); empty FIFOs after the new split |
+| 7 | `HAL_NVIC_SetPriority(OTG_FS_IRQn, 6, 0)`, clear pending, enable | below audio DMA (1/2) and the Bluetooth UART (5); nothing left over from the other role |
+| 8 | `HAL_PCD_Start()` | global interrupt on (`GAHBCFG.GINT`), `DCTL.SDIS = 0`: D+ pull-up on, the computer now detects a full-speed device |
 
-The wait in step 8 is a state in `usb_poll()`, not a delay, so the player keeps
+The wait in step 4 is a state in `usb_poll()`, not a delay, so the player keeps
 running during it.
 
-`core_stop()` reverses this: pull-up off (the drive disappears from the
-computer), interrupt off, transceiver off, clock off, PA11/PA12 back to inputs.
+`core_stop()` reverses this: interrupt off, `HAL_PCD_Stop()` (global
+interrupt off, pull-up off: the drive disappears from the computer, TX FIFOs
+flushed), then an RCC reset of the peripheral, which puts every OTG register
+back to its reset value and so also switches the transceiver off (the HAL
+has no separate call for that), clock off, PA11/PA12 back to inputs.
 
 ### 4.4 The interrupt (`OTG_FS_IRQHandler`)
 
-| Flag | Handler | Does |
+There is one OTG_FS interrupt for both roles, and `OTG_FS_IRQHandler` is
+defined only in `usb_otg.c`. It asks the core which role it runs
+(`USB_GetMode()`, `GINTSTS.CMOD`) and calls `HAL_PCD_IRQHandler()` (device,
+this driver) or `HAL_HCD_IRQHandler()` (host, `usb_host.c`). In device mode
+the HAL handles the flags and calls back into `usb_otg.c`. The callbacks are
+the HAL's weak functions (`USE_HAL_PCD_REGISTER_CALLBACKS = 0`); no other
+file defines them.
+
+| Flag | Done by the HAL | Callback in usb_otg.c |
 |---|---|---|
-| `USBRST` | `bus_reset()` | the computer reset the bus: address 0, close EP1, set the EP0 masks, arm EP0 for SETUP (`STUPCNT = 3`, RM0090 34.17.5 "Endpoint initialization on USB reset", PDF p. 1341), `msc_reset()` |
-| `ENUMDNE` | | speed negotiated; EP0 max packet = 64 |
-| `RXFLVL` | `rx_fifo_level()` | pop one status word from GRXSTSP, then the packet: SETUP → `s_setup[8]`, OUT data → EP0 buffer or the bulk buffer (RXFLVL is masked while popping, as RM0090 34.17.6 "Packet read from FIFO" asks, PDF p. 1343) |
-| `OEPINT` | `out_ep_irq()` | EP0 `STUP` → `handle_setup()`; EP1 `XFRC` → bulk OUT transfer done |
-| `IEPINT` | `in_ep_irq()` | EP1 `TXFE` → `ep1_fill()` copies the next packets; `XFRC` → bulk IN transfer done |
-| `USBSUSP` / `WKUPINT` | | computer asleep / awake (shown on the screen) |
+| `USBRST` | the computer reset the bus: NAK on all OUT endpoints, EP0 interrupts unmasked, address 0, EP0 armed for SETUP (`STUPCNT = 3`, RM0090 34.17.5 "Endpoint initialization on USB reset", PDF p. 1341) | |
+| `ENUMDNE` | speed negotiated; EP0 max packet = 64, TRDT for our HCLK | `HAL_PCD_ResetCallback()`: EP0 opened as a 64-byte control endpoint, EP1 closed, unconfigured, `msc_reset()` |
+| `RXFLVL` | pops one status word from GRXSTSP, then the packet: SETUP → `hpcd->Setup`, OUT data → the buffer of the running transfer (RXFLVL masked while popping, as RM0090 34.17.6 "Packet read from FIFO" asks, PDF p. 1343) | |
+| `OEPINT` | EP0 `STUP`; `XFRC` on an OUT endpoint | `HAL_PCD_SetupStageCallback()` (4.5); `HAL_PCD_DataOutStageCallback()`: EP1 bulk OUT transfer done |
+| `IEPINT` | `TXFE`: copies the next packets from the buffer into the TX FIFO; `XFRC` on an IN endpoint | `HAL_PCD_DataInStageCallback()`: EP0 reply sent → receive the OUT status; EP1 whole IN transfer acknowledged → `usbd_in_done()` |
+| `USBSUSP` / `WKUPINT` | | `HAL_PCD_SuspendCallback()` / `HAL_PCD_ResumeCallback()`: computer asleep / awake (shown on the screen) |
 
-### 4.5 EP0 and `handle_setup()`
+The SOF, connect and disconnect callbacks are defined empty: SOF is not
+enabled and the core's VBUS sensing is off.
 
-`handle_setup()` passes the 8 SETUP bytes to `usb_std_setup()`. That function
-is pure: it fills in a `usb_ctrl_t` that says **stall**, **send these bytes**
-or **status only**, plus an action (set address, configure, clear halt, MSC
-reset). `handle_setup()` then does what it says:
+**Main loop and interrupt.** The main loop (`usbd_*()` below) calls
+`HAL_PCD_*` functions only with `OTG_FS_IRQn` masked (`irq_off()` /
+`irq_on()`): the HAL handle has a lock (`__HAL_LOCK`) that the interrupt
+would otherwise find taken, and both sides change the same endpoint
+registers.
 
-* Data IN replies (descriptors) go out through the 64-byte EP0 TX FIFO as
-  **one packet**. A reply longer than `wLength` is clipped. Every reply fits
-  in one packet (the largest is the 50-byte serial number string), and none
-  is exactly 64 bytes, so a zero-length packet is never needed (USB 2.0
-  8.5.3.2 "Variable-length Data Stage", PDF p. 256). **If you add a
-  descriptor longer than 64 bytes**, `ep0_send()` must be extended to send
-  several packets.
-* `SET_ADDRESS` writes `DCFG.DAD` **before** the status stage. The OTG core
-  keeps the old address until the status IN has gone, so this is correct
-  (RM0090 34.17.5 "Endpoint initialization on SetAddress command", PDF p. 1342).
-* `SET_CONFIGURATION 1` opens EP1 IN/OUT (bulk, 64 bytes, DATA0) and
-  `SET_CONFIGURATION 0` closes them (RM0090 PDF p. 1342).
-* A stale EP0 IN reply from an aborted control transfer is flushed first.
-* An unsupported request is answered with a STALL on EP0 IN and OUT.
-  The core clears that STALL itself when the next SETUP arrives (DIEPCTL0.STALL,
-  RM0090 PDF p. 1298).
+### 4.5 EP0 and `HAL_PCD_SetupStageCallback()`
+
+`HAL_PCD_SetupStageCallback()` passes the 8 SETUP bytes to `usb_std_setup()`.
+That function is pure: it fills in a `usb_ctrl_t` that says **stall**, **send
+these bytes** or **status only**, plus an action (set address, configure,
+clear halt, MSC reset). The callback then does what it says with HAL calls:
+
+* A stale EP0 IN reply from an aborted control transfer is dropped first
+  (`HAL_PCD_EP_Abort()` + `HAL_PCD_EP_Flush()` on EP0 IN), or the next reply
+  would overflow the 64-byte FIFO.
+* Data IN replies (descriptors) go out with `HAL_PCD_EP_Transmit()` as **one
+  packet**. A reply longer than `wLength` is clipped. Every reply fits in one
+  packet (the largest is the 50-byte serial number string), and none is
+  exactly 64 bytes, so a zero-length packet is never needed (USB 2.0 8.5.3.2
+  "Variable-length Data Stage", PDF p. 256). When the reply has gone,
+  `HAL_PCD_DataInStageCallback()` starts the zero-length OUT status stage
+  (`HAL_PCD_EP_Receive()` with length 0); when that arrives, the HAL re-arms
+  EP0 for SETUP itself. **If you add a descriptor longer than 64 bytes**,
+  note that `USB_EPStartXfer()` cuts an EP0 IN transfer to one packet, so the
+  rest must be sent from `HAL_PCD_DataInStageCallback()`.
+* A request without data stage is answered with a zero-length status IN, and
+  EP0 is re-armed for SETUP with the core-layer call `USB_EP0_OutStart()`:
+  `HAL_PCD` does that by itself only after a bus reset, a stall and an OUT
+  status stage.
+* `SET_ADDRESS`: `HAL_PCD_SetAddress()` writes `DCFG.DAD` at once, i.e.
+  **before** the status stage. The OTG core keeps the old address until the
+  status IN has gone, so this is correct (RM0090 34.17.5 "Endpoint
+  initialization on SetAddress command", PDF p. 1342).
+* `SET_CONFIGURATION 1` opens EP1 IN/OUT with `HAL_PCD_EP_Open()` (bulk,
+  64 bytes, DATA0, EP1 IN on TX FIFO 1) and `SET_CONFIGURATION 0` closes them
+  (RM0090 PDF p. 1342).
+* An unsupported request is answered with a STALL on EP0 IN and OUT
+  (`HAL_PCD_EP_SetStall()`). The core clears that STALL itself when the next
+  SETUP arrives (DIEPCTL0.STALL, RM0090 PDF p. 1298).
 
 ### 4.6 Bulk endpoints (`usbd_*`, used by usb_msc.c)
 
 usb_msc.c sees six calls, all defined in usb_otg.c:
 
-| Call | Meaning |
-|---|---|
-| `usbd_out_start(buf, len)` / `usbd_out_done(&got)` | receive up to `len` bytes on EP1 OUT; done after `len` bytes or a short packet |
-| `usbd_in_start(buf, len)` / `usbd_in_done()` | send `len` bytes on EP1 IN, as 64-byte packets |
-| `usbd_stall(ep)` / `usbd_halted(ep)` | set a halt; ask whether the computer has cleared it yet |
-| `usbd_abort()` | stop both directions (MSC reset) |
+| Call | Meaning | HAL underneath |
+|---|---|---|
+| `usbd_out_start(buf, len)` / `usbd_out_done(&got)` | receive up to `len` bytes on EP1 OUT; done after `len` bytes or a short packet | `HAL_PCD_EP_Receive()`; `got` from `HAL_PCD_EP_GetRxCount()`. If EP1 OUT is still armed (a transfer cut short by a reset recovery), only the buffer in the HAL handle changes: the next CBW is a short packet that ends that transfer anyway |
+| `usbd_in_start(buf, len)` / `usbd_in_done()` | send `len` bytes on EP1 IN, as 64-byte packets | `HAL_PCD_EP_Transmit()`; the HAL refills the TX FIFO whenever it is half empty |
+| `usbd_stall(ep)` / `usbd_halted(ep)` | set a halt; ask whether the computer has cleared it yet | `HAL_PCD_EP_SetStall()` |
+| `usbd_abort()` | stop both directions (MSC reset) | `HAL_PCD_EP_Abort()` + `HAL_PCD_EP_Flush()` on EP1 IN |
 
-Disabling EP1 OUT uses the sequence in RM0090 34.17.6 "Disabling an OUT
-endpoint" (PDF p. 1347): set global OUT NAK (`DCTL.SGONAK`), wait for
-`GONAKEFF`, set `EPDIS | SNAK`, wait for `EPDISD`, clear the global NAK
-(`CGONAK`). EP1 IN is disabled with `SNAK`, then `EPDIS`, then a wait for `EPDISD`.
+Closing EP1 (`SET_CONFIGURATION 0`, bus reset, power-down): EP1 IN is
+stopped with `HAL_PCD_EP_Abort()` (`SNAK` + `EPDIS`, then a wait for the
+endpoint to be disabled, bounded by `HAL_USB_TIMEOUT`), closed with
+`HAL_PCD_EP_Close()`, and TX FIFO 1 is flushed. EP1 OUT is only closed with
+`HAL_PCD_EP_Close()` (`SNAK` + `EPDIS`, `USBAEP` off): `HAL_PCD_EP_Abort()`
+on an OUT endpoint waits for an RX FIFO entry and pops it, which could
+swallow a SETUP. (The register-level driver used the global OUT NAK
+sequence of RM0090 34.17.6 "Disabling an OUT endpoint", PDF p. 1347; ST's own
+USB device stack closes the endpoint the way it is done now.)
 
-`CLEAR_FEATURE(ENDPOINT_HALT)` clears the STALL bit and resets the data toggle
-to DATA0 (`SD0PID`). USB 2.0 section 9.4.5 (PDF p. 284) requires this "always",
-even if the endpoint was not halted.
+`CLEAR_FEATURE(ENDPOINT_HALT)`: `HAL_PCD_EP_ClrStall()` clears the STALL bit
+and resets the data toggle of a bulk endpoint to DATA0 (`SD0PID`). USB 2.0
+section 9.4.5 (PDF p. 284) requires this "always", even if the endpoint was
+not halted.
 
 ## 5. VBUS, connect, disconnect (`usb_poll()`)
 
@@ -280,7 +332,7 @@ even if the endpoint was not halted.
 * **50 ms debounce**, because a cable bounces as it slides in.
 * The core is powered **only while a cable is present**. This saves current
   and means a computer only ever sees the device when the firmware is ready.
-* The D+ pull-up (`SDIS = 0`) is the "I am here" signal (USB 2.0 7.1.7.3
+* The D+ pull-up (`SDIS = 0`, set by `HAL_PCD_Start()`; `HAL_PCD_Stop()` removes it) is the "I am here" signal (USB 2.0 7.1.7.3
   connect and disconnect signalling, PDF p. 177). Removing it makes the drive
   vanish at once, like pulling the cable.
 * `usb_shutdown()` (called first in `app_power_off()`) turns everything off
@@ -579,7 +631,7 @@ add the CBW bytes from Wireshark as a new case there.
 |---|---|---|
 | Your own VID/PID | `usb_std.c` device descriptor | 0x1209:0x0001 is a test ID |
 | Names shown on the PC | `usb_std.c` strings, `usb_msc.c` INQUIRY | INQUIRY vendor is 8 chars, product 16, revision 4 (space-padded) |
-| Faster transfers | `MSC_BUF_BYTES` (2 KB = 4 sectors per multi-block SD command now; SRAM has ~2.2 KB free); a faster SPI clock for the card | keep the buffer in normal SRAM: CCM works for CPU copies, but not for DMA if it is added later |
+| Faster transfers | `MSC_BUF_BYTES` (2 KB = 4 sectors per multi-block SD command now; SRAM has ~65 KB free on the PCB, only ~1.4 KB on the Discovery board); a faster SPI clock for the card | keep the buffer in normal SRAM: CCM works for CPU copies, but not for DMA if it is added later |
 | Read-only drive | MODE SENSE: set WP (bit 7 of the device-specific byte); WRITE(10): fail with 07/27/00 (write protected) | |
 | New SCSI command | `scsi()` in `usb_msc.c` + a case in `test_usb.c` | decide D for every H (section 7.2) |
 | Another board | `PIN_USB_*` and `USB_VBUS_PULL` in `board.h` | VBUS input must tolerate 5 V or be divided |
@@ -589,7 +641,9 @@ of payload in practice. Each 2 KB chunk waits for the SD card over SPI, so
 expect about 0.5–0.9 MB/s reading and less writing (not measured yet). For
 big collections, a card reader is faster.
 
-Memory: about 2.3 KB SRAM (the 2 KB buffer plus state).
+Memory: about 2.3 KB SRAM (the 2 KB buffer plus state), plus the HAL's PCD
+handle in CCM, which shares one 1.2 KB union with the host driver's HCD handle
+(`usb_core` in `usb_otg.h`; OTG_FS has no DMA, so CCM is fine).
 
 ## 13. Sources
 

@@ -44,6 +44,13 @@
 
 ### <a id="changed"></a>变更
 
+* **驱动改用 STM32Cube HAL**（取代设计决策 D6）→ [设计决策](docs/design_decisions.zh-CN.md)、[架构](docs/architecture.zh-CN.md)。
+  * HAL v1.8.6（ST 的 stm32f4xx-hal-driver，BSD-3-Clause，即 STM32CubeF4 v1.29.0 与 CMSIS device 头文件 v2.6.12 配套的版本）原样放在 `firmware/stm32/third_party/stm32f4xx_hal_driver/`；配置在 `board/stm32f4xx_hal_conf.h`；Keil 和编译检查都定义了 `USE_HAL_DRIVER`。
+  * 每个驱动都保持原有 API：时钟、SysTick、GPIO（删除了 sys/gpio.c，引脚通过 board.h 中的 `AB_GPIO_PORT` / `AB_GPIO_MASK` 使用）、I2S + DMA、I2C、SPI（SD 卡）、ADC、定时器、RTC、两个 UART（+ 蓝牙接收 DMA）、USB 设备（HAL_PCD）和主机（HAL_HCD，现在由中断驱动）。共 361 处 HAL 调用；只在 HAL 没有对应功能的地方保留直接寄存器访问（故障寄存器、FPU 使能、DWT、少数 USB 内核步骤），每处都有注释说明。
+  * 行为差异（均已写入文档）：音频缓冲区的填充现在在 RX DMA 中断中进行（优先级 1/2 互换），I2C 总线卡死时最多 25 ms 才报告，SD 扇区读取约 330 µs 而不是约 250 µs（估算值），蓝牙接收 DMA 有自己的中断（优先级 5），USB 主机 FIFO 划分为 128/96/64 字。
+  * 存储器：闪存增加 31 KB；STM32F407 板上仍有 1436 字节 SRAM 空闲（控制台 `config` 命令改为逐行输出，不再使用 1800 字节的缓冲区）；USB 设备/主机句柄共用 1256 字节 CCM。
+  * 编译检查：同时编译 HAL，并为每块电路板链接全部目标文件（`tests/target/link_check.py`：符号重复 / 缺失，闪存 / SRAM / CCM 大小）；新增 `-Only` / `-Out`；可靠地捕获警告 → [测试](docs/testing.zh-CN.md)。
+  * Keil：新增 "hal" 组；仓库中的 CMSIS 头文件排在包含路径最前（pack 中的版本较旧）→ [Keil 设置](docs/keil_setup.zh-CN.md)。
 * **PCB rev 0.3：MCU 改为 STM32F429VIT6**，替代 STM32F407VGT6（闪存 2 MB 而不是 1 MB，SRAM 192 KB 而不是 128 KB；SRAM 余量从约 1.5 KB 增加到约 65 KB）。LQFP-100 封装、引脚和网络均相同：每个引脚、复用功能、VCAP 电容以及耐 5 V 的 PA8 都已对照新的 `docs/datasheets/STM32F429VI_datasheet.pdf`（DS9405 rev 14）核对。Discovery 原型保留其 STM32F407。
   → [hardware/README.md](hardware/README.zh-CN.md#revision-03-stm32f429vit6-instead-of-stm32f407vgt6)、[架构](docs/architecture.zh-CN.md#two-chips)、设计决策 D12
   * 固件：两款芯片共用一份源码。`board.h` 检查器件宏定义是否与电路板匹配，并设置 `MCU_NAME`（显示在启动横幅中）；`clock.c` 保持 F429 的 PLLI2SQ 字段有效。仍为 168 MHz（USB 需要精确的 48 MHz）。

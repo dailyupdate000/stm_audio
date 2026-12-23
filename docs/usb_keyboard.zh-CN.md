@@ -17,7 +17,7 @@
 | 修改按键或增加设备类型 | 第 12 节 |
 
 **状态：** 键盘 / 鼠标层（`usb_hid.c`）在模拟的键盘、鼠标和无线接收器上通过了 74 项 PC 检查
-（`tests/host/test_hid.c`）。寄存器驱动（`usb_host.c`）、端口逻辑（`usb_port.c`）和 rev 0.2 硬件已通过编译检查，并对照数据手册做过审查，但**尚未在真实硬件上运行过**。第 9 节的工作台检查清单仍有待完成。
+（`tests/host/test_hid.c`）。主机驱动（`usb_host.c`，基于 HAL_HCD）、端口逻辑（`usb_port.c`）和 rev 0.2 硬件已通过编译检查，并对照数据手册做过审查，但**尚未在真实硬件上运行过**。第 9 节的工作台检查清单仍有待完成。
 
 ---
 
@@ -166,14 +166,14 @@ usb_port.c       role: DEVICE (USB drive) / HOST / FAULT, 5 V, TUSB320          
   |                \
 usb_hid.c        enumeration, report parsing,     usb_otg.c + usb_msc.c: USB drive
   |              key / button / wheel events       (docs/usb_drive.md)
-usb_host.c       OTG_FS host registers: port reset, channels, control and interrupt transfers
+usb_host.c       OTG_FS host on HAL_HCD: port reset timing, channels, control and interrupt transfers
 ```
 
-* **一切都在主循环中轮询。** 在主机模式下，OTG 中断在 NVIC 中被禁用。键盘最多每隔几毫秒发送一次报告；主循环的运行速度远快于此，而且轮询使驱动保持简单，也不会与音频中断产生竞争。
+* **OTG 中断搬运数据包，其余工作由主循环完成。** `HAL_HCD` 只能通过其中断处理函数工作，因此在主机模式下 OTG 中断是打开的（优先级 6，低于音频和蓝牙）。它运行各个通道并保存每次传输的结果；主循环启动传输并读取结果（`usb_port_poll()` 每轮运行，`poll_usb_input()` 每 2 ms 运行一次）。每次中断都很短（键盘报告只有几个字节），并且主循环在调用 HAL 时会屏蔽该中断。以前的寄存器级驱动一直关闭该中断，一切都靠轮询（[设计决策 D6](design_decisions.zh-CN.md#d6-drivers-on-the-stm32cube-hal)）。
 * **`usb_hid.c` 是可移植的 C 代码。** 它只通过 `usb_hid.h` 中的小型传输 API 与硬件交互（`usbh_ctrl_start/poll`、
   `usbh_intr_open/start/poll`、`usbh_xfer_abort`）。`usb_host.c` 在 STM32 上实现了它；`tests/host/test_hid.c` 在 PC 上用一个模拟设备实现了它，74 项检查就是这样运行的。
 * **内存：** 约增加 17.5 KB 闪存、0.7 KB SRAM、0.4 KB CCM（PCB 构建：
-  225,576 / 129,537 / 39,484 字节）。描述符缓冲区（256 B）和两个报告缓冲区（2 × 64 B）位于 CCM 中；USB 内核从不通过 DMA 访问它们，因为 FIFO 由 CPU 读取。
+  225,576 / 129,537 / 39,484 字节，为寄存器级驱动的测量值；现在 HAL 的 HCD 句柄与设备驱动的 PCD 句柄共用 CCM 中一个 1.2 KB 的 union）。描述符缓冲区（256 B）和两个报告缓冲区（2 × 64 B）位于 CCM 中；USB 内核从不通过 DMA 访问它们，因为 FIFO 由 CPU 读取。
 
 ---
 
@@ -185,41 +185,42 @@ usb_host.c       OTG_FS host registers: port reset, channels, control and interr
 
 同一个 OTG_FS 内核在设备模式下运行 U盘功能（参见
 [usb_drive.md 第 4.3 节](usb_drive.zh-CN.md#43-start-up-sequence-core_start--30-ms--core_init)）。
-在主机模式下，`usbh_start()`：
-1. 复位内核（`GRSTCTL.CSRST`）；
-2. 选择内部 PHY；
-3. 设置 `GCCFG = PWRDWN | NOVBUSSENS`；
-4. 强制主机模式（`GUSBCFG.FHMOD`）；
-5. 等待 30 ms；
-6. 然后由 `host_init()` 设置以下内容。
+`usb_host.c` 通过 ST 的 HCD 驱动（`stm32f4xx_hal_hcd.c`，内核层 `stm32f4xx_ll_usb.c`）驱动它。在主机模式下，`usbh_start()`：
+1. 打开 OTG_FS 时钟并复位整个外设（RCC）；
+2. 把 PA11 / PA12 设为 AF10；
+3. 选择内部 PHY 并强制主机模式（`GUSBCFG.PHYSEL`、`FHMOD`），与设备模式一样直接写寄存器：HAL 没有只选择模式而不忙等 25 ms 的函数；
+4. 非阻塞地等待 30 ms（`PH_MODE_WAIT`，由 `usbh_port_poll()` 结束）；
+5. 然后 `host_init()` 调用 `HAL_HCD_Init()`（内核软复位，打开收发器，`NOVBUSSENS`，主机模式，FIFO 大小，通道和全局中断屏蔽），设置 48 MHz PHY 时钟（内核层的 `USB_InitFSLSPClkSel()`），屏蔽 SOF 中断（它每 1 ms 触发一次，并不需要），以优先级 6 使能 OTG 中断，并调用 `HAL_HCD_Start()`。
 
-| 寄存器 | 值 | 原因 |
-|---|---|---|
-| `HCFG.FSLSPCS` | 1（48 MHz PHY 时钟），低速时为 2（6 MHz） | RM0090 HCFG，PDF p. 1280 |
-| `HFIR` | 48000，低速时为 6000 | 一帧 = PHY 时钟下的 1 ms（HFIR，p. 1280） |
-| `GRXFSIZ` | 128 字 | 接收的数据 |
-| `HNPTXFSIZ` | 64 字 | SETUP 和 OUT 数据 |
-| `HPTXFSIZ` | 64 字 | 周期性 OUT（未使用，但不能重叠） |
-| `HPRT.PPWR` | 1 | 端口供电（5 V 本身由 `usb_port.c` 开关） |
+| 寄存器 | 值 | 由谁设置 | 原因 |
+|---|---|---|---|
+| `HCFG.FSLSPCS` | 1（48 MHz PHY 时钟），低速时为 2（6 MHz） | `host_init()`；端口使能时由 HAL 切换，断开时由 HAL 切回 48 MHz | RM0090 HCFG，PDF p. 1280 |
+| `HFIR` | 48000，低速时为 6000 | 同上 | 一帧 = PHY 时钟下的 1 ms（HFIR，p. 1280） |
+| `GRXFSIZ` | 128 字 | `HAL_HCD_Init()` | 接收的数据 |
+| `HNPTXFSIZ` | 96 字 | `HAL_HCD_Init()` | SETUP 和 OUT 数据 |
+| `HPTXFSIZ` | 64 字 | `HAL_HCD_Init()` | 周期性 OUT（未使用，但不能重叠） |
+| `HPRT.PPWR` | 1 | `HAL_HCD_Start()` | 端口供电（5 V 本身由 `usb_port.c` 开关） |
 
-FIFO RAM 为 1.25 KB = 320 字；使用了 256 字。
+FIFO RAM 为 1.25 KB = 320 字；使用了 288 字。这是 HAL 为 OTG_FS 固定的划分（HAL 没有修改它的函数）；寄存器级驱动使用的是 128 / 64 / 64 字。
 
 ### <a id="52-port-attach-reset-speed-usbh_port_poll"></a>5.2 端口：连接、复位、速度（`usbh_port_poll()`）
 
 | 步骤 | 时间 | 来源 |
 |---|---|---|
-| 检测到连接（`HPRT.PCSTS`）→ 去抖 | 100 ms | USB 2.0 7.1.7.3，T<sub>ATTDB</sub>（PDF p. 178） |
+| 检测到连接（`HAL_HCD_Connect_Callback()`，来自 `HPRT.PCDET`）→ 去抖 | 100 ms | USB 2.0 7.1.7.3，T<sub>ATTDB</sub>（PDF p. 178） |
 | 端口复位（`HPRT.PRST` = 1） | 60 ms | USB 2.0 7.1.7.5：根端口驱动复位至少 50 ms（T<sub>DRSTR</sub>，PDF p. 181） |
-| 等待 `HPRT.PENA`，读取 `PSPD` | | RM0090 HPRT，PDF p. 1283 |
-| 低速：将 PHY 时钟切换到 6 MHz 并再次复位 | | RM0090 34.17.2 主机初始化，PDF p. 1324 |
+| 等待端口被使能（`HAL_HCD_PortEnabled_Callback()`，来自 `HPRT.PENCHNG`），用 `HAL_HCD_GetCurrentSpeed()` 读取速度 | | RM0090 HPRT，PDF p. 1283 |
+| 低速：HAL 刚把 PHY 时钟切换到 6 MHz；驱动再次复位端口 | | RM0090 34.17.2 主机初始化，第 11 步，PDF p. 1324 |
 | 复位恢复 | 20 ms | USB 2.0 T<sub>RSTRCY</sub> = 10 ms（PDF p. 179） |
 
 键盘和简单的鼠标通常是**低速**（1.5 Mbit/s）。无线接收器和游戏设备通常是全速（12 Mbit/s）。两者都能工作。
 复位失败超过 3 次后，端口放弃，直到设备被拔出。
 
+**端口复位仍由驱动自己完成。** `HAL_HCD_ResetPort()` 写的是同一个位，但在两次写入之间忙等约 110 ms（100 ms + 10 ms），这对正在播放音频的主循环来说太长了。因此 `port_reset_bit()` 自己写 `HPRT.PRST`（写时屏蔽 OTG 中断，因为 HAL 的端口处理函数也会写 `HPRT`），并由 `usbh_port_poll()` 非阻塞地计时 60 ms。
+
 `HPRT` 有四个写 1 清零位（`PENA`、`PCDET`、`PENCHNG`、
 `POCCHNG`）。粗心的读-改-写会清除它们，而向
-`PENA` 写 1 甚至会**禁用端口**。`hprt_rw()` 在每次写入时都会把它们屏蔽掉。
+`PENA` 写 1 甚至会**禁用端口**。`port_reset_bit()` 会把它们屏蔽掉（`HPRT_W1C`）。
 
 ### <a id="53-channels-and-transfers"></a>5.3 通道与传输
 
@@ -231,23 +232,21 @@ FIFO RAM 为 1.25 KB = 320 字；使用了 256 字。
 | 1 | 控制 IN：数据阶段、IN 状态阶段 |
 | 2, 3 | 中断 IN：两条报告管道（键盘、鼠标） |
 
-规则来自 RM0090 34.17.4 "Host programming model"（主机编程模型，PDF pp. 1325–1336）：
-* **启动：** 设置 `HCCHAR`（设备地址、端点、类型、MPS）、`HCTSIZ`
-  （字节数、包数、PID），然后置 `CHENA`。中断通道在当前帧号为偶数时还要设置
-  `ODDFRM`，使传输在下一帧发出。
-* **IN 数据**到达 RX FIFO。`GRXSTSP` 指明是哪个通道以及多少字节（PKTSTS = 2：IN 数据，PDF p. 1274）。每收到一个完整的包后，只要 `HCTSIZ.PKTCNT` > 0，就重新使能通道。
+**由中断驱动。** `HAL_HCD` 只能通过其中断处理函数工作，因此在主机模式下 OTG 中断是打开的（优先级 6，低于音频 DMA 和蓝牙 UART）。寄存器级驱动关闭了该中断，一切都靠轮询。现在的分工如下：
+
+* **主循环**（`usb_host.c`，由 `usb_hid.c` 调用）：`ch_start()` 把通道参数存入 HAL 句柄，并调用 `HAL_HCD_HC_Init()`（`HCCHAR`：设备地址、端点、方向、类型、MPS；通道中断屏蔽）和 `HAL_HCD_HC_SubmitRequest()`（`HCTSIZ`：字节数、包数、PID；中断通道设置 `ODDFRM`，使传输在下一帧发出；`CHENA`；把 OUT 数据写入 FIFO）。之后由 `ch_poll()` 读取结果。主循环中的每次 HAL 调用都在屏蔽 OTG 中断的情况下进行。
+* **中断**（`HAL_HCD_IRQHandler()`；其中的 `HCD_HC_IN_IRQHandler` / `HCD_HC_OUT_IRQHandler` 实现了 RM0090 34.17.4 的伪代码，PDF pp. 1325–1336）：从 RX FIFO 读取 IN 数据，每收到一个完整的包后重新使能通道（fig. 399，p. 1331），在 `XFRC`、NAK、STALL 或出错后停止通道，并调用 `HAL_HCD_HC_NotifyURBChange_Callback()`，由它为 `ch_poll()` 保存结果。
+
+规则：
 * **NAK**（"暂时没有数据"）：
-  * 控制传输会停止通道并重试，每个阶段最长 600 ms
-    （设备可能 NAK 长达 500 ms，USB 2.0 9.2.6.4）；
-  * 中断传输只报告 `UH_NAK`，表示键盘没有新数据。
-* **停止**通道：同时设置 `CHDIS` 和 `CHENA`，然后等待
-  `CHH`。中断通道在 `XFRC` 之后无需停止（PDF
-  p. 1334）。
+  * 控制 IN：HAL 自己重新使能通道；驱动在该阶段的时限 600 ms 后将其停止（设备可能 NAK 长达 500 ms，USB 2.0 9.2.6.4）；
+  * 控制 OUT（SETUP、状态）：HAL 停止通道并报告"未就绪"；驱动重新发送同一个包，直到时限；
+  * 中断 IN：报告为 `UH_NAK`，表示键盘没有新数据。
+* **彻底停止**通道（超时、中止）：`ch_kill()` 在 HAL 句柄中把通道标记为已停止，并在 `HCINTMSK` 中只保留 `CHH` 不屏蔽（直接写寄存器：HAL 没有设置该屏蔽的函数），然后调用 `HAL_HCD_HC_Halt()`（`CHDIS` + `CHENA`）。否则，HAL 的处理函数会在 `CHH` 到来时重新启动通道。随后驱动最多等待 20 ms，直到 `HCCHAR.CHENA` 清零（直接读取：HAL 没有返回它的函数）。
 * **数据翻转（data toggle）：** SETUP 使用 PID SETUP。数据阶段和状态阶段从
   DATA1 开始。中断管道在 SET_CONFIGURATION 之后从 DATA0 开始（USB 2.0
-  9.1.1.5，PDF p. 271），每次成功传输后翻转。
-* **错误**（`TXERR`、`BBERR`、`DTERR`、`FRMOR`、`AHBERR`）和 STALL 会以
-  `UH_ERR` / `UH_STALL` 结束传输。`usbh_errors()` 对它们计数，供控制台显示。
+  9.1.1.5，PDF p. 271）；HAL 在每次收到报告后翻转，NAK 时不翻转。
+* **错误：** 发生传输错误时，HAL 对控制传输重试 3 次，然后报告错误。对于 OUT 包，驱动在每次重试时把数据重新放入 FIFO（`USB_WritePacket()`），因为 HAL 不会这样做。在中断管道上，错误会立即报告（反正下一次轮询就是一次新的尝试）。错误和 STALL 会以 `UH_ERR` / `UH_STALL` 结束传输；`usbh_errors()` 对错误计数，供控制台显示。
 
 ### <a id="54-enumeration-usb_hidc-state-machine"></a>5.4 枚举（`usb_hid.c`，状态机）
 
@@ -275,7 +274,7 @@ FIFO RAM 为 1.25 KB = 320 字；使用了 256 字。
 
 * 每条管道每隔 max(`bInterval`, 2) ms 轮询一次。
 * 连续出现 25 次错误后，该管道被丢弃。当所有管道都丢弃后，状态变为"失败"，并显示 **"device stopped answering"**（设备停止响应）。
-* 拔出由端口检测到（`HPRT.PCSTS` = 0）：运行 `hid_detach()`，释放所有虚拟按键，并显示 "Keyboard / mouse removed"（键盘 / 鼠标已移除）。
+* 拔出由 HAL 报告（`HAL_HCD_Disconnect_Callback()`，来自 `GINTSTS.DISCINT`）：运行 `hid_detach()`，释放所有虚拟按键，并显示 "Keyboard / mouse removed"（键盘 / 鼠标已移除）。
 
 ---
 

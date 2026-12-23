@@ -1,6 +1,8 @@
 /*
- * debug.h -- debug console on USART1 (115200 8N1, interrupt driven TX ring).
- * debug.h —— USART1 上的调试控制台（115200 8N1，中断驱动的 TX 环形缓冲区）。
+ * debug.h -- debug console on USART1 (115200 8N1, interrupt driven TX ring,
+ * STM32Cube HAL UART underneath).
+ * debug.h —— USART1 上的调试控制台（115200 8N1，中断驱动的 TX 环形缓冲区，
+ * 底层使用 STM32Cube HAL UART）。
  *
  * LOG(...) prints "[  12.345] module: text\r\n". Set LOG_LEVEL in Keil
  * (Options > C/C++ > Define) to 0 to remove all logging from the build.
@@ -48,5 +50,15 @@ void debug_log(char level, const char *tag, const char *fmt, ...);
 
 #define ASSERT(x) do { if (!(x)) debug_assert_fail(__FILE__, __LINE__, #x); } while (0)
 void debug_assert_fail(const char *file, int line, const char *expr);
+
+/* Raw polled byte I/O for bt_bridge() only (interrupts off, never returns):
+ * debug_raw_begin() stops the interrupt transfers, debug_raw_getc() returns
+ * a byte or -1, debug_raw_putc() waits until the byte is sent.
+ * 仅供 bt_bridge() 使用的原始轮询字节收发（关中断、永不返回）：
+ * debug_raw_begin() 停止中断方式的传输，debug_raw_getc() 返回一个字节或 -1，
+ * debug_raw_putc() 一直等到字节发出。 */
+void debug_raw_begin(void);
+int  debug_raw_getc(void);
+void debug_raw_putc(uint8_t c);
 
 #endif

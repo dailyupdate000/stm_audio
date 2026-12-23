@@ -11,13 +11,16 @@
  * PA12 = D+。两者同一时间只能运行一个；由 drv/usb_port.c 决定运行哪个
  * （根据线缆类型）并切换 5 V 供电。
  *
- * Polled from the main loop, no interrupt: keyboards and mice send a few
- * 8-byte reports per second, a main-loop pass takes ~1-3 ms, so polling is
- * fast enough and cannot disturb the audio interrupts. The peripheral's
- * interrupt stays disabled in host mode.
- * 在主循环中轮询，不使用中断：键盘和鼠标每秒只发送少量 8 字节报告，
- * 一次主循环约 1-3 ms，所以轮询足够快，而且不会干扰音频中断。
- * 主机模式下外设的中断保持禁用。
+ * Built on the STM32Cube HAL HCD driver (stm32f4xx_hal_hcd.c). The HAL's
+ * interrupt handler runs the bus side (OTG_FS_IRQHandler in usb_otg.c ->
+ * HAL_HCD_IRQHandler, priority 6, below the audio interrupts); the
+ * keyboard / mouse layer starts transfers and polls their results from the
+ * main loop: keyboards and mice send a few 8-byte reports per second, a
+ * main-loop pass takes ~1-3 ms, so that is fast enough.
+ * 基于 STM32Cube HAL 的 HCD 驱动（stm32f4xx_hal_hcd.c）。总线一侧由 HAL 的中断
+ * 处理函数完成（usb_otg.c 中的 OTG_FS_IRQHandler -> HAL_HCD_IRQHandler，优先级 6，
+ * 低于音频中断）；键盘 / 鼠标层在主循环中启动传输并轮询结果：键盘和鼠标每秒
+ * 只发送少量 8 字节报告，一次主循环约 1-3 ms，所以足够快。
  *
  * What it does:
  *   port:      wait for a device (PCSTS), 100 ms debounce, 60 ms bus

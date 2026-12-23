@@ -4,7 +4,7 @@ English | [简体中文](offline_setup.zh-CN.md)
 
 Everything in this repository builds and tests with no internet connection
 once the tools are installed. Source code, libraries (FatFs, minimp3, CMSIS
-headers), the FatFs manual, all design notes and all generators are already in
+headers, the STM32Cube HAL), the FatFs manual, all design notes and all generators are already in
 the repository, including the **datasheets of every part** (`docs/datasheets/`).
 Only the **tools** have to be downloaded once, while online; the offline kit
 below fetches them (and, optionally, the datasheets again from the makers). This procedure was last checked on 2026-12-21, see
@@ -16,7 +16,8 @@ below fetches them (and, optionally, the datasheets again from the makers). This
 |---|---|---|
 | FatFs R0.15a + its HTML manual | `firmware/stm32/third_party/fatfs`, `docs/vendor/fatfs/00index_e.html` | FatFs (BSD-style) |
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
-| CMSIS-Core + STM32F4 device headers (only for the compile check; Keil uses its packs) | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
+| CMSIS-Core + STM32F4 device headers v2.6.12 (used by the compile check and, listed first in the include paths, by Keil too: [keil_setup.md](keil_setup.md#2-open-and-build) step 6) | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
+| STM32Cube HAL driver v1.8.6 (ST stm32f4xx-hal-driver, tag v1.8.6, commit 6ef30cf; unchanged, the set of STM32CubeF4 v1.29.0), with ST's release notes | `firmware/stm32/third_party/stm32f4xx_hal_driver` (`LICENSE.md`, `Release_Notes.html`) | BSD-3-Clause |
 | Phone / watch message protocol | `shared/remote_protocol.h` | project |
 | Datasheets of every part and the USB standards (23 files in the repository, plus 6 ST documents for the STM32 that the offline kit downloads: Bluetooth module + AT commands + application guide, MCU, reference manual, codec, ..., USB 2.0, USB mass storage BOT and UFI, SCSI commands and the T10 sense code list, AN4879, USBLC6-2, Discovery schematic; for the USB keyboard: HID 1.11, HID usage tables, TUSB320, TPS61023, 2N7002), with sources and SHA-256 checksums | `docs/datasheets/` (see its README) | manufacturers' |
 | Converter for word-timed subtitles | `tools/subtitles/words_to_lrc.py` (standard Python) | project |
@@ -108,6 +109,7 @@ No output means every file is intact.
 | Register details (DMA, I2S, RCC...) | `offline_kit\datasheets\RM0090_STM32F407_reference_manual.pdf`, downloaded by the kit; not in the repository (RM0090 covers the STM32F429 too; RCC is chapter 6 for the F429, chapter 7 for the F407). The code comments quote the section numbers. |
 | Pin alternate functions | STM32F429 datasheet (PCB) table 12, or STM32F407 datasheet (Discovery) table 9, "Alternate function mapping"; our choice is in `hardware/pinout.csv` |
 | FatFs API | `docs/vendor/fatfs/00index_e.html` |
+| STM32Cube HAL API | the comment blocks at the top of each file in `firmware/stm32/third_party/stm32f4xx_hal_driver/Src/` ("How to use this driver") and the function headers; which modules are on: `firmware/stm32/src/board/stm32f4xx_hal_conf.h` |
 | Codec registers | WM8960 datasheet; the register use is commented in `firmware/stm32/src/bsp/wm8960.c` |
 | Bluetooth module commands and events | `docs/datasheets/FSC-BT1036_AT_command_set_r6.2.pdf`; English summary of what we use in [bt_module.md](bt_module.md) |
 | Word-timed subtitles | [practice_features.md](practice_features.md#which-word-was-wrong) |

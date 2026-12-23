@@ -62,11 +62,26 @@ A2DP 只能单向传输音频，即传到耳机。耳机的麦克风 **只能** 
 
 这不需要任何语言模型，因此可以在 MCU 上离线运行，并适用于任何语言。它能发现 "这部分听起来不一样"（读错词、发音错误、漏读或多读词）。它不识别单词。
 
-## <a id="d6-register-level-drivers-no-stm32cube-hal"></a>D6. 寄存器级驱动，不使用 STM32Cube HAL
+## <a id="d6-drivers-on-the-stm32cube-hal"></a>D6. 驱动基于 STM32Cube HAL
 
-驱动直接基于 CMSIS 寄存器编写，使用 Keil 的 STM32F4xx 器件系列包（Device Family Pack）自带的 CMSIS 头文件。原因：
-* 没有代码生成器，不需要下载 150 MB 的 Cube 软件包。只要安装了 Keil 软件包，就能离线编译。
-* 每个驱动都简短易读，并注明了参考手册的章节。
+*决定：* `drv/` 和 `sys/` 中的驱动使用 ST 的 **STM32Cube HAL**（stm32f4xx-hal-driver **v1.8.6**）。它们最初是基于 CMSIS 的寄存器级代码，后来应要求进行了转换，每个驱动都保留了其公共 API。仓库中只收录了 HAL 驱动组件，未作修改，位于 `firmware/stm32/third_party/stm32f4xx_hal_driver/`（约 3.8 MB，BSD-3-Clause，来自 github.com/STMicroelectronics/stm32f4xx-hal-driver 的 tag v1.8.6）。STM32CubeF4 v1.29.0 正是把这个版本与 `third_party/cmsis` 中已有的 CMSIS 器件头文件 v2.6.12 配套使用（ST 要求 CMSIS core、器件头文件和 HAL 的版本相互匹配）。不使用代码生成器（CubeMX）：配置文件是手写的 `firmware/stm32/src/board/stm32f4xx_hal_conf.h`。
+
+*原因：*
+* HAL 由 ST 维护和测试，并且广为人知：用过任何 STM32 项目的读者，认出 `HAL_I2C_Mem_Write()` 要比读懂一串寄存器写操作快得多。
+* 代码更容易移植到其他 STM32 系列。
+* 以前反对它的理由（"不需要下载 150 MB 的 Cube 软件包"）已不再成立：仓库中只有 3.8 MB 的驱动文件夹，因此项目仍然可以离线编译。
+
+*代价：*
+* 约 **+31 KB 闪存**，HAL 句柄约占 **2.6 KB RAM**（大小见 [测试，编译检查](testing.zh-CN.md#2-arm-compile-check-teststarget)）。Discovery 板（F407）只剩约 1.4 KB SRAM；为腾出空间，控制台 `config` 命令现在用一个 160 字节的栈缓冲区逐行打印，而不是使用一个 1800 字节的静态缓冲区。
+* 几处行为差异：
+  * 如果音频 PLL 在 HAL 的 2 ms 超时内没有锁定，`clock_set_audio_rate()` 返回 -1（以前：无限等待）。
+  * I2C：总线卡死时，最多需要 25 ms（HAL 固定的忙标志等待时间）才返回 -1，以前约 2 ms。
+  * SD 卡：每个 512 字节块一次 HAL 调用；估算（未实测）每读一个扇区约 330 µs，以前约 250 µs，仍远低于 44.1 kHz 立体声一个扇区所能播放的 2.9 ms。SPI 调用现在带有超时。
+  * I2S 全双工：HAL 只从 RX DMA 流报告半满/全满，因此 TX 的补充数据移到了 RX 回调中，并且两者的优先级互换（RX 流为 1，TX 流为 2）。
+  * USB 主机模式现在由中断驱动（OTG 中断，优先级 6），因为 HAL_HCD 只能通过其中断处理函数工作；以前是关闭中断、轮询运行（[USB 键盘](usb_keyboard.zh-CN.md)）。
+  * 蓝牙 UART：接收出错后 HAL 会停止 RX DMA；驱动在 `bt_poll()` 中重新启动它。在 Discovery 板上（没有 RTS/CTS），模块在这段短暂间隙中发送的字节可能丢失。
+* 在 HAL 没有相应函数、或只有阻塞式函数的地方，仍直接读写寄存器，每处都有注释说明原因：SCB 故障寄存器（`main.c`）、FPU 使能 `SCB->CPACR`（`clock.c`）、DWT 周期计数器（`systime.c`、`debug.c`）、读取 RCC BDCR 的一个位（`rtc.c`）、少数 OTG 内核步骤（`usb_otg.c`、`usb_host.c`：无需 25 ms 忙等即可强制模式、非阻塞的端口复位、强制停止通道）、I2S 预分频的安全网（`i2s_audio.c`），以及读一次 I2C DR 以丢弃残留字节（`i2c.c`）。
+* 与寄存器级版本一样，尚未在硬件上测试。见 [测试](testing.zh-CN.md) 中的硬件调试检查清单。
 
 ## <a id="d7-sd-card-over-spi-not-sdio"></a>D7. SD 卡使用 SPI，而不是 SDIO
 
@@ -94,11 +109,11 @@ A2DP 只能单向传输音频，即传到耳机。耳机的麦克风 **只能** 
 
 ## <a id="d11-usb-drive-with-the-stm32s-own-usb-card-handed-over-as-a-whole"></a>D11. 用 STM32 自带的 USB 实现 U 盘，整张卡整体交出
 
-*决定：* USB-C 数据线接到 STM32 自带的全速 USB（OTG_FS）。设备是一个标准的 USB 大容量存储设备（Bulk-Only Transport + SCSI），与其他驱动一样以寄存器级编写。电脑使用存储卡期间，设备自身的文件系统处于卸载状态。
+*决定：* USB-C 数据线接到 STM32 自带的全速 USB（OTG_FS）。设备是一个标准的 USB 大容量存储设备（Bulk-Only Transport + SCSI），与其他驱动一样基于 HAL 的 PCD 驱动（D6）。电脑使用存储卡期间，设备自身的文件系统处于卸载状态。
 
 *原因：* 大容量存储在 Windows、macOS 或 Linux 上都不需要驱动或应用，并且可以离线使用。STM32（F429 或 F407）本来就有 USB 外设和 48 MHz 时钟，因此硬件成本只是一颗 ESD 芯片和两个电阻。把整张卡交出去是唯一安全的方法：两个 FAT 驱动同时写一张卡会把它损坏。MTP 可以共享，但需要大得多的协议栈。蓝牙文件传输会慢 20-50 倍。
 
-*代价：* 电脑占用存储卡期间无法播放（音量、速度和定时器仍可使用）；约 12 KB 闪存和 2.3 KB SRAM；基于 SPI 的全速传输约为 0.5-0.9 MB/s，比读卡器慢（估算值，尚未实测）。
+*代价：* 电脑占用存储卡期间无法播放（音量、速度和定时器仍可使用）；约 12 KB 闪存和 2.3 KB SRAM（以前的寄存器级驱动的数值；HAL 会使其增加，见 D6）；基于 SPI 的全速传输约为 0.5-0.9 MB/s，比读卡器慢（估算值，尚未实测）。
 
 ## <a id="d12-stm32f429vit6-on-the-pcb-stm32f407-kept-for-the-discovery-prototype"></a>D12. PCB 使用 STM32F429VIT6，Discovery 原型保留 STM32F407
 

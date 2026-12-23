@@ -113,11 +113,26 @@ GROUPS = [
     ('app', 'firmware/stm32/src/app'),
     ('port', 'firmware/stm32/src/port'),
     ('fatfs', 'firmware/stm32/third_party/fatfs'),
+    # STM32Cube HAL v1.8.6, vendored unchanged (STM32CubeF4 v1.29.0 set)
+    # STM32Cube HAL v1.8.6，原样随仓库提供（STM32CubeF4 v1.29.0 配套版本）
+    ('hal', 'firmware/stm32/third_party/stm32f4xx_hal_driver/Src'),
 ]
 EXCLUDE = {'ffsystem.c',      # only for FF_USE_LFN==3 / FF_FS_REENTRANT (both off) / 仅用于 FF_USE_LFN==3 / FF_FS_REENTRANT（两者都关闭）
            'afile_stdio.c'}   # PC build of the file layer / 文件层的 PC 构建版本
 
-INCLUDES = ['firmware/stm32/src/board', 'firmware/stm32/src/sys', 'firmware/stm32/src/drv',
+# The vendored CMSIS headers come first: HAL v1.8.6 belongs with CMSIS device
+# v2.6.12, while the Keil pack 2.17.1 ships v2.6.8. uVision is expected to
+# pass these user include paths before the RTE / pack paths, so that the
+# repository's copies (the ones the compile check uses) are found first; not
+# yet confirmed in a real uVision build (docs/keil_setup.md, section 2).
+# 随仓库提供的 CMSIS 头文件放在最前：HAL v1.8.6 应与 CMSIS device v2.6.12 配套，
+# 而 Keil pack 2.17.1 带的是 v2.6.8。预期 uVision 会把这些用户包含路径放在
+# RTE / pack 路径之前，从而先找到仓库中的副本（即编译检查所用的头文件）；
+# 尚未在真实的 uVision 编译中确认（docs/keil_setup.md 第 2 节）。
+INCLUDES = ['firmware/stm32/third_party/cmsis/Core/Include',
+            'firmware/stm32/third_party/cmsis/Device/ST/STM32F4xx/Include',
+            'firmware/stm32/third_party/stm32f4xx_hal_driver/Inc',
+            'firmware/stm32/src/board', 'firmware/stm32/src/sys', 'firmware/stm32/src/drv',
             'firmware/stm32/src/bsp', 'firmware/stm32/src/audio', 'firmware/stm32/src/practice',
             'firmware/stm32/src/app', 'firmware/stm32/src/port', 'firmware/stm32/third_party/fatfs',
             'firmware/stm32/third_party/minimp3', 'shared']
@@ -157,7 +172,7 @@ def groups_xml():
 
 
 def target_xml(name, discovery, c):
-    defines = '%s HSE_VALUE=8000000 BOARD_DISCOVERY=%d' % (c['define'], discovery)
+    defines = '%s USE_HAL_DRIVER HSE_VALUE=8000000 BOARD_DISCOVERY=%d' % (c['define'], discovery)
     DEVICE = c['device']
     inc = ';'.join(rel(p) for p in INCLUDES)
     return f'''    <Target>

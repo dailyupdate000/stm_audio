@@ -82,5 +82,13 @@ uint8_t settings_mic_gain_step(int db, int dir);
  * 控制台："set key value" / "get key" */
 int  settings_set_by_name(const char *key, const char *value);
 int  settings_print(char *out, uint32_t cap);
+/* One "key = value\r\n" line of the "config" listing: line i (0, 1, 2 ...)
+ * into out; returns its length, or -1 after the last key. cap >= 160 holds
+ * every line (last_file is the longest). Lets the console print the listing
+ * from a small stack buffer instead of an 1800-byte static one.
+ * "config" 列表中的一行 "key = value\r\n"：把第 i 行（0、1、2……）写入 out；
+ * 返回其长度，最后一个键之后返回 -1。cap >= 160 可容纳每一行（last_file 最长）。
+ * 这样控制台可以用一个小的栈上缓冲区输出列表，而不必用 1800 字节的静态缓冲区。 */
+int  settings_print_line(unsigned i, char *out, uint32_t cap);
 
 #endif
