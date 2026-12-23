@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 725" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif" font-size="13">
+  <title>LQFP-100: pin 44 = PE13 / LQFP-100：第 44 脚 = PE13</title>
+  <rect width="800" height="725" fill="#ffffff"/>
+  <text x="20" y="30" fill="#333333" font-size="17" font-weight="bold" text-anchor="start">MCU LQFP-100, top view: where pin 44 is / MCU LQFP-100 俯视图：第 44 脚的位置</text>
+  <text x="20" y="52" fill="#555" font-size="13" font-weight="normal" text-anchor="start">Same numbering on both boards (STM32F429VIT6 on the PCB, STM32F407VGT6 on Discovery).</text>
+  <text x="20" y="70" fill="#555" font-size="13" font-weight="normal" text-anchor="start">两块板的编号相同（PCB 上是 STM32F429VIT6，Discovery 上是 STM32F407VGT6）。</text>
+  <rect x="210" y="130" width="350" height="350" fill="#3c3c3c" rx="4"/>
+  <circle cx="234" cy="154" r="9" fill="#888"/>
+  <text x="385" y="297" fill="#ddd" font-size="18" font-weight="normal" text-anchor="middle">STM32F4</text>
+  <text x="385" y="321" fill="#ddd" font-size="14" font-weight="normal" text-anchor="middle">LQFP-100</text>
+  <text x="250" y="158" fill="#ddd" font-size="11" font-weight="normal" text-anchor="start">● pin 1 dot / 第 1 脚圆点</text>
+  <rect x="194" y="233.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="245.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="258" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="270.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="282.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="295.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="307.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="320" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="332.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="344.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="357.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="369.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="382" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="394.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="406.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="419.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="431.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="444" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="456.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="468.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="481.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="493.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="506" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="518.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="194" y="530.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="233.2" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="245.6" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="258" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="270.4" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="282.8" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="295.2" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="307.6" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="320" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="332.4" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="344.8" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="357.2" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="369.6" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="382" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="394.4" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="406.8" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="419.2" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="431.6" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="444" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="456.4" y="482" width="6" height="14" fill="#c0392b"/>
+  <rect x="468.8" y="482" width="6" height="14" fill="#2471a3"/>
+  <rect x="481.2" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="493.6" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="506" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="518.4" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="530.8" y="482" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="562" y="530.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="518.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="506" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="493.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="481.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="468.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="456.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="444" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="431.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="419.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="406.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="394.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="382" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="369.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="357.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="344.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="332.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="320" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="307.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="295.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="282.8" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="270.4" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="258" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="245.6" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="562" y="233.2" width="14" height="6" fill="#b9b9b9"/>
+  <rect x="530.8" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="518.4" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="506" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="493.6" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="481.2" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="468.8" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="456.4" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="444" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="431.6" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="419.2" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="406.8" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="394.4" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="382" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="369.6" y="114" width="6" height="14" fill="#7d3c98"/>
+  <rect x="357.2" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="344.8" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="332.4" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="320" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="307.6" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="295.2" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="282.8" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="270.4" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="258" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="245.6" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <rect x="233.2" y="114" width="6" height="14" fill="#b9b9b9"/>
+  <text x="188" y="240.2" fill="#666" font-size="11" font-weight="normal" text-anchor="end">1</text>
+  <text x="188" y="537.8" fill="#666" font-size="11" font-weight="normal" text-anchor="end">25</text>
+  <text x="236.2" y="512" fill="#666" font-size="11" font-weight="normal" text-anchor="middle">26</text>
+  <text x="533.8" y="512" fill="#666" font-size="11" font-weight="normal" text-anchor="middle">50</text>
+  <text x="582" y="537.8" fill="#666" font-size="11" font-weight="normal" text-anchor="start">51</text>
+  <text x="582" y="240.2" fill="#666" font-size="11" font-weight="normal" text-anchor="start">75</text>
+  <text x="533.8" y="108" fill="#666" font-size="11" font-weight="normal" text-anchor="middle">76</text>
+  <text x="236.2" y="108" fill="#666" font-size="11" font-weight="normal" text-anchor="middle">100</text>
+  <line x1="459.4" y1="498" x2="399.4" y2="575" stroke="#c0392b" stroke-width="1.5"/>
+  <text x="395.4" y="579" fill="#c0392b" font-size="13" font-weight="normal" text-anchor="end">pin 44 = PE13: 19th from the left, 7th from the right</text>
+  <text x="395.4" y="597" fill="#c0392b" font-size="13" font-weight="normal" text-anchor="end">第 44 脚 = PE13：左数第 19 个，右数第 7 个</text>
+  <text x="395.4" y="615" fill="#c0392b" font-size="13" font-weight="normal" text-anchor="end">PCB: TP2 (no pad) · Discovery: TP1</text>
+  <line x1="471.8" y1="498" x2="529.4" y2="575" stroke="#2471a3" stroke-width="1.5"/>
+  <text x="533.4" y="579" fill="#2471a3" font-size="13" font-weight="normal" text-anchor="start">pin 45 = PE14</text>
+  <text x="533.4" y="597" fill="#2471a3" font-size="13" font-weight="normal" text-anchor="start">Discovery: TP2</text>
+  <line x1="375.6" y1="112" x2="432.6" y2="90" stroke="#7d3c98" stroke-width="1.5"/>
+  <text x="436.6" y="88" fill="#7d3c98" font-size="13" font-weight="normal" text-anchor="start">pin 89 = PB3 (PCB TP1: probe it at J1 pin 6)</text>
+  <text x="20" y="650" fill="#333333" font-size="12" font-weight="normal" text-anchor="start">Numbering: pin 1 at the dot, then counter-clockwise: left side 1-25, bottom 26-50, right 51-75, top 76-100.</text>
+  <text x="20" y="668" fill="#333333" font-size="12" font-weight="normal" text-anchor="start">编号：第 1 脚在圆点处，然后逆时针：左边 1-25，下边 26-50，右边 51-75，上边 76-100。</text>
+  <text x="20" y="690" fill="#555" font-size="12" font-weight="normal" text-anchor="start">PCB TP2: touch the leg with a sharp probe tip or solder a thin wire (0.5 mm pin pitch: do not bridge pins 43 / 45).</text>
+  <text x="20" y="708" fill="#555" font-size="12" font-weight="normal" text-anchor="start">PCB 上的 TP2：用尖头探针接触引脚，或焊一根细导线（引脚间距 0.5 mm：不要和第 43 / 45 脚短接）。</text>
+</svg>

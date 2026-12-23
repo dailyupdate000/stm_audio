@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 385" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif" font-size="13">
+  <title>PCB J1: TP1 on pin 6 / PCB J1：TP1 在第 6 脚</title>
+  <rect width="760" height="385" fill="#ffffff"/>
+  <text x="20" y="30" fill="#333333" font-size="17" font-weight="bold" text-anchor="start">PCB: SWD header J1 (2x5, 1.27 mm) / PCB：SWD 插座 J1（2x5，1.27 mm）</text>
+  <text x="20" y="52" fill="#555" font-size="13" font-weight="normal" text-anchor="start">J1 is on the BOTTOM side; pin 1 is marked on the connector and the silkscreen.</text>
+  <text x="20" y="70" fill="#555" font-size="13" font-weight="normal" text-anchor="start">J1 在电路板背面；第 1 脚在插座和丝印上有标记。</text>
+  <rect x="185" y="90" width="370" height="150" rx="6" fill="#f4f4f4" stroke="#888"/>
+  <rect x="219" y="119" width="22" height="22" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="230" y="134" fill="#333333" font-size="12" font-weight="bold" text-anchor="middle">1</text>
+  <text x="230" y="110" fill="#666" font-size="12" font-weight="normal" text-anchor="middle">3V3</text>
+  <circle cx="230" cy="200" r="11" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="230" y="204" fill="#333333" font-size="12" font-weight="bold" text-anchor="middle">2</text>
+  <text x="230" y="230" fill="#666" font-size="12" font-weight="normal" text-anchor="middle">SWDIO</text>
+  <circle cx="300" cy="130" r="11" fill="#222222" stroke="#333" stroke-width="1.5"/>
+  <text x="300" y="134" fill="#ffffff" font-size="12" font-weight="bold" text-anchor="middle">3</text>
+  <text x="300" y="110" fill="#222222" font-size="12" font-weight="normal" text-anchor="middle">GND</text>
+  <circle cx="300" cy="200" r="11" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="300" y="204" fill="#333333" font-size="12" font-weight="bold" text-anchor="middle">4</text>
+  <text x="300" y="230" fill="#666" font-size="12" font-weight="normal" text-anchor="middle">SWCLK</text>
+  <circle cx="370" cy="130" r="11" fill="#222222" stroke="#333" stroke-width="1.5"/>
+  <text x="370" y="134" fill="#ffffff" font-size="12" font-weight="bold" text-anchor="middle">5</text>
+  <text x="370" y="110" fill="#222222" font-size="12" font-weight="normal" text-anchor="middle">GND</text>
+  <circle cx="370" cy="200" r="11" fill="#c0392b" stroke="#333" stroke-width="1.5"/>
+  <text x="370" y="204" fill="#ffffff" font-size="12" font-weight="bold" text-anchor="middle">6</text>
+  <text x="370" y="230" fill="#c0392b" font-size="12" font-weight="normal" text-anchor="middle">SWO = PB3</text>
+  <circle cx="440" cy="130" r="11" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="440" y="134" fill="#333333" font-size="12" font-weight="bold" text-anchor="middle">7</text>
+  <text x="440" y="110" fill="#666" font-size="12" font-weight="normal" text-anchor="middle">(nc)</text>
+  <circle cx="440" cy="200" r="11" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="440" y="204" fill="#333333" font-size="12" font-weight="bold" text-anchor="middle">8</text>
+  <text x="440" y="230" fill="#666" font-size="12" font-weight="normal" text-anchor="middle">(nc)</text>
+  <circle cx="510" cy="130" r="11" fill="#222222" stroke="#333" stroke-width="1.5"/>
+  <text x="510" y="134" fill="#ffffff" font-size="12" font-weight="bold" text-anchor="middle">9</text>
+  <text x="510" y="110" fill="#222222" font-size="12" font-weight="normal" text-anchor="middle">GND</text>
+  <circle cx="510" cy="200" r="11" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="510" y="204" fill="#333333" font-size="12" font-weight="bold" text-anchor="middle">10</text>
+  <text x="510" y="230" fill="#666" font-size="12" font-weight="normal" text-anchor="middle">NRST</text>
+  <text x="170" y="134" fill="#555" font-size="12" font-weight="normal" text-anchor="end">pin 1 ■</text>
+  <text x="20" y="305" fill="#333333" font-size="13" font-weight="normal" text-anchor="start">● TP1 = pin 6 (SWO / PB3, MCU pin 89)    ● GND = pins 3, 5, 9 (probe ground)</text>
+  <text x="20" y="325" fill="#333333" font-size="13" font-weight="normal" text-anchor="start">● TP1 = 第 6 脚（SWO / PB3，MCU 第 89 脚）    ● GND = 第 3、5、9 脚（探头接地）</text>
+  <text x="20" y="350" fill="#555" font-size="12" font-weight="normal" text-anchor="start">SWD debugging keeps working (pins 2 and 4); only SWO trace is unavailable while the test points are on.</text>
+  <text x="20" y="368" fill="#555" font-size="12" font-weight="normal" text-anchor="start">SWD 调试仍可使用（第 2、4 脚）；测试点打开期间只是不能使用 SWO 跟踪。</text>
+  <circle cx="370" cy="200" r="17" fill="none" stroke="#c0392b" stroke-width="2.5"/>
+</svg>

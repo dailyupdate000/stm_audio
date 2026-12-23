@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 629" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif" font-size="13">
+  <title>Discovery P1: TP1 pin 31, TP2 pin 32 / Discovery P1：TP1 第 31 脚，TP2 第 32 脚</title>
+  <rect width="760" height="629" fill="#ffffff"/>
+  <text x="20" y="30" fill="#333333" font-size="17" font-weight="bold" text-anchor="start">STM32F407G-DISC1: header P1 (2x25) / 插针 P1（2x25）</text>
+  <text x="20" y="52" fill="#555" font-size="13" font-weight="normal" text-anchor="start">Pin 1 of P1 is marked by a red square on the board (UM1472 figure 3).</text>
+  <text x="20" y="70" fill="#555" font-size="13" font-weight="normal" text-anchor="start">P1 的第 1 脚在板上用红色方块标出（UM1472 图 3）。</text>
+  <rect x="284" y="86" width="72" height="447.5" rx="4" fill="#202020"/>
+  <rect x="294" y="94" width="12" height="12" fill="#ffffff" stroke="#e74c3c" stroke-width="2"/>
+  <circle cx="340" cy="100" r="6" fill="#ffffff"/>
+  <circle cx="300" cy="117.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="117.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="135" r="6" fill="#ffffff"/>
+  <circle cx="340" cy="135" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="152.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="152.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="170" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="170" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="187.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="187.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="205" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="205" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="222.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="222.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="240" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="240" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="257.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="257.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="275" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="275" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="292.5" r="6" fill="#ffffff"/>
+  <circle cx="340" cy="292.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="310" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="310" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="327.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="327.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="345" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="345" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="362.5" r="6" fill="#c0392b"/>
+  <circle cx="340" cy="362.5" r="6" fill="#2471a3"/>
+  <circle cx="300" cy="380" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="380" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="397.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="397.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="415" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="415" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="432.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="432.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="450" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="450" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="467.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="467.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="485" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="485" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="502.5" r="6" fill="#8a8a8a"/>
+  <circle cx="340" cy="502.5" r="6" fill="#8a8a8a"/>
+  <circle cx="300" cy="520" r="6" fill="#ffffff"/>
+  <circle cx="340" cy="520" r="6" fill="#ffffff"/>
+  <text x="276" y="104" fill="#666" font-size="11" font-weight="normal" text-anchor="end">1</text>
+  <text x="276" y="191.5" fill="#666" font-size="11" font-weight="normal" text-anchor="end">11</text>
+  <text x="276" y="279" fill="#666" font-size="11" font-weight="normal" text-anchor="end">21</text>
+  <text x="276" y="366.5" fill="#666" font-size="11" font-weight="normal" text-anchor="end">31</text>
+  <text x="276" y="454" fill="#666" font-size="11" font-weight="normal" text-anchor="end">41</text>
+  <text x="276" y="524" fill="#666" font-size="11" font-weight="normal" text-anchor="end">49</text>
+  <text x="364" y="104" fill="#666" font-size="11" font-weight="normal" text-anchor="start">2</text>
+  <text x="364" y="191.5" fill="#666" font-size="11" font-weight="normal" text-anchor="start">12</text>
+  <text x="364" y="279" fill="#666" font-size="11" font-weight="normal" text-anchor="start">22</text>
+  <text x="364" y="366.5" fill="#666" font-size="11" font-weight="normal" text-anchor="start">32</text>
+  <text x="364" y="454" fill="#666" font-size="11" font-weight="normal" text-anchor="start">42</text>
+  <text x="364" y="524" fill="#666" font-size="11" font-weight="normal" text-anchor="start">50</text>
+  <line x1="290" y1="362.5" x2="200" y2="402.5" stroke="#c0392b" stroke-width="1.5"/>
+  <text x="196" y="406.5" fill="#c0392b" font-size="13" font-weight="bold" text-anchor="end">pin 31 = PE13 = TP1</text>
+  <text x="196" y="424.5" fill="#c0392b" font-size="13" font-weight="normal" text-anchor="end">第 31 脚 = PE13 = TP1</text>
+  <line x1="350" y1="362.5" x2="430" y2="402.5" stroke="#2471a3" stroke-width="1.5"/>
+  <text x="434" y="406.5" fill="#2471a3" font-size="13" font-weight="bold" text-anchor="start">pin 32 = PE14 = TP2</text>
+  <text x="434" y="424.5" fill="#2471a3" font-size="13" font-weight="normal" text-anchor="start">第 32 脚 = PE14 = TP2</text>
+  <line x1="290" y1="292.5" x2="200" y2="262.5" stroke="#333" stroke-width="1.5"/>
+  <text x="196" y="258.5" fill="#333333" font-size="13" font-weight="bold" text-anchor="end">pin 23 = GND (closest)</text>
+  <text x="196" y="276.5" fill="#333333" font-size="13" font-weight="normal" text-anchor="end">第 23 脚 = GND（最近）</text>
+  <circle cx="30" cy="563.5" r="6" fill="#ffffff" stroke="#333"/>
+  <text x="44" y="567.5" fill="#333333" font-size="13" font-weight="normal" text-anchor="start">GND: pins 1, 2, 5, 23, 49, 50  ·  pins 3, 4 = supply: not ground</text>
+  <text x="44" y="585.5" fill="#333333" font-size="13" font-weight="normal" text-anchor="start">GND：第 1、2、5、23、49、50 脚  ·  第 3、4 脚 = 电源：不是地</text>
+  <text x="20" y="611.5" fill="#555" font-size="12" font-weight="normal" text-anchor="start">Sources: UM1472 rev 9 table 7 pp. 30-31; MB997 E01 schematic sheet 2. / 来源：UM1472 rev 9 表 7 第 30-31 页；MB997 E01 原理图第 2 页。</text>
+</svg>

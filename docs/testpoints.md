@@ -35,7 +35,24 @@ interrupt entry before the first instruction.
 | Board | TP1 | TP2 | Ground |
 |---|---|---|---|
 | **Audio Buddy PCB** (STM32F429VIT6) | **PB3** = SWO line, on **J1 pin 6** (10-pin SWD header; netlist: `SWO = U1.89(PB3) J1.6`) | **PE13**, IC pin 44: not routed anywhere, no pad. Touch the IC leg with a sharp probe tip, or solder a thin wire (e.g. 0.1 mm enamelled) to the leg | J1 pin 3, 5 or 9, or test point TP3 |
-| **STM32F407G-DISC1** | **PE13**, header **P1** (MCU pin 44) | **PE14**, header **P1** (MCU pin 45) | any GND pin of P1 / P2 |
+| **STM32F407G-DISC1** | **PE13**, header **P1 pin 31** (MCU pin 44) | **PE14**, header **P1 pin 32** (MCU pin 45) | P1 pin 23 (closest), or 1, 2, 5, 49, 50 |
+
+**PCB, header J1** (TP1 on pin 6, ground on 3, 5 or 9):
+
+![PCB SWD header J1: pin 6 = TP1, pins 3, 5, 9 = GND](images/testpoints_pcb_j1.svg)
+
+**PCB TP2 and Discovery TP1 / TP2 on the MCU itself** (pin 44 = PE13, 45 =
+PE14; on the PCB pin 44 has no pad, so this picture is what you need to find it):
+
+![LQFP-100 top view: pin 44 = PE13, pin 45 = PE14, pin 89 = PB3](images/testpoints_lqfp100.svg)
+
+**Discovery, header P1** (TP1 on pin 31, TP2 on pin 32, nearest ground on pin 23):
+
+![STM32F407G-DISC1 header P1: pin 31 = PE13 = TP1, pin 32 = PE14 = TP2, GND pins](images/testpoints_disco_p1.svg)
+
+The three pictures are made by
+[`tools/docs/gen_testpoint_pictures.py`](../tools/docs/gen_testpoint_pictures.py)
+(standard Python, offline); its header lists the source of every pin number.
 
 Checks behind this choice:
 * PCB: `hardware/pinout.csv` / `netlist.csv` do not use PE13; PB3 only goes to

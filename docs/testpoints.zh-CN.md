@@ -24,7 +24,21 @@ TP2 的脉冲包含回调前后 HAL 自己的中断代码（整个 `OTG_FS_IRQHa
 | 电路板 | TP1 | TP2 | 地 |
 |---|---|---|---|
 | **Audio Buddy PCB**（STM32F429VIT6） | **PB3** = SWO 线，位于 **J1 第 6 脚**（10 针 SWD 插座；网表：`SWO = U1.89(PB3) J1.6`） | **PE13**，芯片第 44 脚：没有走线，也没有焊盘。用尖头探针直接接触芯片引脚，或在引脚上焊一根细导线（例如 0.1 mm 漆包线） | J1 第 3、5 或 9 脚，或测试点 TP3 |
-| **STM32F407G-DISC1** | **PE13**，插针 **P1**（MCU 第 44 脚） | **PE14**，插针 **P1**（MCU 第 45 脚） | P1 / P2 上任意 GND 引脚 |
+| **STM32F407G-DISC1** | **PE13**，插针 **P1 第 31 脚**（MCU 第 44 脚） | **PE14**，插针 **P1 第 32 脚**（MCU 第 45 脚） | P1 第 23 脚（最近），或第 1、2、5、49、50 脚 |
+
+**PCB 的插座 J1**（TP1 在第 6 脚，地在第 3、5 或 9 脚）：
+
+![PCB SWD 插座 J1：第 6 脚 = TP1，第 3、5、9 脚 = GND](images/testpoints_pcb_j1.svg)
+
+**PCB 的 TP2 以及 Discovery 的 TP1 / TP2 都在 MCU 本身上**（第 44 脚 = PE13，第 45 脚 = PE14；PCB 上第 44 脚没有焊盘，所以要靠这张图找到它）：
+
+![LQFP-100 俯视图：第 44 脚 = PE13，第 45 脚 = PE14，第 89 脚 = PB3](images/testpoints_lqfp100.svg)
+
+**Discovery 的插针 P1**（TP1 在第 31 脚，TP2 在第 32 脚，最近的地在第 23 脚）：
+
+![STM32F407G-DISC1 插针 P1：第 31 脚 = PE13 = TP1，第 32 脚 = PE14 = TP2，GND 引脚](images/testpoints_disco_p1.svg)
+
+这三张图由 [`tools/docs/gen_testpoint_pictures.py`](../tools/docs/gen_testpoint_pictures.py) 生成（标准 Python，可离线运行）；其文件头列出了每个引脚号的来源。
 
 选择依据：
 * PCB：`hardware/pinout.csv` / `netlist.csv` 没有使用 PE13；PB3 只连到 J1（SWO，用于可选的跟踪输出，固件并未使用）。测试点打开期间，Keil 中不能使用 SWO 跟踪；**SWD 调试仍然可用**（它用的是 PA13 / PA14）。
