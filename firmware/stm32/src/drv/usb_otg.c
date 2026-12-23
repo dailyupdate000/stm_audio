@@ -9,13 +9,14 @@
  * 不使用 DMA：由 CPU 在内核的 1.25 KB FIFO RAM 与内存之间拷贝数据包。
  *
  * The full story, with pictures, is in docs/usb_drive.md (sections 4-6). Page
- * numbers below ("p. 1263") are PDF pages of
- * docs/datasheets/RM0090_STM32F407_reference_manual.pdf (rev 23), so they
- * can be opened offline. RM0090 covers both chips of this project (STM32F429
+ * numbers below ("p. 1263") are PDF pages of RM0090 rev 23
+ * (RM0090_STM32F407_reference_manual.pdf; not in the repository: download it
+ * from st.com, or get it offline with tools/offline/fetch_offline_kit.ps1). RM0090 covers both chips of this project (STM32F429
  * on the PCB, STM32F407 on the Discovery board); OTG_FS is the same in both.
  * 完整说明（带图）见 docs/usb_drive.md（第 4-6 节）。下文中的页码
- * （"p. 1263"）是 docs/datasheets/RM0090_STM32F407_reference_manual.pdf
- * （rev 23）的 PDF 页码，便于离线查阅。RM0090 涵盖本项目的两款芯片
+ * （"p. 1263"）是 RM0090 rev 23（RM0090_STM32F407_reference_manual.pdf）的
+ * PDF 页码；该文件不在仓库中，请从 st.com 下载，或用
+ * tools/offline/fetch_offline_kit.ps1 离线获取。RM0090 涵盖本项目的两款芯片
  * （PCB 上的 STM32F429，Discovery 板上的 STM32F407）；两者的 OTG_FS 相同。
  *
  * A few USB words used below:

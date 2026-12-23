@@ -96,7 +96,7 @@
 
 ## <a id="4-otg_fs-on-the-stm32f429--stm32f407"></a>4. STM32F429 / STM32F407 上的 OTG_FS
 
-主要参考：[`RM0090_STM32F407_reference_manual.pdf`](datasheets/RM0090_STM32F407_reference_manual.pdf)，第 34 章（PDF pp. 1228–1368）。
+主要参考：[`RM0090_STM32F407_reference_manual.pdf`](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf)，第 34 章（PDF pp. 1228–1368）。
 
 | 主题 | RM0090 章节 | PDF 页码 |
 |---|---|---|
@@ -389,7 +389,7 @@ CBW 说明主机期望多少字节（**H**）以及传输方向。命令决定�
 
 ### <a id="102-discovery-prototype-stm32f407g-disc1-cn5"></a>10.2 Discovery 原型（STM32F407G-DISC1，CN5）
 
-资料来源：[`MB997_STM32F407G-DISC1_schematic_E01.pdf`](datasheets/MB997_STM32F407G-DISC1_schematic_E01.pdf) 第 6 页 "USB_OTG_FS"（PDF p. 6），[`UM1472_STM32F407G-DISC1_user_manual.pdf`](datasheets/UM1472_STM32F407G-DISC1_user_manual.pdf) 第 7.8 节 "USB OTG supported"（支持 USB OTG）及引脚表（PDF pp. 21–22, 26–28），[`STMPS2141_datasheet.pdf`](datasheets/STMPS2141_datasheet.pdf)。
+资料来源：[`MB997_STM32F407G-DISC1_schematic_E01.pdf`](https://www.st.com/resource/en/schematic_pack/mb997-f407vgt6-e01_schematic.pdf) 第 6 页 "USB_OTG_FS"（PDF p. 6），[`UM1472_STM32F407G-DISC1_user_manual.pdf`](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf) 第 7.8 节 "USB OTG supported"（支持 USB OTG）及引脚表（PDF pp. 21–22, 26–28），[`STMPS2141_datasheet.pdf`](datasheets/STMPS2141_datasheet.pdf)。
 
 | 信号 | Discovery 接线 | 固件 |
 |---|---|---|
@@ -465,7 +465,7 @@ usb    : vbus 1 link 1 conf 1 suspended 0 drive 1  read 5120 KiB  wrote 58368 Ki
 
 ## <a id="13-sources"></a>13. 资料来源
 
-全部位于 [`datasheets/`](datasheets/) 中，校验和记录在 `datasheets/SHA256SUMS`，下载地址见 [`datasheets/README.zh-CN.md`](datasheets/README.zh-CN.md)。
+全部位于 [`datasheets/`](datasheets/) 中，校验和记录在 `datasheets/SHA256SUMS`，下载地址见 [`datasheets/README.zh-CN.md`](datasheets/README.zh-CN.md)。其中 STM32 的 ST 文档（RM0090、STM32F429 / STM32F407 数据手册、UM1472、MB997、AN4879）除外：它们不在仓库中，请从该 README 中的链接下载。
 
 | 文件 | 内容 | 使用章节 |
 |---|---|---|

@@ -13,6 +13,7 @@
 * **中文文档。** 每个 Markdown 文档旁边都新增了完整的简体中文版本（`NAME.zh-CN.md`，共 22 个文件），首行带有 English | 简体中文 切换链接。中文页面中的链接指向中文页面，所有英文锚点在中文页面中同样有效。→ [README.zh-CN.md](README.zh-CN.md)
   * 以 `{#id}` 写法给出的标题 id（GitHub 不支持）改为 `<a id="id"></a>`，因此 `user_manual.md#usb-drive` 这类链接在 GitHub 上可以正常跳转。
 * **中文代码注释。** 固件、测试和工具中的所有注释（115 个文件）现在都是英文在前、简体中文在后。只改动了注释：去掉注释后，代码与之前完全相同。PowerShell 脚本以带 BOM 的 UTF-8 保存，以便 Windows PowerShell 5.1 正确读取。Keil 编辑器的编码设为 UTF-8 后即可正常显示中文 → [Keil 设置](docs/keil_setup.zh-CN.md#2-open-and-build)。分散加载文件（`keil/*.sct`）仍只使用 ASCII。
+* **从仓库中移除 STM32 文档。** STM32 的六份 ST 文档（RM0090、STM32F429VI 和 STM32F407VG 数据手册、UM1472、MB997 原理图、AN4879）不再保存在 `docs/datasheets/` 中。它们的链接现在指向 st.com，离线工具包仍会下载它们，其 SHA-256 值见 [datasheets/README.zh-CN.md](docs/datasheets/README.zh-CN.md#stm32-documents-not-in-the-repository)。
 * **U 盘。** 连接到电脑时，设备把 microSD 卡显示为一个 U 盘（大容量存储；无需驱动）。电脑占用存储卡期间，播放停止并保存播放位置；弹出（或拔出，或按住 MENU）即可把卡交还给设备。设置项 `usb_drive`（Settings → *USB drive*，设置 → U 盘）可关闭此功能，仅用于充电。→ [用户手册](docs/user_manual.zh-CN.md#usb-drive)、[架构](docs/architecture.zh-CN.md#usb-drive)
   * 固件：`drv/usb_otg.c`（OTG_FS 寄存器）、`drv/usb_std.c`（描述符、EP0）、`drv/usb_msc.c`（Bulk-Only + SCSI）；USB 界面；控制台 `status` 命令增加了一行 `usb`。
   * PCB：USB-C D+/D- 经 USBLC6-2SC6（U9）接到 PA12/PA11，VBUS 检测分压电阻 R35/R36 接到 PA8；网络类 `USB`。Discovery：micro-USB CN5，VBUS 接 PA9，其 VBUS 开关保持关断（PC0 为高）。

@@ -18,7 +18,7 @@ below fetches them (and, optionally, the datasheets again from the makers). This
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
 | CMSIS-Core + STM32F4 device headers (only for the compile check; Keil uses its packs) | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
 | Phone / watch message protocol | `shared/remote_protocol.h` | project |
-| Datasheets of every part and the USB standards (29 files: Bluetooth module + AT commands + application guide, MCU, reference manual, codec, ..., USB 2.0, USB mass storage BOT and UFI, SCSI commands and the T10 sense code list, AN4879, USBLC6-2, Discovery schematic; for the USB keyboard: HID 1.11, HID usage tables, TUSB320, TPS61023, 2N7002), with sources and SHA-256 checksums | `docs/datasheets/` (see its README) | manufacturers' |
+| Datasheets of every part and the USB standards (23 files in the repository, plus 6 ST documents for the STM32 that the offline kit downloads: Bluetooth module + AT commands + application guide, MCU, reference manual, codec, ..., USB 2.0, USB mass storage BOT and UFI, SCSI commands and the T10 sense code list, AN4879, USBLC6-2, Discovery schematic; for the USB keyboard: HID 1.11, HID usage tables, TUSB320, TPS61023, 2N7002), with sources and SHA-256 checksums | `docs/datasheets/` (see its README) | manufacturers' |
 | Converter for word-timed subtitles | `tools/subtitles/words_to_lrc.py` (standard Python) | project |
 | Pin map, BOM, netlist, drawings, KiCad files | `hardware/` | project |
 | BLE GATT description, design decisions, algorithms | `docs/` | project |
@@ -44,8 +44,10 @@ Options: `-SkipPacks` (Keil already has the packs), `-SkipDocs`, `-Out <folder>`
 
 Download these by hand, because they cannot be scripted:
 
-* Nothing for the datasheets: all 29 are in `docs/datasheets/`. (The kit
-  cannot re-download one of them, the Chinese FSC-BT1036 application guide,
+* Nothing for the datasheets: 23 are in `docs/datasheets/`, and the kit
+  downloads the 6 ST documents for the STM32 (RM0090, the two MCU datasheets,
+  UM1472, MB997, AN4879), which are not in the repository. (The kit
+  cannot re-download one of the others, the Chinese FSC-BT1036 application guide,
   because Feasycom publishes it as a web page:
   https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html.)
 
@@ -103,7 +105,7 @@ No output means every file is intact.
 
 | Question | Look in |
 |---|---|
-| Register details (DMA, I2S, RCC...) | `docs/datasheets/RM0090_STM32F407_reference_manual.pdf` (RM0090 covers the STM32F429 too; RCC is chapter 6 for the F429, chapter 7 for the F407). The code comments quote the section numbers. |
+| Register details (DMA, I2S, RCC...) | `offline_kit\datasheets\RM0090_STM32F407_reference_manual.pdf`, downloaded by the kit; not in the repository (RM0090 covers the STM32F429 too; RCC is chapter 6 for the F429, chapter 7 for the F407). The code comments quote the section numbers. |
 | Pin alternate functions | STM32F429 datasheet (PCB) table 12, or STM32F407 datasheet (Discovery) table 9, "Alternate function mapping"; our choice is in `hardware/pinout.csv` |
 | FatFs API | `docs/vendor/fatfs/00index_e.html` |
 | Codec registers | WM8960 datasheet; the register use is commented in `firmware/stm32/src/bsp/wm8960.c` |

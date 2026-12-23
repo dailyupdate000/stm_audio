@@ -18,7 +18,7 @@
 | minimp3 | `firmware/stm32/third_party/minimp3` | CC0 |
 | CMSIS-Core + STM32F4 器件头文件（仅用于编译检查；Keil 使用其自带的 pack） | `firmware/stm32/third_party/cmsis` | Apache-2.0 |
 | 手机 / 手表消息协议 | `shared/remote_protocol.h` | 本项目 |
-| 所有器件的数据手册和 USB 标准（29 个文件：蓝牙模块 + AT 命令 + 应用指南、MCU、参考手册、编解码器、……、USB 2.0、USB 大容量存储 BOT 和 UFI、SCSI 命令和 T10 sense code 列表、AN4879、USBLC6-2、Discovery 原理图；USB 键盘相关：HID 1.11、HID usage tables、TUSB320、TPS61023、2N7002），附来源和 SHA-256 校验和 | `docs/datasheets/`（见其 README） | 各制造商 |
+| 所有器件的数据手册和 USB 标准（仓库中 23 个文件，另有 6 份 STM32 的 ST 文档由离线工具包下载：蓝牙模块 + AT 命令 + 应用指南、MCU、参考手册、编解码器、……、USB 2.0、USB 大容量存储 BOT 和 UFI、SCSI 命令和 T10 sense code 列表、AN4879、USBLC6-2、Discovery 原理图；USB 键盘相关：HID 1.11、HID usage tables、TUSB320、TPS61023、2N7002），附来源和 SHA-256 校验和 | `docs/datasheets/`（见其 README） | 各制造商 |
 | 逐词计时字幕转换器 | `tools/subtitles/words_to_lrc.py`（标准 Python） | 本项目 |
 | 引脚分配表、BOM、网表、图纸、KiCad 文件 | `hardware/` | 本项目 |
 | BLE GATT 说明、设计决策、算法 | `docs/` | 本项目 |
@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File tools\offline\fetch_offline_kit.ps1
 
 以下内容需要手动下载，因为无法用脚本完成：
 
-* 数据手册无需下载：全部 29 个都在 `docs/datasheets/` 中。（工具包
-  无法重新下载其中之一，即中文版 FSC-BT1036 应用指南，
+* 数据手册无需手动下载：23 个在 `docs/datasheets/` 中，另外 6 份 STM32 的 ST 文档（RM0090、两款 MCU 的数据手册、UM1472、MB997、AN4879）不在仓库中，由工具包下载。（工具包
+  无法重新下载其余文件之一，即中文版 FSC-BT1036 应用指南，
   因为 Feasycom 以网页形式发布它：
   https://document.feasycom.com/docs/audio/BT1036_CN/latest/user-instructions.html。）
 
@@ -103,7 +103,7 @@ Get-Content offline_kit\SHA256SUMS.txt | ForEach-Object {
 
 | 问题 | 查阅 |
 |---|---|
-| 寄存器细节（DMA、I2S、RCC...） | `docs/datasheets/RM0090_STM32F407_reference_manual.pdf`（RM0090 同样涵盖 STM32F429；RCC 对 F429 是第 6 章，对 F407 是第 7 章）。代码注释中引用了章节号。 |
+| 寄存器细节（DMA、I2S、RCC...） | `offline_kit\datasheets\RM0090_STM32F407_reference_manual.pdf`，由工具包下载；不在仓库中（RM0090 同样涵盖 STM32F429；RCC 对 F429 是第 6 章，对 F407 是第 7 章）。代码注释中引用了章节号。 |
 | 引脚复用功能 | STM32F429 数据手册（PCB）表 12，或 STM32F407 数据手册（Discovery）表 9，"Alternate function mapping"（复用功能映射）；我们的选择见 `hardware/pinout.csv` |
 | FatFs API | `docs/vendor/fatfs/00index_e.html` |
 | 编解码器寄存器 | WM8960 数据手册；寄存器的用法在 `firmware/stm32/src/bsp/wm8960.c` 中有注释 |

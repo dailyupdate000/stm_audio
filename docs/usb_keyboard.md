@@ -587,7 +587,10 @@ Record the results in [testing.md](testing.md) (bring-up step 28).
 ## 13. Sources
 
 All in [`datasheets/`](datasheets/), checksummed in `datasheets/SHA256SUMS`,
-with download URLs in [`datasheets/README.md`](datasheets/README.md).
+with download URLs in [`datasheets/README.md`](datasheets/README.md), except
+the ST documents for the STM32 (RM0090, the STM32F429 / STM32F407 datasheets,
+UM1472, MB997, AN4879): those are not in the repository; download them from
+the links in that README.
 
 | File | What it is | Used in sections |
 |---|---|---|

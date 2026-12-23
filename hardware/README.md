@@ -311,7 +311,7 @@ U1 changes from the STM32F407VGT6 (1 MB flash, 192 KB RAM) to the
 changes: same LQFP-100 footprint, same nets, same capacitors.
 
 What was checked, all against
-[`docs/datasheets/STM32F429VI_datasheet.pdf`](../docs/datasheets/STM32F429VI_datasheet.pdf)
+[`STM32F429VI_datasheet.pdf` (st.com)](https://www.st.com/resource/en/datasheet/stm32f429vi.pdf)
 (DS9405 rev 14):
 
 | Check | Result | Where |

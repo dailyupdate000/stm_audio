@@ -122,7 +122,7 @@ Two rules shaped the design:
 
 ## 4. OTG_FS on the STM32F429 / STM32F407
 
-Main reference: [`RM0090_STM32F407_reference_manual.pdf`](datasheets/RM0090_STM32F407_reference_manual.pdf),
+Main reference: [`RM0090_STM32F407_reference_manual.pdf`](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf),
 chapter 34 (PDF pp. 1228–1368).
 
 | Topic | RM0090 section | PDF page |
@@ -498,8 +498,8 @@ in the .txt file).
 
 ### 10.2 Discovery prototype (STM32F407G-DISC1, CN5)
 
-Sources: [`MB997_STM32F407G-DISC1_schematic_E01.pdf`](datasheets/MB997_STM32F407G-DISC1_schematic_E01.pdf)
-sheet 6 "USB_OTG_FS" (PDF p. 6), [`UM1472_STM32F407G-DISC1_user_manual.pdf`](datasheets/UM1472_STM32F407G-DISC1_user_manual.pdf)
+Sources: [`MB997_STM32F407G-DISC1_schematic_E01.pdf`](https://www.st.com/resource/en/schematic_pack/mb997-f407vgt6-e01_schematic.pdf)
+sheet 6 "USB_OTG_FS" (PDF p. 6), [`UM1472_STM32F407G-DISC1_user_manual.pdf`](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf)
 section 7.8 "USB OTG supported" and the pin table (PDF pp. 21–22, 26–28), [`STMPS2141_datasheet.pdf`](datasheets/STMPS2141_datasheet.pdf).
 
 | Signal | Discovery wiring | Firmware |
@@ -594,7 +594,10 @@ Memory: about 2.3 KB SRAM (the 2 KB buffer plus state).
 ## 13. Sources
 
 All in [`datasheets/`](datasheets/), checksummed in `datasheets/SHA256SUMS`,
-with download URLs in [`datasheets/README.md`](datasheets/README.md).
+with download URLs in [`datasheets/README.md`](datasheets/README.md), except
+the ST documents for the STM32 (RM0090, the STM32F429 / STM32F407 datasheets,
+UM1472, MB997, AN4879): those are not in the repository; download them from
+the links in that README.
 
 | File | What it is | Used in sections |
 |---|---|---|

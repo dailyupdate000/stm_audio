@@ -493,7 +493,7 @@ usbhost: role HOST  tc on (DRP)  port ready LS  dev 046D:C31C ready kbd 1 mouse 
 ## <a id="13-sources"></a>13. 资料来源
 
 全部位于 [`datasheets/`](datasheets/) 中，校验和见 `datasheets/SHA256SUMS`，
-下载地址见 [`datasheets/README.md`](datasheets/README.zh-CN.md)。
+下载地址见 [`datasheets/README.md`](datasheets/README.zh-CN.md)。其中 STM32 的 ST 文档（RM0090、STM32F429 / STM32F407 数据手册、UM1472、MB997、AN4879）除外：它们不在仓库中，请从该 README 中的链接下载。
 
 | 文件 | 内容 | 使用于章节 |
 |---|---|---|

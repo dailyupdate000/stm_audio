@@ -284,7 +284,7 @@ U1 由 STM32F407VGT6（1 MB 闪存，192 KB RAM）改为
 LQFP-100 封装相同，网络相同，电容相同。
 
 已核查的内容，全部对照
-[`docs/datasheets/STM32F429VI_datasheet.pdf`](../docs/datasheets/STM32F429VI_datasheet.pdf)
+[`STM32F429VI_datasheet.pdf`（st.com）](https://www.st.com/resource/en/datasheet/stm32f429vi.pdf)
 （DS9405 rev 14）：
 
 | 检查项 | 结果 | 出处 |

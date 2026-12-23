@@ -36,8 +36,8 @@
  * 通道（OTG_FS 共有 8 个，RM0090 34.6.3 p. 1241）：0 = 控制 OUT（SETUP、状态 OUT），
  * 1 = 控制 IN（数据、状态 IN），2 / 3 = 中断 IN 管道 0 / 1。
  *
- * Sources: RM0090 rev 23 (docs/datasheets/RM0090_STM32F407_reference_
- * manual.pdf, page = PDF page) section 34.17.2 host initialization
+ * Sources: RM0090 rev 23 (RM0090_STM32F407_reference_manual.pdf from
+ * st.com or the offline kit, not in the repository; page = PDF page) section 34.17.2 host initialization
  * (p. 1324), 34.17.4 host programming model (pp. 1325-1341), FIFO sizes
  * 34.12 (pp. 1248-1249), registers
  * HCFG / HFIR (p. 1280), HPRT (pp. 1283-1285), HCCHAR (p. 1286), HCINT
@@ -45,7 +45,7 @@
  * USB 2.0 7.1.7.3 / 7.1.7.5 timings (attach debounce 100 ms p. 178,
  * root-port reset >= 50 ms p. 181, reset recovery 10 ms p. 179).
  * Explained with pictures: docs/usb_keyboard.md sections 4-5.
- * 资料来源：RM0090 rev 23（docs/datasheets/RM0090_STM32F407_reference_manual.pdf，
+ * 资料来源：RM0090 rev 23（RM0090_STM32F407_reference_manual.pdf，从 st.com 或离线工具包获取，不在仓库中；
  * 页码 = PDF 页码）34.17.2 节主机初始化（p. 1324），34.17.4 主机编程模型
  * （pp. 1325-1341），FIFO 大小 34.12（pp. 1248-1249），寄存器
  * HCFG / HFIR（p. 1280）、HPRT（pp. 1283-1285）、HCCHAR（p. 1286）、HCINT

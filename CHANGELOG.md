@@ -27,6 +27,11 @@ compile check for both boards.
   reads them correctly. Keil shows the Chinese once its editor is set to
   UTF-8 → [keil_setup.md](docs/keil_setup.md#2-open-and-build). The scatter
   files (`keil/*.sct`) stay ASCII-only.
+* **STM32 documents removed from the repository.** The six ST documents for
+  the STM32 (RM0090, STM32F429VI and STM32F407VG datasheets, UM1472, MB997
+  schematic, AN4879) are no longer stored in `docs/datasheets/`. Their links
+  now go to st.com, the offline kit still downloads them, and their SHA-256
+  values are in [datasheets/README.md](docs/datasheets/README.md#stm32-documents-not-in-the-repository).
 * **USB drive.** Connected to a computer, the device shows the microSD card
   as a USB drive (mass storage; no driver needed). Playback stops and the
   position is saved while the computer has the card; eject (or unplug, or
