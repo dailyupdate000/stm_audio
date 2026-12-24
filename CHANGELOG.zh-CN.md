@@ -10,6 +10,7 @@
 
 ### <a id="new"></a>新增
 
+* **概念图。** 五张 AI 生成的概念海报（`Audio_Buddy_JPEG_Concept_Images.zip`，图片在 `docs/images/concept/` 中）显示在 README 的新章节中，并标注为概念图：有些细节与真实设计不同 → [README](README.zh-CN.md#concept-images)
 * **示波器测试点。** 用 `AB_TESTPOINTS=1` 编译时，编解码器音频缓冲区补充期间 TP1 为高电平，USB 中断运行期间 TP2 为高电平，因此示波器可以显示补充耗时、出现咔嗒声之前的余量，以及 USB 是否延误了音频。PCB：TP1 = PB3，位于 J1 第 6 脚，TP2 = PE13；Discovery：PE13 / PE14，位于插针 P1。默认关闭（不产生代码，不动引脚）；打开后约占 350 字节闪存。编译检查新增 `-Define` 选项。含示波器设置和时序图的说明 → [示波器测试点](docs/testpoints.zh-CN.md)
 * **中文文档。** 每个 Markdown 文档旁边都新增了完整的简体中文版本（`NAME.zh-CN.md`，共 22 个文件），首行带有 English | 简体中文 切换链接。中文页面中的链接指向中文页面，所有英文锚点在中文页面中同样有效。→ [README.zh-CN.md](README.zh-CN.md)
   * 以 `{#id}` 写法给出的标题 id（GitHub 不支持）改为 `<a id="id"></a>`，因此 `user_manual.md#usb-drive` 这类链接在 GitHub 上可以正常跳转。

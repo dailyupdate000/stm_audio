@@ -13,6 +13,10 @@ compile check for both boards.
 
 ### New
 
+* **Concept images.** Five AI-generated concept posters
+  (`Audio_Buddy_JPEG_Concept_Images.zip`, images in `docs/images/concept/`)
+  shown in a new README section, marked as concept art: some details differ
+  from the real design → [README.md](README.md#concept-images)
 * **Scope test points.** With `AB_TESTPOINTS=1`, TP1 is high while the codec's
   audio buffer is refilled and TP2 while the USB interrupt runs, so an
   oscilloscope shows the refill time, the margin before a click, and whether

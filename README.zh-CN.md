@@ -44,6 +44,19 @@ Keil 工程中：该模块不需要单独的固件。
 |---|---|---|
 | ![](docs/images/screen_player_subtitles.svg) | ![](docs/images/screen_melody.svg) | ![](docs/images/screen_review.svg) |
 
+## <a id="concept-images"></a>概念图
+
+产品的 AI 生成概念海报（来自 [`Audio_Buddy_JPEG_Concept_Images.zip`](Audio_Buddy_JPEG_Concept_Images.zip)，图片原样放在 [`docs/images/concept/`](docs/images/concept/) 中）。它们展示的是构想：外观、使用方式和功能。**它们不是工程资料**：其中的 PCB 视图和原理图只是插图，有几处细节与 [`hardware/`](hardware/README.zh-CN.md) 中的真实设计不同，例如 4 层板（实际为 2 层）、180 MHz / 256 KB SRAM（实际为 168 MHz、192 KB SRAM + 64 KB CCM）、2.4" LCD（实际为 1.3" OLED），以及其他充电芯片（实际为 MCP73831）。
+
+![概念图：Audio Buddy 与耳机和智能手表、爆炸图、功能](docs/images/concept/concept_1_product_showcase.jpg)
+
+| | |
+|---|---|
+| ![概念图：设计总览](docs/images/concept/concept_2_design_overview.jpg) | ![概念图：电源与电池](docs/images/concept/concept_3_power_and_battery.jpg) |
+| 设计总览：视图、尺寸、系统框图 | 电源与电池架构 |
+| ![概念图：可更换电池版本](docs/images/concept/concept_4_replaceable_battery.jpg) | ![概念图：PCB 参考图](docs/images/concept/concept_5_pcb_reference.jpg) |
+| 可更换 18650 / 21700 电池版本 | PCB 参考图（标注为"不是制造资料"） |
+
 ## <a id="repository-map"></a>仓库目录
 
 | 路径 | 内容 |

@@ -47,6 +47,26 @@ firmware is one Keil project: the module needs no firmware of its own.
 |---|---|---|
 | ![](docs/images/screen_player_subtitles.svg) | ![](docs/images/screen_melody.svg) | ![](docs/images/screen_review.svg) |
 
+## Concept images
+
+AI-generated concept posters of the product (from
+[`Audio_Buddy_JPEG_Concept_Images.zip`](Audio_Buddy_JPEG_Concept_Images.zip),
+images unchanged in [`docs/images/concept/`](docs/images/concept/)). They show
+the idea: look, use, features. **They are not engineering data**: the PCB views
+and schematics in them are illustrations, and several details differ from the
+real design in [`hardware/`](hardware/README.md), for example a 4-layer board
+(real: 2 layers), 180 MHz / 256 KB SRAM (real: 168 MHz, 192 KB SRAM + 64 KB
+CCM), a 2.4" LCD (real: 1.3" OLED) and other charger chips (real: MCP73831).
+
+![Concept: Audio Buddy with headphones and smartwatch, exploded view, features](docs/images/concept/concept_1_product_showcase.jpg)
+
+| | |
+|---|---|
+| ![Concept: design overview](docs/images/concept/concept_2_design_overview.jpg) | ![Concept: power and battery](docs/images/concept/concept_3_power_and_battery.jpg) |
+| Design overview: views, dimensions, block diagram | Power and battery architecture |
+| ![Concept: replaceable battery version](docs/images/concept/concept_4_replaceable_battery.jpg) | ![Concept: PCB reference visual](docs/images/concept/concept_5_pcb_reference.jpg) |
+| Replaceable 18650 / 21700 battery version | PCB reference visual (marked "not fabrication data") |
+
 ## Repository map
 
 | Path | Contents |
